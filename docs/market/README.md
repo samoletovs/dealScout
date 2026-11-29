@@ -16,13 +16,13 @@
 ## The twelve rules (if you read nothing else)
 
 1. **Buy the previous generation or season.** It is the biggest lever we have measured.
-   Superseded Elite boots have a median price **35–60% below** the current generation
-   ([ch. 3](03-football-boots.md)).
+   In our Aug–Nov 2026 sample, superseded Elite boots had a median price **36–60% below**
+   the current generation ([ch. 3](03-football-boots.md)).
 2. **Black Friday is a deadline, not a discount.**
    - In our log only **21%** of boots hit a new low on Black Friday; **68%** merely
      matched an earlier low.
-   - Which? found only **22%** of Black Friday deals at their yearly low
-     ([ch. 1 §4](01-how-retail-works.md#4-when-prices-are-actually-lowest)).
+   - Which? (UK, mostly non-fashion) found only **22%** of Black Friday deals at the year's
+     lowest price ([ch. 1 §4](01-how-retail-works.md#4-when-prices-are-actually-lowest)).
 3. **The real lows are clearance windows:** 26 Dec → February, and late June → August. For
    boots, add the October–November build-up ([ch. 1 §9](01-how-retail-works.md#9-cheat-sheets)).
 4. **A shop covers its product cost until about 50–60% off.** Deeper than that means old
@@ -40,19 +40,23 @@
    - Via Jurmala, Italian outlet villages, pre-owned.
 
    See [ch. 4](04-menswear-brands.md).
-8. **Members and newsletters get the first cut.** Massimo Dutti's member pre-sale opens at
-   20:00 the evening before; Tommy Hilfiger's members started on 18 Nov. Subscribe; the
-   agent reads the inbox.
+8. **Members and newsletters get the first cut.** Massimo Dutti's member pre-sale opened at
+   20:00 the evening before (seen in Spain). Tommy Hilfiger's members started on 18 Nov
+   (seen in Germany). Subscribe; the agent reads the inbox.
 9. **Buy inside the EU.**
-   - Since 2026, non-EU parcels pay **€3 duty + €2 fee per item line + 21% VAT**.
-   - A UK price must be about **14%** lower, and a US price about **32%** lower, to beat
-     Germany ([ch. 2 §7](02-latvia-and-cross-border.md#7-buying-cross-border-into-latvia)).
+   - Since 2026, non-EU parcels up to €150 pay **€3 duty + €2 fee per item line + 21%
+     VAT**. Above €150 the normal tariff applies.
+   - To beat a €100 German shoe, a UK shop must charge about **€72 or less ex-VAT**, and a
+     US shop about **€57 or less before tax**, with typical shipping
+     ([ch. 2 §7](02-latvia-and-cross-border.md#7-buying-cross-border-into-latvia)).
 10. **Use your rights.**
-    - The 14-day withdrawal right makes size bracketing legitimate.
+    - The 14-day withdrawal right makes size bracketing legitimate. Return postage is
+      yours unless the shop pays it.
     - Conformity claims run for 2 years.
     - PTAC audits fake discounts.
 11. **Children's boots:**
-    - buy at most **one size step ahead**;
+    - buy the size that fits now, and at most **one size step ahead** if measured growth
+      supports it;
     - choose **AG** for Riga's artificial pitches;
     - resell outgrown pairs privately on Vinted.
 12. **Don't flip stock; sell information.**
@@ -62,6 +66,8 @@
       activity in Latvia ⚖️.
     - The low-risk business is a disclosed deal-alert channel or an at-cost family club
       ([ch. 5](05-shopper-to-business.md)).
+    - See an accountant **before** the first monetised link: EU affiliate commission can
+      need VAT registration from the first euro ⚖️.
 
 ## Chapters
 

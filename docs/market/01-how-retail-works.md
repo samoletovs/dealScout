@@ -35,8 +35,9 @@ flowchart TD
 2. **A shop covers its product cost until roughly 50–60% off the shelf price** [calc].
    Deeper than that means old stock, broken sizes, made-for-outlet goods or a loss-making
    clearance (§2).
-3. **Black Friday is mostly a deadline, not the low.** Which? found only **22%** of 2025
-   Black Friday deals at their lowest price of the year [V]. In our own boot log only
+3. **Black Friday is mostly a deadline, not the low.** Which? (UK, mostly non-fashion) found
+   only **22%** of 2025 Black Friday deals at the year's lowest price during the sales
+   period. It separately reports 44% "equal to the lowest" [V]. In our own boot log only
    **21%** set a new low; **68%** merely matched an earlier one [Own].
 4. **Official sale seasons exist only in some countries**: France, Italy, Belgium. Latvia
    has none, but shops must show the 30-day prior price (§3, §8).
@@ -137,7 +138,7 @@ This excludes rent, staff, logistics and returns, so the real break-even is shal
 
 | Market | Rule | Next dates |
 |---|---|---|
-| **France** | Statutory *soldes*, 4 weeks. Winter starts the 2nd Wednesday of January; summer the last Wednesday of June. Online follows the same dates. Pre-sales ("ventes privées") run 7–14 days earlier [V/S] | **6 Jan – 2 Feb 2027**; **23 Jun – 20 Jul 2027** [V] |
+| **France** | Statutory *soldes*, 4 weeks. Winter starts the 2nd Wednesday of January, or the 1st if the 2nd falls after the 12th. Summer starts the last Wednesday of June, or the penultimate if the last falls after the 28th. Online follows the same dates. Pre-sales ("ventes privées") run 7–14 days earlier [V/S] | **6 Jan – 2 Feb 2027**; **23 Jun – 20 Jul 2027** [V] |
 | **Italy** | Regional *saldi*, up to 60 days, with pre-sale promotion bans in some regions [V] | **From 5 Jan 2027** (Lombardy to 5 Mar); summer from early July [V] |
 | **Spain** | Free timing [V] | Traditionally about 7 Jan and 1 Jul; El Corte Inglés ran 7 Jan – 28 Feb 2026 [V] |
 | **Belgium** | Nominal 2–31 Jan and 1–31 Jul, but a 2026 court ruling put the system in flux [V] | — |
@@ -166,10 +167,12 @@ deals [I].
 - **−55…70% only for old stock with broken sizes.**
 - An **"extra X% off sale"** banner signals a second-stage markdown.
 
-Observed points [V]:
+Observed points:
 
-- Norway's 2026 Black Friday averaged 25.5% off, with 66% of clothing and shoes on a campaign price.
-- The median advertised fashion discount in EU Black Friday 2025 was 20%, the same as October.
+- Norway's 2026 Black Friday averaged 25.5% off, with 66% of clothing and shoes on a
+  campaign price [V].
+- A vendor benchmark puts the median advertised fashion discount in EU Black Friday 2025
+  at 20%, the same as October [S].
 
 **The size trade-off.** Middle sizes get the biggest allocation and sell first [S], so the
 deepest cuts land on the ends of the size curve [I]. Our autumn 2026 boot log did *not* show
@@ -179,7 +182,7 @@ a small-size glut [Own]. Treat it as a hypothesis, not a rule.
 
 | Study | Finding |
 |---|---|
-| **Which? (UK), Black Friday 2025** (published 24 Nov 2026) | 756 products: only **22%** at the year's lowest price during the sales; **62%** cheaper or equal in the following six months [V] |
+| **Which? (UK), Black Friday 2025** (published 24 Nov 2026; mostly tech and home, not fashion) | 756 products: only **22%** were at the year's lowest price in the sales period; 44% were "equal to the lowest"; **27%** were cheaper in the six months after, and **62%** cheaper or equal [V] |
 | Which? 2022 / 2023 / 2024 | 98% / 92% / 83% of deals were the same price or cheaper at other times [V] |
 | **idealo DE**, 10,000 products, Oct–Dec 2025 | Black Friday average saving **8%**, **sneakers about −16%**. 52% were cheaper on another November day. Prices rose after Black Friday in 99 of 100 categories [V] |
 | **Prisjakt SE** | Black Friday 2025 averaged 22% off. **Pre-sale hikes:** over 57,000 of 540,754 products rose ≥10% in the month before 27 Oct 2026 [V] |
@@ -218,8 +221,10 @@ What this means:
   "returned" and warehouse-sale sections [I].
 - **The ESPR destruction ban covers withdrawal-right returns** as "unsold" products [V].
 
-**Your side of it:** the 14-day withdrawal right (Zalando LV gives 30 days free) makes
-**size bracketing** legitimate — order two sizes, return one. It costs the shop, not you.
+**Your side of it:** the 14-day withdrawal right lets you return an online order, which
+makes **size bracketing** legitimate: order two sizes, return one. Return postage is yours
+unless the shop pays it. Zalando LV offers 30-day free returns; check each shop's policy and
+count the return cost in the price.
 
 ## 7. The 2026 rule change: no more destroying unsold clothes and shoes
 
@@ -241,8 +246,10 @@ What this means:
   over deep public discounts, so surplus won't automatically get cheaper for you.
 - **France is the test case.** It banned destruction in 2022. Donations rose, but now
   compete with commercial destocking [V].
-- **A measurable test:** compare the depth and length of the **Jan–Feb 2027** sales with
-  2026. The market journal ([roadmap 2.1](../agent-roadmap.md)) can do this automatically.
+- **A measurable test:** dealScout's log starts in Aug 2026, so it holds no pre-ban January
+  to compare against. The honest comparison is **Jan–Feb 2027 vs Jan–Feb 2028**, using the
+  durable rollups of [roadmap 2.1](../agent-roadmap.md), or external price trackers for
+  earlier years.
 
 ## 8. Price claims: the law you can use
 

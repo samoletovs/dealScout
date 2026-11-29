@@ -18,14 +18,14 @@
    | Phantom | GX 2: **€100** | 6: €250 |
    | Copa Pure | 3: **€130** | 4: €204 |
 
-   [Own, Aug–Nov 2026]
-2. **Brand sites now discount too.** On Black Friday 2026, Nike's EU country sites listed
-   previous-generation Elite at **−50%**:
-   - Tiempo Maestro Elite €124.99–129.99;
-   - Phantom 6 €134.99–139.99;
-   - Superfly 10 €139.99.
+   [Own, Aug–Nov 2026; one sample, not a law of nature]
+2. **Brand sites now discount too, even on current generations.** On Black Friday 2026,
+   Nike's EU country sites listed at **−50%**:
+   - the superseded Superfly 10 at €139.99;
+   - the **still-current** Phantom 6 (launched Jun 2025) at €134.99–139.99;
+   - the **still-current** Tiempo Maestro (launched Jan 2026) at €124.99–129.99.
 
-   The June-2026 Superfly 11 / Vapor 17 stayed at full price
+   Only the newest launch, Superfly 11 / Vapor 17 (June 2026), stayed at full price
    ([Nike BE](https://www.nike.com/be/en/w/black-friday-football-1gdj0z2phlm),
    [Nike DE](https://www.nike.com/de/w/elite-mercurial-football-schuhe-1gdj0z4f1bz9vmnhzy7ok)) [V].
 3. **Two supersession events are close [L].**
@@ -96,7 +96,8 @@ adidas                −35% at ~8 wks  −40…−45%          −45…−50%  
 
 ### Black Friday 2026 in our own data [Own]
 
-- **The low price was usually already there.** Of 556 boots with history:
+- **The low price was usually already there.** Of 556 boots with history ("same" = within
+  ±2%):
   - **68%** were at the same price as their earlier low;
   - **21%** set a new low;
   - **12%** had been cheaper before, by a median of 7%.
@@ -123,15 +124,21 @@ Adjustments:
 - **Never compare a junior Elite with an adult RRP.** The adidas junior Elite is a
   de-specced boot with a TPU plate and no Strikeskin.
 
-The ladder agrees with the junior hunt's current thresholds (must-buy €70, good €100), so
-nothing needs to change there today. Phase 2.2 of the roadmap derives these rungs from the
-price log automatically.
+**Market ladder ≠ household budget.** The junior hunt's config deliberately differs:
+
+| | Config | Ladder | Effect |
+|---|---|---|---|
+| Adult Elite | Never above **€100** | "Good" is €135–165 | Only surfaces adult Elite at junior prices. Deliberately strict; it would have missed the −50% Nike boots at €125–140. |
+| Junior Elite | Good up to **€100** | €85–100 is "normal sale" | Slightly generous. Lowering `good_offer` to about €80 would match the ladder. |
+
+Both are the owner's call. Phase 2.2 of the roadmap derives the market rungs from the price
+log automatically.
 
 ## 5. When to buy — boot calendar (Dec 2026 → Nov 2027)
 
 | Window | What happens | Action |
 |---|---|---|
-| **Now – 3 Dec 2026** | Nike −50% on previous-generation Elite. adidas.de sale runs to 3 Dec, with an extra checkout code on 27–30 Nov over €60. Pro:Direct members get 180 boots at ≥ −50%. | Buy only at the *good* rung or better, in the player's exact size and plate. Prefer Phantom 6, Maestro or Superfly 10 at −50%. Don't wait for a further cut on boots already at the plateau. |
+| **Now – 3 Dec 2026** | Nike −50% on Elite boots past their launch window (Superfly 10, Phantom 6, Maestro). adidas.de sale runs to 3 Dec, with an extra checkout code on 27–30 Nov over €60. Pro:Direct members get 180 boots at ≥ −50%. | Buy only at the *good* rung or better, in the player's exact size and plate. Phantom 6, Maestro or Superfly 10 at −50% qualify. Don't wait for a further cut on boots already at the plateau. |
 | **Dec 2026 – Feb 2027** | Predator 27 and adiPURE arrive [L]. January sales. | Watch Predator 26 and Copa Pure 4 Elite as they become superseded. Alert at **≤ €145 adult / ≤ €75 junior**. |
 | **Mar – Apr 2027** | Latvian outdoor season starts [I]. | Buy the outdoor pair before April. Never pay RRP. |
 | **May – Jun 2027** | **Hypervenom 4 launches; Phantom 6 starts to clear** [L]. Club season ends. | Expect the deepest Phantom 6 floors 2–3 months after supersession [I]. |
@@ -146,33 +153,35 @@ price log automatically.
   One label step is about 4 mm [S/I].
 - Adult Elite size runs start at EU 35–36, so retailers shelve small adult sizes under
   "Kids" [Own/`SOURCES.md`].
-- In a longitudinal study, boys' shoe size grew fastest at about **11.5 years (SD 1.5)**,
-  at about 2.6 sizes per year. Shoe size mostly stopped increasing after **13.7 years
-  (SD 1.0)**. The shoe-size spurt comes about 2.5 years before the height spurt
+- In a longitudinal study, the peak increase in boys' shoe size came at about **11.5 years
+  (SD 1.5)**, at about 2.6 sizes per year. Shoe size then did **not increase for at least
+  one year after about 13.7 years (SD 1.0)**. That is a pause measured in the study, not
+  proof that foot growth has ended. The shoe-size peak came about 2.5 years before the
+  peak of *sitting-height* growth
   ([Scoliosis Spinal Disord 2011](https://europepmc.org/articles/PMC3034705)) [V].
   Secondary sources put the end of foot growth at 14–16, or 16–18 [S].
+  Population averages say little about one child: **measure the player**.
 - Fitting guides say football boots should be snug, with about 6–12 mm of toe room, and
   advise against sizing up for growth: blisters, bruised nails, studs in the wrong place
   [S].
 
-**Rule of thumb [I] (not medical advice).**
+**Rule of thumb [I] (not medical advice). Fit first, then growth, never the discount.**
 
-- **Default:** buy the fitted size **plus one label step** (+0.5 Nike / +⅔ adidas) for a
-  ≥ −50% Elite that will be worn within about 3 months.
-- **Two steps ahead (about +1 EU size)** only if all of these hold:
-  - the player grew ≥ 1 EU size in the last 6 months;
-  - the price is at the *can't-miss* rung;
-  - the model fits generously (Predator, Copa);
-  - heel lock is confirmed in match socks.
-- **Never more than two steps, never more than about 6 months ahead.**
-- If the player grew ≤ 0.5 size in the last year, **buy true size**.
+- **Default: buy the size that fits now**, with about 6–12 mm of toe room in match socks.
+- **At most one label step up** (+0.5 Nike / +⅔ adidas, about 4 mm), and only if all of
+  these hold:
+  - measured growth shows the player is still growing (≥ 0.5 size in the last 6 months);
+  - the larger size still passes the fitting check (toe room in range, heel locked);
+  - the boot will be worn within about 3 months.
+- **Never two steps ahead.** It fails the fitting guidance, however cheap the boot.
 - Re-measure every 8–12 weeks.
 - A €100 Elite that is too big is a worse buy than a €140 one that fits. Sportland and
   komanda.lv let you try on.
 
 Whether small sizes are over-represented in clearance is **unproven**: youth and women's
-buyers compete for the same sizes. Our own log shows the opposite this autumn. Since
-early October there has been no adult flagship at ≤ €100 in stock in the hunt's sizes [Own].
+buyers compete for the same sizes. Our own log does not show it this autumn. The only adult
+flagship at ≤ €100 in the hunt's sizes was one SG-Pro boot (the wrong plate), and there has
+been none since early October [Own].
 
 ## 7. Soleplate — AG first in Riga
 
@@ -191,7 +200,7 @@ early October there has been no adult flagship at ≤ €100 in stock in the hun
 
 | Channel | Why | Watch out for |
 |---|---|---|
-| **Nike.com EU sites** (BE/NL/DE…) | −50% plateau on previous-generation Elite [V] | Delivery to Latvia unverified. Geo-blocking rules allow buying "like a local" ([chapter 2 §7](02-latvia-and-cross-border.md#7-buying-cross-border-into-latvia)). |
+| **Nike.com EU sites** (BE/NL/DE…) | −50% on Elite boots past their launch window, current or superseded [V] | Delivery to Latvia unverified. Geo-blocking rules allow buying "like a local" ([chapter 2 §7](02-latvia-and-cross-border.md#7-buying-cross-border-into-latvia)). |
 | **adidas.com + adiClub** | Members' pre-sale (16–19 Nov 2026), extra checkout codes [S] | Codes apply in the cart, so price logs miss them. |
 | **Pro:Direct (IE)** | Deepest catalogue, member prices, exact EU sizes via JSON [V/Own] | Prices move in waves (12 Nov). |
 | **Fútbol Emotion (ES)** | −35–48% on adidas Elite; colourways the Baltics never get [V] | Shipping to Latvia quoted per order. |
@@ -217,7 +226,8 @@ early October there has been no adult flagship at ≤ €100 in stock in the hun
    Hypervenom 4). This starts the clearance clock on the generation it replaces.
 3. **Member windows** — adiClub pre-sales, Pro:Direct member pricing.
 4. **Price-log thresholds** — alert on −55% or better *against the brand's price*, or on a
-   new 12-month low in our log. Ignore retailer "was" prices.
+   new low over the history we actually hold. The raw log keeps 180 days; year-long lows
+   need the durable rollups of roadmap 2.1. Ignore retailer "was" prices.
 5. **Stock depth** — "only one size left" means last chance, or deepest discount.
 6. **Cross-shop dispersion** — an offer far below the median is usually a marketplace
    seller to vet.

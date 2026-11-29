@@ -10,10 +10,12 @@
 ## 1. Bottom line
 
 1. **Non-EU parcels became structurally dearer in 2026.**
-   - The €150 customs-duty exemption ended on **1 Jul 2026**. A **flat €3 duty per item
-     (tariff line)** now applies until 1 Jul 2028
+   - The €150 customs-duty exemption ended on **1 Jul 2026**. For consignments **up to
+     €150**, a **flat €3 duty per item (tariff line)** now applies until 1 Jul 2028. Per the
+     regulation text this covers IOSS sales and postal consignments; see §7.2
      ([Council](https://www.consilium.europa.eu/en/press/press-releases/2026/02/11/council-gives-final-green-light-to-new-customs-duty-rules-for-small-parcels/),
      [Access2Markets](https://trade.ec.europa.eu/access-to-markets/en/news/eu-applies-eu3-customs-duty-item-low-value-e-commerce-consignments)) [V].
+     Above €150 the normal tariff applies.
    - A **€2 EU handling fee per declaration line** has applied since **1 Nov 2026**
      ([EUR-Lex 2026/2152](https://eur-lex.europa.eu/eli/reg_del/2026/2152/oj/eng),
      [DHL](https://www.dhl.com/global-en/microsites-2-0/core/us-tariffs/eu-handling-fee.html)) [V].
@@ -92,8 +94,9 @@ Two things to know:
 
 - **Consumer rights apply to traders, not private sellers.** The 2-year conformity claim
   cannot be shortened by a *trader* selling used goods [V/I].
-- **DAC7:** platforms report frequent sellers (30 sales or €2,000 a year) to the tax
-  authority (VID). See [chapter 5](05-shopper-to-business.md).
+- **DAC7:** platforms report sellers with **30+ sales, or more than €2,000, per platform
+  per year** to the tax authority (VID). Being reported is not the same as being taxable;
+  selling your own used things is generally exempt. See [chapter 5](05-shopper-to-business.md).
 
 There is no public API for Vinted or Andele Mandele, and scraping breaches their terms and
 the EU database right. Use their **saved-search alerts** by hand.
@@ -166,12 +169,16 @@ C   = courier clearance fee (unverified — €0 if the seller ships duties paid
 | VAT 21% | via OSS | €21.70 | €28.35 |
 | **Delivered to Riga** | **≈ €111.6** | **≈ €125 + C** | **≈ €163 + C** |
 
-- **Break-even against Germany:**
-  - A UK item must be about **14% cheaper ex-VAT**.
-  - A US item must be about **32% cheaper**.
+- **Break-even against the German example** (assumes €15 UK / €30 US shipping, the flat-duty
+  route and no clearance fee) [calc]:
+  - A UK shop must charge **≤ about €72 ex-VAT**, against Germany's €84.03 ex-VAT.
+  - A US shop must charge **≤ about €57 before sales tax**.
+  - A €68 US item, for example, lands at about €124.6 and loses to Germany's €111.6.
 - **The €150 cliff:** €160 of goods + €20 shipping pays €14.40 (8%) or €30.42 (16.9%)
   duty instead of €3.
-- **Consolidation helps:** three pairs of the *same* boot in one parcel pay €3 once.
+- **Consolidation helps only below the cliff.** Several cheap items of the *same* tariff
+  line in one parcel pay €3 once, but only while the whole consignment stays ≤ €150.
+  Three €100 pairs (€300) pay the normal tariff on everything.
 - **Scope nuance:** the regulation text applies the €3 flat duty to IOSS sales and postal
   consignments. The Commission's Access2Markets page describes it more broadly. For a
   courier import outside IOSS, the normal tariff may apply from the first euro, so ask the
@@ -217,7 +224,7 @@ C   = courier clearance fee (unverified — €0 if the seller ships duties paid
 | Vinted, Andele Mandele, Sellpy, Humana | Outgrown kids' boots, nearly-new menswear | Often 40–70% below retail [I] | Fees; authenticity; no consumer rights against private sellers |
 | EU specialists (Pro:Direct, 11teamsports, Fútbol Emotion) | Flagship boots, per-size stock | See [chapter 3](03-football-boots.md) | Return postage |
 | EU outlet trips (Vilnius, Warsaw, Berlin) | A weekend with a list | 30–70% vs RRP | Travel cost; no VAT refund |
-| UK, US, CH | Items not sold in the EU | Must be ≥14% (UK) / ≥32% (US) cheaper | €5 per line + VAT; no EU consumer rights |
+| UK, US, CH | Items not sold in the EU | For a €100 German shoe: UK ≤ ~€72 ex-VAT, US ≤ ~€57 pre-tax (§7.2) | €5 per line + VAT (≤ €150); normal tariff above; no EU consumer rights |
 
 ## 10. Gaps (check by hand)
 

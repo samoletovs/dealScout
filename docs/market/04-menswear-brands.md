@@ -27,7 +27,8 @@
    - **Stockmann Riga** has PS Paul Smith at −40% right now.
 4. **Red flags in the brand list:**
    - **Ted Baker**: EU shipping "temporarily unavailable", no Baltic country listed.
-   - **Banana Republic**: unobtainable in the EU.
+   - **Banana Republic**: no EU webshop or Baltic store found. Its own shipping statement
+     (seen on a franchise page) excludes non-US shipping [V/I].
    - **Baltman**: defunct; Baltika Group went bankrupt in Oct 2025.
    - **"Elegants"** is a Riga shoe atelier, not a menswear label.
 
@@ -42,7 +43,7 @@
 |---|---|---|
 | **Ted Baker** | UK/EU operator went into administration (Mar 2024); web relaunched under Authentic Brands ([Retail Gazette](https://www.retailgazette.co.uk/blog/2024/08/as-ted-baker-store-closures-begin-what-went-wrong/)) [V] | EU shipping paused ([eu.tedbaker.com](https://eu.tedbaker.com/pages/shipping-returns)); only Zalando LV works |
 | **Scotch & Soda** | Bluestar Alliance since 2023; European retail arm bankrupt in 2024 [V] | Heavy Lounge/outlet/Zalando/Boozt presence; no Baltic store |
-| **Banana Republic** | Gap Inc.: own stores only in North America and Asia [S] | Effectively unavailable in the EU |
+| **Banana Republic** | Gap Inc.: own stores only in North America and Asia; Europe runs through franchises [S] | No EU webshop or Baltic store found [I] |
 | **Benetton / Sisley** | Losses €230m (2023) → €33m (2025) [V] | Promotion-heavy |
 | **Sandro (SMCP)** | Possible sale of 51.2% of the group; "strict full-price" strategy, average in-season discount cut to 20% [V] | Shallow retail sales; use the Archive |
 | **Zegna** | Direct sales now **82%** of branded sales (2025) [V] | Fewer discounting stockists |
@@ -61,7 +62,7 @@
 | **Massimo Dutti** | **Feel-member pre-sale e-mail at 20:00** before the winter (about 5 Jan) and summer (about 23 Jun) sales, up to 40%; Black Friday private sale to 40% [V, Spain proxy] | Zalando outlet −17…35% [V] | Apranga franchise, 3 Riga stores; web free over €99, 30-day returns [V] | Best natural content in the tier (100% wool, wool-cashmere knits €90–100) [V]; padded and technical pieces are synthetic [I] |
 | **Lacoste** | January or late June. "30% with exclusions" may skip core polos [V/I] | Via Jurmala "Outlet Space"; About You LV [V] | lacoste.com/lv; stockists [S] | Buy the cotton petit-piqué polo; avoid Sport/Ultra Dry [V] |
 | **GANT** | Jan–Feb and July [I]; gant.de sale up to 50%, wool −30% [V] | 11 factory outlets (mostly Germany) [S]; Lounge (UK page) [V] | Zalando LV (−10…30%) [V] | Target lambswool and cashmere; avoid graphic hoodies and "Archive Shield" tees [V] |
-| **Tommy Hilfiger** | **Until Mon 30 Nov: up to 50% + EXTRA10 over €90** [V]. Otherwise January or Via Jurmala | Via Jurmala; Outlet Park Vilnius [V] | Denim Dream (3 Riga stores); lv.tommy.com, free over €100 [V] | **Tommy Jeans / Sport are flag-logo diffusion lines.** Many knits are "wool blend", so check the % |
+| **Tommy Hilfiger** | **Until Mon 30 Nov: up to 50% + EXTRA10 over €90** (seen on the German site, so check lv.tommy.com) [V]. Otherwise January or Via Jurmala | Via Jurmala; Outlet Park Vilnius [V] | Denim Dream (3 Riga stores); lv.tommy.com, free over €100 [V] | **Tommy Jeans / Sport are flag-logo diffusion lines.** Many knits are "wool blend", so check the % |
 | **Calvin Klein** | **Until Mon 30 Nov: up to 50% + EXTRA10 over €75.** E.g. merino jumper €129.90 → €64 before the code [V] | Via Jurmala; Vilnius; Factory Ursus (to −40%) [V] | Denim Dream; calvinklein.lv, free over €75 [V] | Avoid logo-tape and monogram items. **CK Jeans is a diffusion line** |
 | **Polo Ralph Lauren** | January, or outlets. Black Friday is only to −30% (wool crew €245 → €171) [V] | Own outlets (Roermond, Berlin Wustermark) [V] | ralphlauren.eu/lv; no Latvian stores [V] | **Big Pony** and RLX are separate lines; buy the small pony |
 | **Marc O'Polo** | Lounge LV (to −75%); outlets +10% for members [V] | 13 own outlets (DE, AT, NL, FR) selling previous season, seconds and samples [S] | Web delivers to LV for €8.95 [V] | Check chenille and viscose-stretch [I] |
@@ -72,7 +73,7 @@
 | **Benetton** | Black Week (to −50%) or January [V] | Italian outlets (Serravalle and others) [V] | **lv.benetton.com in EUR**, free over €100; Riga store [V/S] | Pure merino crews (€79.95) are a good fibre buy [V] |
 | **Sisley** | Join the "Black Club" pre-sale; January [V] | Benetton Group outlets [I] | No LV store or webshop found | "Wool blend", % unknown |
 | **Ted Baker** | Zalando LV markdowns only [V] | — | EU shipping paused | Avoid Ted Baker Sports / Baker by Ted Baker |
-| **Banana Republic** | Skip | US Factory (made for outlet) [I] | Not shipped to the EU [V] | — |
+| **Banana Republic** | Skip unless a European franchise store turns up | US Factory (made for outlet) [I] | No EU shipping found [V/I] | — |
 
 ### "Better" tier
 
@@ -85,7 +86,7 @@
 | **NN07** | Zalando/Boozt deals (knits and polos −55/60%); **Copenhagen and Aarhus archive sales, Sep–Nov, "up to 70%"** [V/S] | Archive sales [S] | Zalando LV [V] | Cotton- and merino-led; avoid the "LOGO" tee |
 | **Norse Projects** | **About You LV clearance** (−45…70% seen in DE) and after Christmas [V/S] | Copenhagen archive sale [S] | About You LV [V] | Some Tencel and Cordura, so check the % |
 | **Sandro** | **Archive Sale −65/70%** (men's wool suit jacket $268.50 vs $895, US) and soldes opening day [V] | Archive; EU "outlet-re"; Metzingen; Via Jurmala [V] | **Spice, Riga** (Apranga, reopened Mar 2026); EU web free over €200 [V] | Tailoring is 100% virgin wool; avoid logo tees |
-| **Paul Smith** | Boxing Day → January (to −50%, final −70% [S]); **Stockmann PS −40% now** [V] | Bicester, La Vallée (to −40%) [V] | Stockmann; EU site (ships from the UK, so **EU customs since 1 Jul 2026**) [V] | Merino, flannel; avoid "Happy Logo" and PS Zebra |
+| **Paul Smith** | Boxing Day → January (to −50%, final −70% [S]); **Stockmann PS −40% now** [V] | Bicester, La Vallée (to −40%) [V] | Stockmann; EU site with free returns to Latvia [V]. Dispatch origin unverified: if it ships from the UK, EU customs apply | Merino, flannel; avoid "Happy Logo" and PS Zebra |
 | **Emporio Armani** | January/July [I]; About You Black Friday [V] | Italian Armani outlets; Via Jurmala [V] | armani.com/en-lv, free over €150 [V] | **Avoid A\|X and EA7** (logo, sport) |
 | **Zegna** | Outlets (Via Jurmala, Serravalle); retail markdowns are shallow (Farfetch −10…25%) [V] | Via Jurmala, Serravalle [V] | **Zegna boutique, Elizabetes 51** (Apranga) [V] | Cashmere, wool, silk-wool |
 | **Loro Piana** | **Fidenza Village trip**, or pre-owned. No public sales [V/S] | Fidenza ("up to −70%" is a centre-wide maximum) [V] | LV storefront, 30-day returns [V] | Cashmere-centric |
@@ -121,10 +122,12 @@
   Piana, Luca Faloni and Asket send it to **outlets, archives and pre-owned**, not to
   retail sales. For these, a "sale" alert is the wrong tool and an outlet or archive watch
   is the right one.
-- **Honest-discount anchors are printed.**
-  - Tommy Hilfiger and Calvin Klein print the 30-day lowest price; once, CK's equalled the
-    full price.
-  - Zalando prints a "median price"; COS prints the "lowest historical price".
+- **Price benchmarks are printed, but they are not all the same thing.**
+  - Tommy Hilfiger and Calvin Klein print the **30-day lowest price**, the legal benchmark.
+    Once, CK's equalled the full price, meaning no real reduction.
+  - Zalando prints a **"median price"** and COS a **"lowest historical price"**. These are
+    useful context but are *not* the legal 30-day low, so don't compute a "legal discount"
+    from them.
 
   See [chapter 1 §8](01-how-retail-works.md#8-price-claims-the-law-you-can-use).
 - **Fibre check.** Confirmed pure-fibre items:
@@ -173,7 +176,7 @@ the example config's `channels:` should be re-checked ([chapter 1 §5](01-how-re
 | Lounge LV, member programmes | **Campaign and pre-sale e-mails** via the existing IMAP inbox | Login-walled; brand-level only. "Up to X%" is not a buy signal |
 | Zalando LV, About You LV, Boozt | Stable brand-filter URLs; "median"/"lowest price" labels | Prefer affiliate feeds (Boozt on Tradedoubler) or alerts. Scrape only your own watch-list pages (golden rule 4) |
 | Brand sale and archive pages | Banner flips ("Winter Sale", "EXTRA10"); Shopify `/products.json` where the site runs Shopify (likely A.P.C., Sunspel, Scotch & Soda, GaujaGauja) [I] | Check robots.txt first, exactly as `SOURCES.md` does for boot shops |
-| 30-day price labels | Tommy Hilfiger, Calvin Klein, Zalando and COS print a prior price | Store it with the observation (roadmap 1.4) |
+| Price-benchmark labels | Tommy Hilfiger and Calvin Klein print a 30-day low. Zalando (median) and COS (lowest historical) print other benchmarks. | Store each with its type, shop and period (roadmap 1.4); only a 30-day label is the legal benchmark |
 | Via Jurmala, sample sales | Change-detect store pages; lagersalg.com, gogoevents.dk, visitberlin.de calendars | A store list is not stock |
 | Vinted, Andele Mandele | In-app saved-search alerts only | No API; scraping breaches the terms and the database right |
 

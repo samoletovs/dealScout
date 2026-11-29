@@ -32,12 +32,15 @@
      club, uses exactly what dealScout already does.
    - Affiliate programmes exist (Nike, HUGO BOSS, 11teamsports, Lounge by Zalando), but
      **per country, and none was found for Latvia**.
+   - **Talk to an accountant before the first monetised link, not after the first payout.**
+     Commission paid by a business in another EU country can require Latvian VAT
+     registration from the first euro (§7) ⚖️.
 
 ## 2. The doors, and which ones open
 
 | Stage of the waterfall ([chapter 1](01-how-retail-works.md)) | Who it sells to | Open to an individual in Riga? |
 |---|---|---|
-| Retail markdowns, brand-site clearance | Consumers | ✅ Yes. Nike EU sites −50% on previous-generation Elite ([chapter 3](03-football-boots.md)) |
+| Retail markdowns, brand-site clearance | Consumers | ✅ Yes. Nike EU sites −50% on Elite boots past their launch window ([chapter 3](03-football-boots.md)) |
 | Outlets and outlet webshops | Consumers | ✅ Yes. Via Jurmala, Sportland Outlet, **adidas Outlet Store Riga (Āzenes 5)** [P] |
 | Brand surplus, archive and sample sales | Consumers, in person or online | ✅ Yes. A.P.C. Surplus online, NN.07 and Norse Projects archive sales in Denmark |
 | Flash-sale sites | Registered consumers | ✅ Yes. Zalando Lounge ships to Latvia ([chapter 2](02-latvia-and-cross-border.md)) |
@@ -117,14 +120,19 @@ Danish archive sales cluster in **May and September–November**.
   - StockX lowest asks: Vapor 16 Elite £73, Superfly 10 Elite £71.
   - The arbitrage gap is **about zero or negative**. Small sizes (EU 37–38) sell slowest.
 
-**Unit economics** [I]:
+**Unit economics** [I]. One consistent calculation: an Elite boot bought at €110 and sold at
+€150 on eBay.de as a business.
 
-| Case | Result |
-|---|---|
-| Elite boot bought at €110, sold at €150 on eBay.de, buyer pays shipping | +€17.7 before tax |
-| Same boot, free shipping (about €24 to Germany) | −€3.4 |
-| Same boot under MUN (25% of €150) | **−€19.8** |
-| BOSS jumper bought at €70, sold at €100 on Vestiaire | +€10 |
+- **eBay fee:** 12% + €0.45 = €18.45.
+- **VAT on the fee:** about €22.32 including 21% VAT if you are not VAT-registered [I].
+- **Packaging:** €1.
+
+| Case | Calculation | Result |
+|---|---|---|
+| Buyer pays shipping | 150 − 22.32 − 110 − 1 | **+€16.7** before income tax |
+| You offer free shipping (about €24 to Germany) | 16.7 − 24 | **−€7.3** |
+| Buyer pays shipping, under MUN | 16.7 − 37.5 (25% of €150 turnover) | **−€20.8** |
+| BOSS jumper bought at €70, sold at €100 on Vestiaire | 100 − 20 (17% + 3%) − 70 | **+€10** before shipping and tax |
 
 **Conclusion:** resale is a way to **recover value from outgrown kids' boots** (exempt
 personal property, see §7), not a business model at this scale.
@@ -173,16 +181,22 @@ Rules that matter:
 | **When it becomes "economic activity"** | Any one of: **3+ transactions in a tax year** (or 5+ over 3 years); income > €14,229; volume showing systematic activity for gain (IIN likums Art. 11(1.3)) [T]. Register with **VID before** starting. |
 | **DAC7 platform reporting** | Platforms report you at **30+ sales or > €2,000 per platform per year** (Dir. 2021/514; Latvian MK Reg. No. 97) [T]. A 2026 proposal would raise this to €3,000 [P]. |
 | **Business forms** | Self-employed (25.5% income tax up to the ceiling); IK; SIA (€2,800 capital, reduced option). **MUN = 25% of turnover**. A "starter MUN" at 10% is reported from 1 Apr 2027 [T/P]. |
-| **VAT** | Registration threshold **€50,000**. Standard rate 21%. The margin scheme only covers *used* goods from eligible suppliers, not new goods bought on a VAT invoice [T]. |
+| **VAT** | **€50,000** is the threshold for *domestic* supplies; it is not a blanket exemption. **Supplying services to a business in another EU country** (e.g. affiliate commission paid by a foreign network or advertiser) can require registration **regardless of that threshold** (PVN likums §55(1)(3), §59(8)) [T] ⚖️. The special §139.2 number covers purchases *received*, not services you supply. Standard rate 21%. The margin scheme only covers *used* goods from eligible suppliers, not new goods bought on a VAT invoice [T]. |
 | **Trader duties if you sell to consumers** | 14-day withdrawal; **withdrawal button from 19 Jun 2026** (Dir. 2023/2673); **legal-guarantee notice from 27 Sep 2026**; 2-year conformity; 30-day prior-price rule; GPSR product safety (importer duties if non-EU sourced); textile fibre labels [T/P] |
 | **Brand rules** | Selective distribution may bar marketplace resale (Coty C-230/16; VBER 2022/720). Trademark exhaustion is EEA-only [T/P]. |
-| **Customs for a business** | The €3 flat duty text covers IOSS and postal consignments. For courier imports by a business, the **normal tariff may apply from the first euro**, so get a broker quote [T/P]. |
+| **Customs for a business** | The €3 flat duty covers only consignments **≤ €150** sent via IOSS or post. For courier imports by a business, the **normal tariff may apply from the first euro**, so get a broker quote [T/P]. Note that the EEA is not the EU customs territory: Norway and Iceland are outside it. |
 
 ## 8. Family and friends: where the line is
 
-The verified rules: 3+ transactions a year, a systematic volume, or consideration can each
-make it economic activity [T]. EU VAT treats an activity as economic "whatever the purpose
-or results" [P].
+The verified rules (IIN likums Art. 11(1.3)) [T]. Any one of these can make it economic
+activity:
+
+- three or more transactions in a tax year;
+- income above €14,229;
+- a volume or substance showing systematic activity aimed at compensation.
+
+Being reported under DAC7 is a separate question, and selling your own used things is
+exempt. EU VAT treats an activity as economic "whatever the purpose or results" [P].
 
 | Probably fine [I] | Probably economic activity [I] |
 |---|---|
@@ -212,7 +226,7 @@ and dealScout never holds money or stock.
 | Platform ban (Vinted buy-to-resell) | High if flipping | Medium | Don't resell bought stock on Vinted |
 | Unregistered economic activity | Medium | High | Register with VID before the first resale ⚖️ |
 | MUN on thin margins | Medium | Medium | Model 25% of turnover first ⚖️ |
-| Non-EU customs changes | High | Medium | Source inside the EEA |
+| Non-EU customs changes | High | Medium | Source inside the EU customs union (not just the EEA) |
 | Affiliate disclosure breach | Low | Medium | Label every link; exclude own orders |
 | Agent scraping beyond ToS | Medium | Medium | Official APIs, feeds and alerts only (dealScout golden rule 4) |
 
@@ -228,11 +242,12 @@ and dealScout never holds money or stock.
    - **Success:** ≥ 10 purchases, ≥ 30% average saving.
    - One accountant call first.
 3. **Disclosed deal-alert micro-channel (about €1–5 deposit, 8 weeks).**
+   - **First:** one accountant call to settle registration, VAT and MUN *before* any link
+     can earn commission ⚖️.
    - Publish one agent-found deal a day (Telegram or newsletter).
    - Apply to Awin programmes that accept deal sites (Nike DE/FR, HUGO BOSS, 11teamsports).
      Label every link.
    - **Success:** ≥ 300 clicks a month and ≥ €20 validated commission.
-   - Check tax before the first payout ⚖️.
 
 **Gaps:**
 

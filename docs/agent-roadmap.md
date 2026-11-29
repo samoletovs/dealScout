@@ -43,12 +43,20 @@ advice, so every new layer below has to keep them.
 
 ### 3.1 First market lessons from our own price log
 
-These numbers come from the `price-history` branch: 101,592 observations, 26 Aug → 28 Nov
-2026, 204 runs, 3,264 product URLs and 782 boot identities. Almost all of it is football
-boots, because that is the only category the agent observes.
+These numbers come from the `price-history` branch:
+
+- 101,592 observations, 26 Aug → 28 Nov 2026;
+- 204 observation timestamps (about one per run);
+- 3,264 product URLs;
+- 782 identity keys, of which 522 are in the current nine-field format and 260 in a
+  legacy six-field one.
+
+Almost all of it is football boots, because that is the only category the agent observes.
+Sample-bound claims below describe *this* sample, not every season.
 
 - **Black Friday 2026 was mostly not a new low.** We compared 556 boots that had at least
-  10 days of history before 20 Nov and were still listed on 27–28 Nov:
+  10 days of history before 20 Nov and were still listed on 27–28 Nov. "Same" means within
+  ±2%:
   - **68%** cost the same as their earlier low;
   - **21%** reached a new low;
   - **12%** had been cheaper earlier, by a median of 7%.
@@ -84,15 +92,17 @@ boots, because that is the only category the agent observes.
   | Phantom | GX 2: **€100** | 6: €250 |
   | Copa Pure | 3: **€130** | 4: €204 |
 
-  Buying the previous generation is worth roughly **35–60%**, every season.
-- **Patience in a small adult size is real.** We counted in-stock listings in the junior
+  In this sample the previous generation's median price was **36–60% lower**.
+- **Cheap stock in a small adult size is rare.** We counted in-stock listings in the junior
   hunt's sizes (EU 37⅓ adidas / 37.5 Nike):
-  - adult flagships at **≤ €100**: one listing per week until early October, none since;
+  - adult flagships at **≤ €100**: only one boot ever qualified, a Vapor 16 Elite **SG-Pro**
+    at €100 (late Aug – late Sep). That is the wrong soleplate for this hunt, and there has
+    been none since.
   - junior flagships at ≤ €100: 0–5 listings per week.
 
   In-size adult flagships priced above €130 went from none (mid-September to early October)
-  to 17–21 a week in November. New stock arrives at full price, and discounts on it come
-  later.
+  to 17–21 a week in November. A hypothesis, not yet tested: that is new-season stock
+  arriving at or near full price, with discounts on it coming later.
 
 Method and caveats:
 
@@ -109,10 +119,11 @@ Method and caveats:
 | **The wardrobe side is dormant but shows green** | The digest logs `mailbox not configured … skipping run` every three days (latest 2026-11-28 15:52 UTC). `watch.yml` is manual-only. CI loads `config.example.yaml`. | The favourite-brands hunt produces nothing. This is the same silent-success failure that `watch.yml` already fixed for itself. |
 | **Paid discovery yields nothing** | `discovery/state.json`: 60/60 cycle attempts, 12 cached queries, **0** merchant links. Shortlist log: `0 live product(s) from 0 cached discovery link(s)`. | The stop-rule review in `SOURCES.md` was due **2026-10-11** and has no recorded outcome. By its own rule, retirement should be recommended. |
 | **The feedback loop is empty** | Shortlist 2026-11-28: `parsed 0 feedback row(s)` | The agent cannot learn preferences, and the golden set cannot grow from real mistakes. |
-| **Price memory informs the email, not the verdict** | Bands still use the retailer's reference price (`min_reference_price`, discount %). `SOURCES.md` documents inflated "was" prices at Sports Direct. | A fake discount can still lift a boot into a band. |
-| **About 1 in 5 observations has no identity** | `boot_key` is empty for 20% of rows in Nov 2026 (down from 76% in Aug). | Those prices cannot pool across retailers. |
+| **Retailer "was" prices still steer the ranking** | Bands are absolute price ceilings, which is good. But the retailer's reference price drives the ranking score (`score = dpct + band bonus` in `hunt.py`), the "−70% (was €300)" line in the email and the fallback RRP gate when tier is unknown. `SOURCES.md` documents inflated "was" prices at Sports Direct. | An inflated "was" price pushes a boot up the list and overstates the saving. |
+| **About 1 in 5 observations has no identity** | `boot_key` is empty for 20% of rows in Nov 2026, down from about 73% in Aug. | Those prices cannot pool across retailers. |
 | **The sniper is narrow by design** | 28 Nov hunt: 1,568 candidates → 0 new. Shortlist: 103 kept, 25 confirmed in size, 78 size unknown. | It answers "is there a deal today?", never "when will there be one?". |
-| **The brand and channel lists have rotted** | Research on 2026-11-29 ([chapter 4](market/04-menswear-brands.md)) found: Ted Baker's EU shipping paused; Banana Republic not sold in the EU; Baltman defunct; "Elegants" is a shoe atelier; THE OUTNET sold in Apr 2026. | Config facts need a `last_verified` too, exactly like the boot catalogue. |
+| **The public price log carries requested sizes** | Observations on the public `price-history` branch store the size that was checked (e.g. 37.33 / 37.5). | Harmless while the only hunt's sizes are already in `config.example.yaml`. **It would leak** once family members' sizes are added. |
+| **The brand and channel lists have rotted** | Research on 2026-11-29 ([chapter 4](market/04-menswear-brands.md)) found: Ted Baker's EU shipping paused; no EU route found for Banana Republic; Baltman defunct; "Elegants" is a shoe atelier; THE OUTNET sold in Apr 2026. | Config facts need a `last_verified` too, exactly like the boot catalogue. |
 
 ## 4. The gap: what a buying agent needs that a sniper does not
 
@@ -172,6 +183,22 @@ Rules that carry over unchanged:
    `data/football_boots.yaml`, because sale dates and channel facts rot.
 4. **The engine stays user-agnostic.** People, needs and budgets live in private config.
 5. **No unattended buying**, ever.
+6. **Private data stays out of public outputs.** These live only in restricted storage:
+   - needs;
+   - people;
+   - sizes;
+   - purchases;
+   - fit feedback.
+
+   Never put them on the public `price-history` branch. Only market observations are
+   publishable, and not the size a person asked for (§3.2).
+7. **Three price questions, kept separate:**
+   - **Legal discount:** the shop's own 30-day low on that channel, per the EU rule.
+   - **Observed value:** our own history for the listing, and for the boot identity across
+     shops.
+   - **Affordability:** the absolute bands in config.
+
+   A boot that is already cheap must not need an observed markdown to be recognised.
 
 ## 6. Roadmap
 
@@ -185,49 +212,51 @@ current pace.
 | 0.1 | **Decide paid discovery.** Recommended: `serpapi.enabled: false`, then record the review outcome in `SOURCES.md`. | The owner decides; the credits stop being spent. |
 | 0.2 | **Make dormant paths loud.** `run_digest` should exit non-zero when the mailbox is not configured (as `run.py` already does for an unreadable watch list). Then either load the private config in CI from a secret or pause the wardrobe workflows explicitly. | No workflow reports success after doing nothing. |
 | 0.3 | **Revive feedback.** Check whether the 👍/👎 links are clicked and whether the export is reachable. Add a lower-friction "bought / skipped / wrong" reply code. | ≥1 real feedback row per week; 👎s become golden cases. |
-| 0.4 | **Wire price memory into the verdict.** "Honest discount" = discount against our own 30/90-day observations. Flag a "was" price that is above anything seen in 30 days (the EU prior-price rule, see [chapter 1 §8](market/01-how-retail-works.md#8-price-claims-the-law-you-can-use)). | A boot cannot reach a band on a discount we have never observed; golden cases pin it. |
+| 0.4 | **Stop ranking on the retailer's "was" price.** Score and display the discount against (a) the shop's printed 30-day low when there is one ([chapter 1 §8](market/01-how-retail-works.md#8-price-claims-the-law-you-can-use)) and (b) our own observed history for that listing. Show the retailer's "was" price only as a claim. Absolute bands stay as they are (rule 7). | An inflated "was" price no longer moves a boot up the list; golden cases pin both a fake and a genuine discount. |
+| 0.5 | **Same-variant price and stock.** The Shopify reader pairs the *cheapest variant's* price with the set of available sizes (`collector/shopify.py`; flagged in `SOURCES.md`). Read the requested size's own price and availability together, everywhere. | No purchase advice (Phase 2) rests on a price that may belong to a different size. |
 
 ### Phase 1 — market knowledge (1–3 weeks)
 
 | # | Change | Done when |
 |---|---|---|
 | 1.1 | `data/market/calendar.yaml` + `dealscout/calendar.py`: EU and Latvian sale windows with typical depth, source and `last_verified` ([chapter 1 §3](market/01-how-retail-works.md#3-the-markdown-calendar)) | The shortlist shows "next 6 weeks: …" with sources. |
-| 1.2 | `data/market/channels.yaml`: each channel's waterfall stage, ships-to-LV, delivery/returns cost, customs zone, trust and data access. Extend `landed_cost` to non-EU shops: €3 flat duty + €2 EU handling fee per line + 21% VAT, plus any clearance fee ([chapter 2 §7](market/02-latvia-and-cross-border.md#7-buying-cross-border-into-latvia)). | A UK or US find shows a delivered price, or "unknown". |
+| 1.2 | `data/market/channels.yaml`: each channel's waterfall stage, ships-to-LV, delivery/returns cost, customs zone, trust and data access. Extend `landed_cost` to non-EU shops with the conditions intact ([chapter 2 §7](market/02-latvia-and-cross-border.md#7-buying-cross-border-into-latvia)): <br>• the €3 flat duty only for consignments **≤ €150** sent via IOSS or post, 1 Jul 2026 – 1 Jul 2028; <br>• the normal tariff above €150; <br>• the €2 handling fee per line from 1 Nov 2026; <br>• 21% VAT; <br>• clearance fee if known. <br>Unknown route → "unknown". | A UK or US find shows a delivered price with its assumptions, or "unknown". |
 | 1.3 | **Successor watch.** The catalogue gains `expected_successor` (confirmed/rumoured, source). The hunt records the first sighting of a new generation and raises "previous generation will clear" ([chapter 3](market/03-football-boots.md)). | The first sighting of a new generation produces one alert. |
-| 1.4 | **30-day prior-price reader.** Store the "lowest price in the last 30 days" figure that many EU shops print, on the observation. The label strings in nine languages (LV "Zemākā cena pēdējo 30 dienu laikā", DE, PL…) are listed in [chapter 1 §8](market/01-how-retail-works.md#8-price-claims-the-law-you-can-use). Apply the honest-discount test there. | Stored for every shop that prints it; `P ≥ L` and `W > L` cases are flagged. |
+| 1.4 | **30-day prior-price reader.** Store the "lowest price in the last 30 days" figure that many EU shops print, on the observation. Record its **benchmark type, shop/channel and period**: Zalando's "median price" and COS's "lowest historical price" are *not* the legal 30-day low. The label strings in nine languages (LV "Zemākā cena pēdējo 30 dienu laikā", DE, PL…) are listed in [chapter 1 §8](market/01-how-retail-works.md#8-price-claims-the-law-you-can-use). | Stored for every shop that prints it. Only an explicit 30-day label sets L; `P ≥ L` and `W > L` cases are flagged. |
 
 ### Phase 2 — the strategist (3–6 weeks)
 
 | # | Change | Done when |
 |---|---|---|
-| 2.1 | **Market journal.** Derive weekly events from the price log (markdown waves per shop, new lows, stock-outs, new generations) into `price-history/journal/`, and send a monthly "what the market did" lesson. §3.1 is the first issue, done by hand. | Next year's calendar can say "last year Pro:Direct started 15 days early". |
-| 2.2 | **Price ladder from data.** Per identity class (e.g. *adult flagship, superseded generation*), take p10/p25/p50 → normal / good / can't-miss. Config ceilings still apply. | Bands cite "p10 of 1,156 observations" instead of a hand-set €. |
-| 2.3 | **Needs list.** Per person: item, size (+ growth runway for children), deadline and budget. The digest ranks by need, not by deal. | Family and friends are added by config alone. |
-| 2.4 | **Buy / wait / alert recommender.** Explainable rules first, no ML. Inputs: price vs ladder, days to the next calendar event and its observed depth, stock depth (sizes left), deadline. | Every recommendation prints its reasons; golden cases cover each branch. |
+| 2.1 | **Market journal.** Derive weekly events from the price log into `price-history/journal/`: markdown waves per shop, new lows, stock-outs and new generations. Keep **durable monthly rollups** (min/median per identity per shop) beyond the raw log's 180-day / 200-point retention, so year-over-year questions can be answered. Send a monthly "what the market did" lesson. §3.1 is the first issue, done by hand. | Next year's calendar can say "last year Pro:Direct started 15 days early". |
+| 2.2 | **Price ladder from data** (needs 0.5). Per identity class, e.g. *adult flagship, superseded generation*: p10/p25/p50 → normal / good / can't-miss. Config ceilings still apply. | Bands cite e.g. "p10 of 1,156 observations" instead of a hand-set €. |
+| 2.3 | **Needs list.** Per person: item, size (+ growth runway for children), deadline and budget. **Kept in private storage** (rule 6). The digest ranks by need, not by deal. | Family and friends are added by config alone, and nothing personal reaches the public branch. |
+| 2.4 | **Buy / wait / alert recommender** (needs 0.5). Explainable rules first, no ML. Inputs: price vs ladder, days to the next calendar event and its observed depth, stock depth (sizes left), deadline. | Every recommendation prints its reasons; golden cases cover each branch. |
 | 2.5 | **`python -m dealscout.ask <url>`**: one product → identity, landed cost, price memory and calendar advice. | Any family member's link gets an honest answer in seconds. |
 
 ### Phase 3 — wardrobe coverage from licensed data (depends on approvals)
 
 | # | Change | Done when |
 |---|---|---|
-| 3.1 | Apply as an affiliate publisher: Awin, and Adtraction for Nordic/Baltic retailers. The bRoom site is the natural publisher property ([chapter 5 §6](market/05-shopper-to-business.md#6-affiliate-marketing--the-legitimate-data-pipe)). | At least one feed covers the brand list (e.g. Boozt/Booztlet). |
+| 3.1 | Apply as an affiliate publisher: Awin, and Adtraction for Nordic/Baltic retailers. The bRoom site is the natural publisher property ([chapter 5 §6](market/05-shopper-to-business.md#6-affiliate-marketing--the-legitimate-data-pipe)). **Gate:** if links will earn commission, settle registration, VAT and MUN with an accountant *before* the first monetised link. Services to EU businesses can require VAT registration from the first euro ⚖️. A data-only feed request needs no gate. | At least one feed covers the brand list (e.g. Boozt/Booztlet). |
 | 3.2 | Wardrobe collectors from feeds, with fibre composition enriched from product pages. | Wardrobe shortlist ships weekly. |
-| 3.3 | Turn the newsletter path on (IMAP secret), plus **sale-phase detection**: "extra 20% off sale" means the late phase. Subscribe the dealScout inbox to member programmes, since member pre-sale e-mails are the earliest signal (Massimo Dutti Feel at 20:00 the evening before; Tommy Hilfiger members from 18 Nov). | The digest says *which phase* a brand's sale is in ([chapter 4](market/04-menswear-brands.md)). |
+| 3.3 | Turn the newsletter path on (IMAP secret), plus **sale-phase detection**: "extra 20% off sale" means the late phase. Subscribe the dealScout inbox to member programmes, since member pre-sale e-mails are the earliest signal (Massimo Dutti Feel at 20:00 the evening before, seen in Spain; Tommy Hilfiger members from 18 Nov, seen in Germany). | The digest says *which phase* a brand's sale is in ([chapter 4](market/04-menswear-brands.md)). |
 
 ### Phase 4 — family, friends and (maybe) a business
 
 | # | Change | Done when |
 |---|---|---|
 | 4.1 | Shared needs board; group orders to clear free-shipping thresholds. | Two households served from one engine. |
-| 4.2 | **Purchase ledger**: what was bought, where, at what price, how it fit. | Per-brand size advice per person; regret rate tracked. |
-| 4.3 | Business experiments only after the legal/tax checklist: transparent affiliate income, resale-value checks by manual sampling (no scraping of resale marketplaces), never grey imports. | Each experiment has a written hypothesis, a budget and a stop rule. |
+| 4.2 | **Purchase ledger**: what was bought, where, at what price, how it fit. **Kept in private storage** (rule 6). | Per-brand size advice per person; regret rate tracked. |
+| 4.3 | Business experiments only after the legal/tax checklist (accountant first ⚖️): transparent affiliate income, resale-value checks by manual sampling (no scraping of resale marketplaces), never grey imports. | Each experiment has a written hypothesis, a budget and a stop rule. |
 
 ## 7. Decisions needed from the owner
 
 1. **Retire paid Google discovery?** Recommended: yes (§3.2).
 2. **Wardrobe side:** run it in CI from a private config secret, or pause it explicitly?
 3. **Notification channel:** which one do you actually act on — email, Telegram, other?
-4. **Affiliate publisher applications** (Awin deposit; a publisher site): go or no-go?
+4. **Affiliate publisher applications** (Awin deposit; a publisher site): go or no-go? If
+   monetised, the accountant comes first (VAT may apply from the first euro).
 5. **First household users:** who are they, and what do they need in the next six months?
 6. **Refresh the private config** with chapter 4's red flags:
    - Ted Baker, Banana Republic, Baltman, "Elegants";
