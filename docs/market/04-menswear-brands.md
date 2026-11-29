@@ -124,7 +124,7 @@
   is the right one.
 - **Price benchmarks are printed, but they are not all the same thing.**
   - Tommy Hilfiger and Calvin Klein print the **30-day lowest price**, the legal benchmark.
-    Once, CK's equalled the full price, meaning no real reduction.
+    Compare the sale price against it, not against the struck-through "was" price.
   - Zalando prints a **"median price"** and COS a **"lowest historical price"**. These are
     useful context but are *not* the legal 30-day low, so don't compute a "legal discount"
     from them.
