@@ -108,6 +108,7 @@ See [the source priorities](SOURCES.md) for the non-Google direction.
 ## Roadmap
 
 - **v1 (now):** cron → page-watch/feeds → deal judge → email + report. Detect-and-notify only.
+- **Next:** from deal sniper to buying co-pilot — market calendar, channel map, honest discount, buy/wait advice, needs per person. See [`docs/agent-roadmap.md`](docs/agent-roadmap.md), grounded in the EU/Latvia retail research in [`docs/market/`](docs/market/README.md).
 - **Later:** affiliate feeds (Awin) to cut scraping · Telegram notifications · Cosmos-backed multi-user config · a small web onboarding page for family/friends.
 
 ## Guardrails
