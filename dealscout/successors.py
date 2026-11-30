@@ -12,10 +12,12 @@ tracked shop lists a successor, it raises one alert: the predecessor will now cl
 then on the hunt report words the predecessor as superseded and says why. The data file
 keeps its verified statuses until someone re-checks them.
 
-**Memory.** The successors already reported live in ``successors.json`` beside the
-monitor's ledger. The hunt workflow caches and restores both together, so this one is lost
-exactly when the ledger is, and losing it costs one repeated alert. It stores market facts
-only: the boot, the shop, the price and the date. It never stores a size or a person.
+**Memory.** The successors already reported live in ``successors.json`` on the durable
+``price-history`` branch (``DEALSCOUT_SUCCESSORS_PATH``), beside the price log. The hunt
+writes it; the shortlist, the coming buy/wait recommender and the household bot only read
+it, so all of them word an older boot the same way. The branch is public, so it stores
+market facts only: the boot, the shop, the price and the date. It never stores a size or a
+person. Run locally, it defaults to ``state/successors.json``, which git ignores.
 
 **Once means delivered.** A sighting is recorded only after the email that carries it has
 been sent, or deliberately not sent. If the email fails, the next run raises the alert
@@ -26,6 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -41,11 +44,19 @@ logger = logging.getLogger(__name__)
 
 Result = tuple[Product, Verdict, Change | None]
 
-LEDGER_NAME = "successors.json"
+DEFAULT_PATH = Path("state/successors.json")
 MAX_LISTINGS = 3  # shops quoted in one alert; any more are counted, not listed
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _BRAND_NAME = {"adidas": "adidas"}  # brands that write their own name in lower case
+
+
+def successors_path(config: dict) -> Path:
+    """Where the ledger lives: the environment's durable checkout, then config, then local."""
+    block = config.get("monitor") or {}
+    return Path(
+        os.getenv("DEALSCOUT_SUCCESSORS_PATH") or block.get("successors_path") or DEFAULT_PATH
+    )
 
 
 @dataclass(frozen=True)
@@ -70,9 +81,8 @@ class SuccessorWatch:
         self._categories: set[str] = set()
 
     @classmethod
-    def load(cls, state_path: Path, now: datetime | None = None) -> SuccessorWatch:
-        """The watch whose ledger sits beside the monitor's, at ``state_path``."""
-        path = state_path.with_name(LEDGER_NAME)
+    def load(cls, path: Path, now: datetime | None = None) -> SuccessorWatch:
+        """The watch whose ledger is at ``path`` (see :func:`successors_path`)."""
         return cls(path, _read(path), now)
 
     def sight(self, products: Iterable[Product], category: str) -> None:
@@ -111,16 +121,23 @@ class SuccessorWatch:
         )
 
     def mark(self, results: list[Result], hunt: Hunt, vocab: dict | None = None) -> list[Result]:
-        """These findings worded as the report should word them once a successor is out.
+        """The hunt's findings, worded as :meth:`overlay` words them."""
+        products = self.overlay([product for product, _, _ in results], hunt, vocab)
+        return [(p, verdict, change) for p, (_, verdict, change) in zip(products, results)]
+
+    def overlay(
+        self, products: list[Product], hunt: Hunt, vocab: dict | None = None
+    ) -> list[Product]:
+        """These products worded as a report should word them once a successor is out.
 
         A row whose generation the data still calls current, but whose successor has been
         seen at a shop, reads "superseded generation — successor Predator 27 seen 3 Dec
-        2026". It is an overlay for the report alone. It applies after judging, to copies,
-        and the catalogue keeps its verified status.
+        2026". It is an overlay for reports alone. It applies after judging, to copies,
+        and the catalogue keeps its verified status. The shortlist uses it too, read-only.
         """
         known = catalogue.load(hunt.category)
         if known is None:
-            return results
+            return products
         flips: dict[tuple[str, str, str], str] = {}
         for successor in known.successors:
             if successor.key in self._found:
@@ -132,10 +149,10 @@ class SuccessorWatch:
             reason = f"successor {successor.name} seen" + (f" {_day(seen)}" if seen else "")
             flips[(successor.brand, successor.replaces_line, successor.replaces_generation)] = reason
         if not flips:
-            return results
+            return products
 
-        marked: list[Result] = []
-        for product, verdict, change in results:
+        worded: list[Product] = []
+        for product in products:
             attrs = resolve_attrs(product, hunt, vocab)
             identity = (
                 str(attrs.get("brand") or "").strip().lower(),
@@ -152,8 +169,8 @@ class SuccessorWatch:
                         "superseded_by": reason,
                     },
                 )
-            marked.append((product, verdict, change))
-        return marked
+            worded.append(product)
+        return worded
 
     def render(self) -> str:
         """The email section for this run's first sightings, or "" when there are none."""
@@ -208,8 +225,13 @@ class SuccessorWatch:
                 "currency": first.currency,
             }
         self._found.clear()
+        # Written whole and swapped in, because the file is committed: a run killed
+        # mid-write must leave the previous ledger, never half of one. The temporary file is
+        # never staged; the publisher adds this exact path only.
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self._ledger, indent=2, sort_keys=True), encoding="utf-8")
+        partial = self.path.with_name(f"{self.path.name}.tmp")
+        partial.write_text(json.dumps(self._ledger, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(partial, self.path)
         return self.path
 
     def _watch_lines(self) -> list[str]:
