@@ -145,10 +145,11 @@ def _moves(daily: Iterable[DailyPrice], tolerance: float) -> list[tuple[DailyPri
     A listing counts at most once a day, and one move once, whatever its price basis. A
     shop that publishes per-size prices only on its product pages gives a listing a
     size's own price on the runs that re-read the page and its listing price on the
-    others, so the two series interleave. Each day's move is read on the listing price
-    when that series has an earlier read, otherwise on the own-size price, and always
-    against the same series' previous read. A series whose previous read is older than a
-    move already counted for the listing is catching up on that move, and adds nothing.
+    others, so the two series interleave. A series whose previous read is older than a
+    move already counted for the listing would only catch up on that move, so it is not
+    read that day. Each day's move is read on the listing price when that series has a
+    usable previous read, otherwise on the own-size price, and always against the same
+    series' previous read.
     """
     by_url: dict[str, dict[date, dict[str, DailyPrice]]] = {}
     for row in daily:
@@ -159,11 +160,17 @@ def _moves(daily: Iterable[DailyPrice], tolerance: float) -> list[tuple[DailyPri
         counted: date | None = None
         for day in sorted(days):
             today = days[day]
-            basis = next((b for b in BASES if b in today and b in last), None)
+            basis = next(
+                (
+                    b
+                    for b in BASES
+                    if b in today and b in last and (counted is None or counted <= last[b].day)
+                ),
+                None,
+            )
             if basis is not None:
                 before, now = last[basis], today[basis]
-                fresh = counted is None or counted <= before.day
-                if fresh and _moved(before.price, now.price, tolerance):
+                if _moved(before.price, now.price, tolerance):
                     moves.append((now, (now.price - before.price) / before.price))
                     counted = day
             last.update(today)
