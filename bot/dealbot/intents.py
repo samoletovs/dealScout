@@ -174,11 +174,16 @@ _NEED_SIZE_BEFORE = _re(
 )
 # A choice of sizes ("M,L", "50, 52", "M or L", "42 или 43 размера") is a decision the person
 # hasn't made yet. Saving one of them would be a guess, so the whole phrase stays in the item.
+# The other size must be plainly a size: "31.12." is a date, "39.90", "45eur" and "45 €" prices.
 _SIZE_OR = r"(?:or|and|vai|jeb|un|или|либо|и)"
 _SIZE_JOIN = r"(?: ?[,;/] ?| " + _SIZE_OR + r" )"
-_SIZE_NEXT = _re(r"\.?" + _SIZE_JOIN + _SIZE_VALUE)
-_SIZE_PREVIOUS = _re(r"(?<![\w/.,-])" + _SIZE_VALUE + r"\.?" + _SIZE_JOIN + r"$")
-_SIZE_LIST_END = _re(r"\.?(?:$| ?[,;/)!?]| " + _SIZE_OR + r" )")
+_PLAIN_SIZE = (
+    r"((?:(?:eu|uk|us|it|fr) ?)?\d{1,3}(?:[.,]\d|⅓|⅔|½| [12]/3| 1/2)?|w ?\d{2}(?: ?l ?\d{2})?"
+    r"|\d?x{0,4}[sl]|m)(?![\w/⅓⅔½-]|[.,]\d)"
+)
+_SIZE_NEXT = _re(r"\.?" + _SIZE_JOIN + _PLAIN_SIZE)
+_SIZE_PREVIOUS = _re(r"(?<![\w/.,⅓⅔½-])" + _PLAIN_SIZE + r"\.?" + _SIZE_JOIN + r"$")
+_PRICE_AFTER = _re(r" ?(?:€|eur|euro|eiro|евро|%)(?!\w)")
 _DEADLINE_LEAD = _re(
     r"(?<![\w-])(?:by|until|till|before|deadline|due|no later than|līdz|termiņš|ne vēlāk kā"
     r"|до|к|ко|не позже|срок(?: до)?) "
@@ -283,18 +288,20 @@ def _size(f: Folded) -> Intent | None:
 
 
 # ── needs ───────────────────────────────────────────────────────────
-def _size_choice(t: str, a: int, b: int, start: int) -> bool:
-    """Whether the size at ``t[a:b]`` is one of several on offer ("M,L", "42 или 43 размера")."""
-    previous = _SIZE_PREVIOUS.search(t, start, a)
-    if previous and alternative_sizes(previous.group(1), t[a:b]):
-        return True
-    following = _SIZE_NEXT.match(t, b)
-    if following is None or not alternative_sizes(t[a:b], following.group(1)):
+def _really_a_size(t: str, other: re.Match[str], start: int, today: date) -> bool:
+    """A size-shaped neighbour that is a price ("до 45", "45 €"), a share or a date is not a size."""
+    a, b = other.span(1)
+    if _PRICE_AFTER.match(t, b) or date_at(t, a, today):
         return False
-    # "size 42, 45 €" is a size and a price: the second size must end the phrase.
-    end = following.end()
-    lead = end + 1 if t.startswith(" ", end) else end
-    return any(p.match(t, at) for p, at in ((_SIZE_LIST_END, end), (_PRICE_LEAD, lead), (_DEADLINE_LEAD, lead)))
+    return not any(lead.end(1) == b for lead in _PRICE_LEAD.finditer(t, start, b))
+
+
+def _size_choice(t: str, a: int, b: int, start: int, today: date) -> bool:
+    """Whether the size at ``t[a:b]`` is one of several on offer ("M or L", "42 или 43 размера")."""
+    for other in (_SIZE_PREVIOUS.search(t, start, a), _SIZE_NEXT.match(t, b)):
+        if other and _really_a_size(t, other, start, today) and alternative_sizes(t[a:b], other.group(1)):
+            return True
+    return False
 
 
 def _need(f: Folded, start: int, today: date) -> Intent:
@@ -304,7 +311,7 @@ def _need(f: Folded, start: int, today: date) -> Intent:
     for pattern in (_NEED_SIZE_AFTER, _NEED_SIZE_BEFORE):
         match = pattern.search(t, start)
         if match:
-            if _size_choice(t, match.start(1), match.end(1), start):
+            if _size_choice(t, match.start(1), match.end(1), start, today):
                 break
             value = clean_size(f.original(match.start(1), match.end(1)))
             if value:

@@ -165,6 +165,8 @@ def test_commas_between_words_still_separate_need_details(message):
         ("need jacket size 50,52", "jacket size 50,52"),
         ("нужны ботинки 42 или 43 размера", "ботинки 42 или 43 размера"),
         ("vajag zābakus 42. vai 43. izmērā", "zābakus 42. vai 43. izmērā"),
+        ("need jumper size M or L for work", "jumper size M or L for work"),
+        ("нужны бутсы размер 42 или 43 для футбола", "бутсы размер 42 или 43 для футбола"),
     ],
 )
 def test_a_choice_of_sizes_stays_in_the_need_instead_of_one_being_picked(message, item):
@@ -174,17 +176,20 @@ def test_a_choice_of_sizes_stays_in_the_need_instead_of_one_being_picked(message
 
 
 @pytest.mark.parametrize(
-    ("message", "item", "max_price"),
+    ("message", "size", "item", "max_price", "deadline"),
     [
-        ("need boots size 42, 45 €", "boots", 45.0),
-        ("need boots size 42, 80", "boots, 80", None),
-        ("нужны ботинки до 80, 42 размера", "ботинки", 80.0),
+        ("need boots size 42, 45 €", "42", "boots", 45.0, ""),
+        ("need boots size 42, 45eur", "42", "boots", 45.0, ""),
+        ("need boots size 42, 39.90", "42", "boots, 39.90", None, ""),
+        ("нужны ботинки до 45, 42 размера", "42", "ботинки", 45.0, ""),
+        ("vajag kurpes izmērs 37, 31.12.", "37", "kurpes", None, "2026-12-31"),
+        ("need jeans size W32 L34, 31.12.", "W32 L34", "jeans", None, "2026-12-31"),
     ],
 )
-def test_a_price_beside_a_size_is_not_taken_for_a_second_size(message, item, max_price):
+def test_a_price_or_date_beside_a_size_is_not_taken_for_a_second_size(message, size, item, max_price, deadline):
     need = parse(message, TODAY).need
 
-    assert (need.item, need.size, need.max_price) == (item, "42", max_price)
+    assert (need.item, need.size, need.max_price, need.deadline) == (item, size, max_price, deadline)
 
 
 @pytest.mark.parametrize(
