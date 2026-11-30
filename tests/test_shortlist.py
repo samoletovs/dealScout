@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date
 
+import pytest
+
+from dealscout import channels, shortlist
 from dealscout.models import Hunt, Product
 from dealscout.shortlist import (
     Delivery,
     delivery_for,
     expected_sources,
+    import_quote,
     landed_cost,
     matched_sizes,
     pick_diverse,
@@ -364,3 +369,62 @@ def test_a_freed_slot_should_go_to_another_boot():
 
     assert len(picked) == 10
     assert len({p.title for p in picked}) == 10, "ten rows, ten distinct boots"
+
+
+# --- a shop outside the EU is ranked on what it costs delivered (roadmap 1.2) -----------
+
+
+class _Dec1(date):
+    """Pins the shortlist's "today" inside the €3-duty and €2-fee period."""
+
+    @classmethod
+    def today(cls) -> date:
+        return date(2026, 12, 1)
+
+
+def _uk_shop(monkeypatch, route: str = "ioss") -> None:
+    """Map uk.example to the channel map's UK webshop, with the given import route."""
+    uk = replace(channels.load().get("uk-webshop"), hosts=("uk.example",), import_route=route)
+    real = channels.for_host
+    monkeypatch.setattr(channels, "for_host", lambda host: uk if host == "uk.example" else real(host))
+    monkeypatch.setattr(shortlist, "date", _Dec1)
+
+
+def test_a_uk_boot_is_ranked_on_its_delivered_cost_not_its_shelf_price(monkeypatch):
+    # €100 + €15 from the UK is about €125 + clearance delivered: dearer than a €115 boot
+    # from Ireland at €7 postage, though it looks cheaper on the shelf.
+    _uk_shop(monkeypatch)
+    table = {**TABLE, "uk.example": Delivery(label="UK shop", shipping=15.0)}
+    eu = _boot("A Elite", 115.0, "prodirectsport.ie")
+    uk = _boot("B Elite", 100.0, "uk.example")
+
+    assert landed_cost(uk, delivery_for("uk.example", table)) == pytest.approx(125.03, abs=0.01)
+    assert [p.title for p in pick_diverse([uk, eu], table)] == ["A Elite", "B Elite"]
+
+
+def test_an_eu_shop_gets_no_customs_quote():
+    assert import_quote(_boot("A Elite", 45.0, "prodirectsport.ie"), TABLE["prodirectsport.ie"]) is None
+
+
+def test_a_shop_outside_the_eu_that_config_does_not_know_keeps_delivery_unknown(monkeypatch):
+    # The channel map records no delivery cost for a generic UK shop. That must stay
+    # unknown rather than becoming the €0 an unconfigured source otherwise contributes.
+    _uk_shop(monkeypatch)
+
+    quoted = import_quote(_boot("B Elite", 100.0, "uk.example"), Delivery())
+
+    assert quoted is not None and quoted.total is None
+    assert any(u.startswith("delivery") for u in quoted.unknowns)
+
+
+def test_a_config_entry_without_a_shipping_figure_is_unknown_not_free_outside_the_eu(monkeypatch):
+    # config.example.yaml documents an absent `shipping:` as unknown. Inside the EU it
+    # still adds nothing to the ranking, as before; in a customs quote it must not print
+    # as "€0 delivery".
+    _uk_shop(monkeypatch)
+    silent = Delivery.from_dict({"label": "UK shop"})
+
+    quoted = import_quote(_boot("B Elite", 100.0, "uk.example"), silent)
+
+    assert any(u.startswith("delivery") for u in quoted.unknowns)
+    assert landed_cost(_boot("A Elite", 45.0, "prodirectsport.ie"), silent) == 45.0

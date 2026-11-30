@@ -32,6 +32,10 @@ Personal bargain-hunting wardrobe assistant. A **co-pilot, not an autopilot**: d
 - `dealscout/discovery.py` — the only paid-search client: weekly refresh, account reserve, renewal-bound attempt budget, locked atomic state and cache-only reads.
 - `dealscout/run_serpapi.py` — weekly discovery refresh → judge (fibre off, fabric verified on click) → notify; `--no-email` for explicit verification.
 - `dealscout/eval.py` — golden-set scorer (drift scorecard). Cases in `evals/golden.yaml` are scored by the wardrobe judge, or — when they name a `hunt:` — by `judge_hunt`. `expected.attrs` pins the attributes behind a verdict so a case cannot pass for the wrong reason. Run `python -m dealscout.eval`.
+- `dealscout/marketdata.py` — the shared rule for `data/market/*.yaml`: every entry needs an http(s) `source`, an evidence tag and a full-day `last_verified`. An entry missing one is rejected, and one checked too long ago fails the tests and is flagged in the email.
+- `dealscout/salecalendar.py` + `data/market/calendar.yaml` — EU and Latvian sale windows with typical depth and a source each (France's soldes and Black Friday computed by rule; Latvia's dates a labelled working assumption). The shortlist prints the next 6 weeks, each line linking its source.
+- `dealscout/channels.py` + `data/market/channels.yaml` — the channel map: waterfall stage, ships to Latvia, delivery and returns cost, customs zone, trust and data access per channel. The shortlist uses it only to tell a shop outside the EU from one inside it.
+- `dealscout/landedcost.py` + `data/market/customs.yaml` — pure delivered cost to Latvia with customs: the €3 flat duty only for ≤ €150 via IOSS or post (1 Jul 2026 – 1 Jul 2028), the normal tariff otherwise, €2 EU fee per line from 1 Nov 2026, 21% VAT. Returns its assumptions, and "unknown" for an unknown import route.
 
 ## Where the owner's real profile lives
 

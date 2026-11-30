@@ -1,0 +1,87 @@
+# Customs, fees and VAT on a parcel delivered to Latvia from outside the EU.
+#
+# Read by dealscout/landedcost.py. The *conditions* live in the code; the amounts, dates
+# and rates live here, because they are the part that changes by regulation. Each rule
+# carries its own source, evidence tag and last_verified, like every file in this
+# directory (see README.md). "unknown" is a value, not an omission: an unknown rate or fee
+# makes the delivered price unknown rather than letting a guess into it.
+#
+# Research: docs/market/02-latvia-and-cross-border.md §7.2 (2026-11-29). Page fetches
+# were blocked during that research, so "V" means a dated excerpt of the linked source.
+
+destination: LV
+
+rules:
+  vat:
+    rate: 0.21
+    applies_to: "goods + transport to the EU border + duty + EU handling fee"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#72-from-the-uk-us-switzerland-norway-or-china
+    last_verified: 2026-11-29
+
+  low_value:
+    # The €150 line that both the old relief and the flat duty turn on. It is measured on
+    # the goods themselves, excluding transport (the customs "intrinsic value"). That is
+    # background knowledge the research did not re-check, hence the B tag, and every quote
+    # that relies on it says so.
+    max_value: 150
+    measured_on: "the goods' value, excluding delivery"
+    evidence: B
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#72-from-the-uk-us-switzerland-norway-or-china
+    last_verified: 2026-11-29
+
+  duty_relief:
+    # Before this day a consignment up to €150 paid no customs duty.
+    until: 2026-07-01
+    evidence: V
+    source: https://www.consilium.europa.eu/en/press/press-releases/2026/02/11/council-gives-final-green-light-to-new-customs-duty-rules-for-small-parcels/
+    last_verified: 2026-11-29
+
+  flat_duty:
+    amount: 3
+    per: tariff line
+    routes: [ioss, postal]
+    from: 2026-07-01
+    until: 2028-07-01          # the first day it no longer applies
+    # The regulation text applies it to IOSS sales and postal consignments. The
+    # Commission's Access2Markets page describes it more broadly; for a courier import
+    # outside IOSS the normal tariff may apply from the first euro, so ask the carrier.
+    evidence: V
+    source: https://www.consilium.europa.eu/en/press/press-releases/2026/02/11/council-gives-final-green-light-to-new-customs-duty-rules-for-small-parcels/
+    last_verified: 2026-11-29
+
+  handling_fee:
+    amount: 2
+    per: declaration line
+    from: 2026-11-01
+    evidence: V
+    source: https://eur-lex.europa.eu/eli/reg_del/2026/2152/oj/eng
+    last_verified: 2026-11-29
+
+  clearance_fee:
+    # What a courier charges to clear the parcel. Unverified: €0 if the seller ships
+    # duties paid or you self-declare in VID's EDS, otherwise whatever the carrier states.
+    amount: unknown
+    evidence: I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#72-from-the-uk-us-switzerland-norway-or-china
+    last_verified: 2026-11-29
+
+# The normal tariff, used above €150 and for a courier parcel outside IOSS, keyed by the
+# class of goods a caller names. The research gives footwear as "8% leather … 16.9%
+# textile sport" without a primary link, hence the B tag. Apparel was not researched.
+duty_rates:
+  footwear-leather-upper:
+    rate: 0.08
+    evidence: B
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#72-from-the-uk-us-switzerland-norway-or-china
+    last_verified: 2026-11-29
+  footwear-textile-sport:
+    rate: 0.169
+    evidence: B
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#72-from-the-uk-us-switzerland-norway-or-china
+    last_verified: 2026-11-29
+  apparel:
+    rate: unknown
+    evidence: I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#72-from-the-uk-us-switzerland-norway-or-china
+    last_verified: 2026-11-29

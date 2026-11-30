@@ -28,8 +28,11 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, replace
+from datetime import date
 from urllib.parse import urlsplit
 
+from . import channels
+from .landedcost import LandedCost, quote
 from .models import Hunt, Product
 from .spec import normalise_sizes
 
@@ -44,7 +47,9 @@ class Delivery:
     """What is known about a source: what it costs to receive from, and what it sells."""
 
     label: str = ""
-    shipping: float = 0.0
+    # None: config gives no figure. That still adds nothing to an EU ranking, as before,
+    # but a customs quote treats it as unknown rather than as free delivery.
+    shipping: float | None = 0.0
     free_over: float | None = None
     pickup: bool = False  # a physical shop the boots can be tried on in
     note: str = ""
@@ -58,9 +63,10 @@ class Delivery:
     @classmethod
     def from_dict(cls, data: dict) -> Delivery:
         free = data.get("free_over")
+        shipping = data.get("shipping")
         return cls(
             label=str(data.get("label") or "").strip(),
-            shipping=float(data.get("shipping") or 0),
+            shipping=float(shipping) if shipping is not None else None,
             free_over=float(free) if free is not None else None,
             pickup=bool(data.get("pickup", False)),
             note=str(data.get("note") or "").strip(),
@@ -117,15 +123,53 @@ def delivery_for(source: str, table: dict[str, Delivery]) -> Delivery:
     return table.get(key, Delivery())
 
 
-def landed_cost(product: Product, delivery: Delivery) -> float:
+def landed_cost(product: Product, delivery: Delivery, on: date | None = None) -> float:
     """Price plus what it costs to actually receive it.
 
     An unknown source contributes no shipping rather than a guessed one — a made-up
-    postage figure would silently reorder the list.
+    postage figure would silently reorder the list. A shop outside the EU adds duty, the
+    EU handling fee and VAT as far as they are known (:func:`import_quote`); what is not
+    known adds nothing here and is named on the row instead.
     """
+    quoted = import_quote(product, delivery, on)
+    if quoted is not None:
+        return quoted.floor
+    return product.price + (_shipping(product, delivery) or 0.0)
+
+
+def _shipping(product: Product, delivery: Delivery) -> float | None:
+    """Delivery for this order, or None when config states no figure for it."""
     if delivery.free_over is not None and product.price >= delivery.free_over:
-        return product.price
-    return product.price + max(0.0, delivery.shipping)
+        return 0.0
+    if delivery.shipping is None:
+        return None
+    return max(0.0, delivery.shipping)
+
+
+def import_quote(product: Product, delivery: Delivery, on: date | None = None) -> LandedCost | None:
+    """The delivered cost of a find from a shop the channel map does not place in the EU.
+
+    None for a shop inside the EU, and for one the map does not know, so their ranking
+    stays price plus delivery. A shop outside the EU, or one whose customs position the map
+    records as unknown, is quoted with its conditions intact: a figure with its
+    assumptions, a figure plus named unknowns, or "unknown".
+
+    Delivery comes from config when config states a figure, otherwise from the map, where
+    an unrecorded cost stays unknown rather than becoming free.
+    """
+    channel = channels.for_host(product.source)
+    if channel is None or channel.customs_zone == "EU":
+        return None
+    shipping = _shipping(product, delivery) if delivery != Delivery() else None
+    if shipping is None:
+        shipping = channel.shipping_for(product.price)
+    return quote(
+        product.price,
+        shipping=shipping,
+        terms=channel.import_terms(),
+        on=on or date.today(),
+        currency=product.currency or "EUR",
+    )
 
 
 def matched_sizes(product: Product, hunt: Hunt) -> list[str]:
