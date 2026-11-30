@@ -322,9 +322,10 @@ def _need_size(f: Folded, start: int, today: date) -> tuple[tuple[int, int], int
     """The size beside the first size word that has one: (span to cut, start, end, size).
 
     Most words lead their size ("size 42"); Latvian and Russian may put it first ("42. izmērā",
-    "42 размера"). When both sides hold something size-shaped, the side that is plainly a size
-    wins ("42 размера 15.12.", "к 1.5. размера 42"); if both or neither are, the word's usual
-    order decides ("42 размера 80", "need 2 size 42 shirts").
+    "42 размера"). When both sides hold something size-shaped, a price, count or date loses
+    outright ("к 1.5. размера M/L", "42 размера 2 пары"), and if both are, the word gives no size.
+    Of two sizes the plain one wins, and failing that the word's usual order decides ("42 размера
+    80", "need 2 size 42 shirts").
     """
     t = f.text
     for word in _NEED_SIZE_WORD.finditer(t, start):
@@ -339,12 +340,21 @@ def _need_size(f: Folded, start: int, today: date) -> tuple[tuple[int, int], int
         sizes = [(cut, a, b, value) for cut, a, b in sides if (value := clean_size(f.original(a, b)))]
         if len(sizes) == 2:
             (_, after_a, after_b, _), (_, before_a, before_b, _) = sizes
-            after_plain = _plainly_a_size(t, after_a, after_b, start, today)
-            # Before its word, "1.5." is a date ("uz 1.5. izmērā 42"); after it, "10.5." may be a
-            # half size ending the sentence.
-            before_plain = _plainly_a_size(t, before_a, before_b, start, today) and not date_at(
-                t, before_a, today, strong=True
+            # Before its word, a price or date is never the size ("к 1.5. размера M/L", "до 45
+            # размера M/L"). After it, "10.5." may be a half size ending the sentence, but "15.12."
+            # can only be a date.
+            before_out = not _really_a_size(t, before_a, before_b, start, today) or (
+                date_at(t, before_a, today, strong=True) is not None
             )
+            after_out = not _really_a_size(t, after_a, after_b, start, today) or (
+                date_at(t, after_a, today, strong=True) is not None and not _PLAIN.fullmatch(t, after_a, after_b)
+            )
+            if before_out or after_out:
+                if before_out and after_out:
+                    continue
+                return sizes[1] if after_out else sizes[0]
+            after_plain = _plainly_a_size(t, after_a, after_b, start, today)
+            before_plain = _plainly_a_size(t, before_a, before_b, start, today)
             if after_plain != before_plain:
                 return sizes[0] if after_plain else sizes[1]
             return sizes[1] if word.group(0) in _SIZE_WORD_FOLLOWS else sizes[0]
