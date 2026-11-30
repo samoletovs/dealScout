@@ -830,12 +830,17 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--category", default=CATEGORY, help="the product category (default: football_boots)")
     parser.add_argument("--today", type=_day, default=None, help=argparse.SUPPRESS)
     parser.add_argument("--json", action="store_true", help="print the answer as JSON")
+    parser.add_argument("-v", "--verbose", action="store_true", help="log what is read, to stderr")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     opts = parse_args(sys.argv[1:] if argv is None else argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s", stream=sys.stderr)
+    logging.basicConfig(
+        level=logging.INFO if opts.verbose else logging.WARNING,
+        format="%(levelname)s %(name)s: %(message)s",
+        stream=sys.stderr,
+    )
     result = ask(
         opts.url,
         opts.size,
