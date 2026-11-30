@@ -420,6 +420,7 @@ def test_the_shipped_golden_set_should_pass_the_gate_ci_actually_runs(tmp_path):
             "--min-deal-precision", "0.90",
             "--min-attr-accuracy", "0.90",
             "--min-kind-accuracy", "0.90",
+            "--min-discount-accuracy", "0.90",
         ]
     )
 
