@@ -42,7 +42,7 @@ from .models import Change, Feedback, Hunt, Product, Verdict
 from .monitor import canonical_url
 from .notify import _row_facts
 from .pricehistory import PriceMemory
-from .shortlist import Delivery, matched_sizes
+from .shortlist import Delivery, delivery_for, import_quote, matched_sizes
 
 logger = logging.getLogger("dealscout.botclient")
 
@@ -125,10 +125,18 @@ def _card(
     facts = _row_facts(product, hunt, table, resolve_attrs(product, hunt, vocab), memory)
     total = float(facts.get("total") or product.price)
     landed = round(total, 2) if total > product.price + 0.005 else None
+    # Outside the EU the landed cost is a customs quote. When its delivered price is not
+    # known, the figure above is only its floor: the card says "unknown" as the email does,
+    # rather than presenting the floor as what the find costs delivered.
+    customs = import_quote(product, delivery_for(product.source, table))
+    notes: list[str] = []
+    if customs is not None and customs.total is None:
+        landed = None
+        notes.append(_plain(facts.get("delivered") or customs.phrase()))
     # The shop's "was" travels as `was` and the bot prints it as the shop's claim; the
     # discount and memory lines are notify's own wording, whatever shape notify gives them.
-    notes = [phrase for key in ("tier", "discount", "memory") for phrase in _phrases(facts.get(key))]
-    if landed is None and facts.get("cost_note"):
+    notes += [phrase for key in ("tier", "discount", "memory") for phrase in _phrases(facts.get(key))]
+    if (landed is None or customs is not None) and facts.get("cost_note"):
         notes.append(_plain(facts.get("cost_note")))
     if caveat:
         notes.append(_plain(caveat))

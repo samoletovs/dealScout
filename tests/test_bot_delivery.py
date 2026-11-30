@@ -238,3 +238,53 @@ def test_notes_follow_notify_whether_it_words_a_discount_as_text_or_as_phrases(m
         "adult flagship", "−20% vs the shop's 30-day low €69", "usually €62 here (45 days)",
     ]
     assert card["was"] == 130.0
+
+
+def _uk_shop(monkeypatch, route: str) -> None:
+    """Map uk.example to the channel map's UK webshop with the given import route."""
+    from dataclasses import replace
+
+    from dealscout import channels, shortlist
+
+    uk = replace(channels.load().get("uk-webshop"), hosts=("uk.example",), import_route=route,
+                 customs_zone="non-EU")
+    real = channels.for_host
+    monkeypatch.setattr(channels, "for_host", lambda host: uk if host == "uk.example" else real(host))
+
+    class Dec1(shortlist.date):
+        @classmethod
+        def today(cls):
+            return shortlist.date(2026, 12, 1)
+
+    monkeypatch.setattr(shortlist, "date", Dec1)
+
+
+def test_a_card_never_shows_a_customs_floor_as_the_delivered_price(monkeypatch):
+    # From a UK shop whose import route is unknown, €80 + €15 delivery is only a floor: the
+    # parcel may owe duty and VAT at the border. The email says "delivered price unknown";
+    # the card must say the same instead of printing €95 "with delivery".
+    _uk_shop(monkeypatch, route="unknown")
+    boot = Product(title="adidas Predator Elite FG", category="football_boots", price=80.0,
+                   reference_price=None, currency="EUR", url="https://uk.example/boot",
+                   brand="adidas", source="uk.example")
+    table = {"uk.example": botclient.Delivery(label="UK shop", shipping=15.0)}
+
+    card = hunt_batch(HUNT, [(boot, Verdict(True, 1.0, (), "good"), None)], table=table).cards[0]
+
+    assert card["landed"] is None
+    assert card["notes"][0] == "delivered price unknown"
+
+
+def test_a_customs_quote_with_an_open_fee_reads_as_the_email_does_with_its_working(monkeypatch):
+    # Via IOSS the duty, the EU fee and VAT are known; the courier's clearance fee is not.
+    _uk_shop(monkeypatch, route="ioss")
+    boot = Product(title="adidas Predator Elite FG", category="football_boots", price=100.0,
+                   reference_price=None, currency="EUR", url="https://uk.example/boot",
+                   brand="adidas", source="uk.example")
+    table = {"uk.example": botclient.Delivery(label="UK shop", shipping=15.0)}
+
+    card = hunt_batch(HUNT, [(boot, Verdict(True, 1.0, (), "good"), None)], table=table).cards[0]
+
+    assert card["landed"] is None
+    assert card["notes"][0] == "≈€125 + clearance fee"
+    assert "€83 + €15 delivery + €3 duty + €2 EU fee + €22 VAT" in card["notes"]

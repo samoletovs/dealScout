@@ -272,6 +272,9 @@ https://…
 - The shop's "was" price is shown only as the shop's own claim, and the bot derives no
   percentage from it. Discount and price-memory lines are the engine's own wording, from the
   same helpers as the email.
+- From a shop outside the EU, the delivered price includes duty, the EU fee and VAT, as in the
+  email. When part of it is not known, the card says so (`delivered price unknown`,
+  `≈€125 + clearance fee`) with the working, and never shows the known part as the price.
 - Each run posts one header per feed (`🔕 Mute this feed` button), then the cards. A
   shortlist always posts its header, even when every item is already in the chat or the list is
   empty, so asking for it never meets silence.
