@@ -22,6 +22,7 @@ import functools
 import logging
 import sys
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import Path
 
 from . import rrpcache
@@ -44,6 +45,7 @@ from .pricehistory import (
     summarise_all,
 )
 from .run_hunt import load_hunts
+from .salecalendar import next_weeks_block
 from .scout import scout
 from .shortlist import (
     DEFAULT_LIMIT,
@@ -390,6 +392,8 @@ async def main(argv: list[str]) -> int:
             memory=memory,
             coverage=coverage,
             fallen=fallen,
+            today=date.today(),
+            market=next_weeks_block(hunt.category, date.today()),
         )
         path = Path("out") / f"shortlist-{hunt.id}.md"
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -468,3 +468,24 @@ def test_observe_only_hunt_logs_prices_but_never_emails(monkeypatch, tmp_path):
     assert len(logged) == 6, "every boot in the range is remembered"
     assert sent == [], "an observe-only hunt sends no email"
     assert not (tmp_path / "out" / "shortlist-boots-archive.md").exists(), "and renders no shortlist"
+
+
+def test_the_emailed_shortlist_carries_the_market_calendar_for_the_hunts_category(
+    monkeypatch, tmp_path
+):
+    # Roadmap 1.1: the shortlist shows "next 6 weeks" with sources. The block itself is
+    # tested in test_salecalendar; this pins that the email actually gets it.
+    boots = [_boot("adidas Predator Elite FG", "https://shop.example/a")]
+    sent: list[str] = []
+
+    async def _capture(_subject, body):
+        sent.append(body)
+        return True
+
+    _stub_run(monkeypatch, tmp_path, boots, send_email=_capture)
+    monkeypatch.setattr(
+        run_shortlist, "next_weeks_block", lambda category, today: f"MARKET CLOCK for {category}"
+    )
+
+    assert asyncio.run(run_shortlist.main([])) == 0
+    assert "MARKET CLOCK for football_boots" in sent[0]
