@@ -177,6 +177,30 @@ def test_should_flag_a_missing_rrp_when_the_tier_is_not_established():
     assert any("verify on click" in r and "RRP" in r for r in verdict.reasons)
 
 
+def test_a_was_price_alone_should_not_clear_the_rrp_gate():
+    # The tier is unstated, so only the shop's "was €280" says this is a flagship — and
+    # Sports Direct prints an adult €300 RRP on a €130 junior boot. A claim is not proof.
+    verdict = judge_hunt(
+        _product(title="adidas Predator Accuracy.2 FG", reference_price=280.0), _hunt()
+    )
+
+    assert verdict.is_deal is True
+    assert any("verify on click" in r and "the RRP is the shop's claim" in r for r in verdict.reasons)
+
+
+def test_a_price_our_log_saw_at_that_level_should_back_the_was_price():
+    seen = PriceMemory(
+        observations=40, span_days=30.0, enough_history=True,
+        listing=PriceMemory(observations=40, span_days=30.0, enough_history=True, median=95.0, high=240.0),
+    )
+
+    verdict = judge_hunt(
+        _product(title="adidas Predator Accuracy.2 FG", reference_price=280.0), _hunt(), memory=seen
+    )
+
+    assert not any("the RRP is the shop's claim" in r for r in verdict.reasons)
+
+
 def test_should_reject_a_boot_that_is_not_discounted_enough():
     hunt = _hunt(price={**BOOTS["price"], "min_discount_pct": 60})
     verdict = judge_hunt(_product(price=95.0, reference_price=200.0), hunt)
@@ -511,7 +535,7 @@ def test_brands_only_should_keep_a_brand_named_in_the_title_alone():
 def test_an_unstated_attribute_is_flagged_by_default():
     verdict = judge_hunt(_product(title="adidas Predator Accuracy.2 FG"), _hunt())
     assert verdict.is_deal is True
-    assert any("verify on click: tier" in r for r in verdict.reasons)
+    assert any(r.startswith("verify on click:") and "tier" in r for r in verdict.reasons)
 
 
 def test_require_stated_should_reject_an_attribute_the_title_never_states():

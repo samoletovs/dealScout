@@ -87,6 +87,29 @@ def _affordability(price: float, hunt: Hunt) -> float:
     return max(0.0, (ceiling - price) / ceiling * 100.0)
 
 
+def _flagship_priced(
+    attrs: dict[str, str],
+    hunt: Hunt,
+    reading: DiscountReading,
+    memory: PriceMemory | None,
+    gate: float,
+) -> bool:
+    """Whether anything other than the shop's own "was" price backs the RRP gate.
+
+    The catalogue's tier answers the gate's question outright, when the hunt requires a
+    tier and the title states an accepted one. Failing that, a price that was actually
+    charged at the gate's level: the shop's printed 30-day low, or the highest price our
+    own log saw on this listing. Thin history says nothing, as everywhere else.
+    """
+    allowed = hunt.require.get("tier")
+    if allowed and _check(attrs.get("tier"), allowed) == PASS:
+        return True
+    if reading.prior_low is not None and reading.prior_low >= gate:
+        return True
+    seen = memory.listing if memory is not None else None
+    return bool(seen and seen.enough_history and seen.high is not None and seen.high >= gate)
+
+
 def _discount_reasons(reading: DiscountReading) -> list[str]:
     """The discount, said against what can be checked, with the shop's claim as a claim."""
     reasons: list[str] = []
@@ -383,22 +406,30 @@ def judge_hunt(
     # requirement having been positively established means the question it approximates is
     # already answered, and enforcing it anyway rejects genuine finds: the junior Copa Pure
     # Elite lists at RRP €90, which is the top of the junior range and well under any gate
-    # written for adult boots. It reads the shop's "was" price as identity evidence only,
-    # never as a discount; the tier catalogue is the real check.
+    # written for adult boots.
+    #
+    # The shop's "was" price is its own claim, and Sports Direct puts the adult €300 RRP on
+    # a €130 junior boot. A "was" below the gate still rejects: a shop does not understate
+    # its own list price. One at or above it no longer clears the gate on its own — it
+    # needs the catalogue's tier, the shop's printed 30-day low, or a price our own log saw
+    # at that level. Without one, the RRP stays something to verify.
+    reading = read_discount(product, memory)
     tier_is_known = bool(hunt.require) and established == len(hunt.require)
     if hunt.min_reference_price is not None and not tier_is_known:
+        gate = hunt.min_reference_price
         ref = product.reference_price
         if ref is None:
             unknowns.append("RRP")
-        elif ref < hunt.min_reference_price:
+        elif ref < gate:
             return Verdict(
                 False,
                 0.0,
-                (f"rejected: RRP €{ref:.0f} < €{hunt.min_reference_price:.0f} — not a flagship",),
+                (f"rejected: RRP €{ref:.0f} < €{gate:.0f} — not a flagship",),
             )
+        elif not _flagship_priced(attrs, hunt, reading, memory, gate):
+            unknowns.append("the RRP is the shop's claim")
 
     # --- discount: measured against what can be checked, never the shop's "was" price ---
-    reading = read_discount(product, memory)
     if hunt.min_discount_pct:
         honest = reading.markdown_pct
         claimed = reading.claimed_pct
