@@ -8,6 +8,7 @@ research in `docs/market/` (2026-11-29), `SOURCES.md` and the example config.
 | `calendar.yaml` | `dealscout/salecalendar.py` | EU and Latvian sale windows and their typical depth. The shortlist email prints the next six weeks. |
 | `channels.yaml` | `dealscout/channels.py` | Each channel's waterfall stage, whether it ships to Latvia, delivery and returns cost, customs zone, trust and how its data can be read. |
 | `customs.yaml` | `dealscout/landedcost.py` | The amounts, dates and rates behind a delivered price from outside the EU. The conditions live in the code. |
+| `brand_pages.yaml` | `dealscout/brandpages.py` | Each menswear brand's buying move, trap and red flag, its storefront and any sale or archive page the research recorded. The household bot offers the page when a member adds the brand. No entry is live-verified (`live_verified: false`): check a page with the bot's `/check` first. |
 
 ## Every entry carries its evidence
 
@@ -41,6 +42,7 @@ present, a full date and not in the future.
 | `calendar.yaml` | 120 days | Sale dates move every season; the research asks for a quarterly check. |
 | `channels.yaml` | 183 days | Shops change slowly, but delivery fees move each season. |
 | `customs.yaml` | 183 days | Several thresholds changed in 2026; re-check before relying on a quote. |
+| `brand_pages.yaml` | 183 days | Sale and archive pages move between seasons. The bot names the research date when it offers a page; nothing reports this file as overdue yet. |
 
 To refresh an entry, open its source, correct the fact and bump `last_verified`. Never
 bump a date without re-checking. The first refresh is due by 2027-02-26, when the
@@ -48,7 +50,7 @@ boot-shop channels (checked 2026-08-27) reach 183 days; the warning starts the n
 The calendar follows on 2027-03-29.
 
 ```
-pytest tests/test_salecalendar.py tests/test_channels.py tests/test_landedcost.py tests/test_marketdata.py
+pytest tests/test_salecalendar.py tests/test_channels.py tests/test_landedcost.py tests/test_marketdata.py tests/test_brandpages.py
 ```
 
 ## Public data only

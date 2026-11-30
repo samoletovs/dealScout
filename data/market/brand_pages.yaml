@@ -1,0 +1,466 @@
+# Brand sale and archive pages, for the household bot's wardrobe runs.
+#
+# Read by dealscout/brandpages.py. When a member adds a favourite brand in the bot, the bot
+# offers that brand's known sale or archive page to watch, with the buying move and any red
+# flag below. Built from the market playbook, chapter 4 (docs/market/04-menswear-brands.md).
+#
+# Fields:
+#   brand, aliases   the name as people type it; matching ignores case, accents and dots
+#   move             the best buying move, without dates that expire
+#   trap             a diffusion line or product to avoid (optional)
+#   warning          a red flag: defunct, not shipping to Latvia, never on sale (optional)
+#   webshop          the brand's own Latvian or EU storefront, where the research names it
+#   pages            sale, archive or surplus pages a wardrobe run can read:
+#                      url, kind (sale | archive | surplus | outlet), label,
+#                      platform (shopify | unknown), robots (allows | disallows | unknown)
+#   ships_to_lv      "yes" | "no" | "unknown"
+#   channel          the matching entry in channels.yaml, if there is one
+#   live_verified    false for every entry: the research host could not reach the brands'
+#                    sites (DNS failed for every retailer and brand domain), so no URL,
+#                    platform or robots.txt here has been opened. Check a page with the
+#                    bot's /check before relying on it.
+#
+# A sale page is listed only where the research recorded its address. For the other
+# brands the bot says so and asks for the link. A guessed path would send the household
+# to a page that may not exist.
+#
+# Every entry carries source, evidence and last_verified (data/market/README.md).
+
+brands:
+  # --- "Basket" tier --------------------------------------------------------------------
+  - id: boss
+    brand: "BOSS"
+    aliases: ["Hugo Boss", "BOSS Black"]
+    move: "Wait for the January sale banner or an \"extra %\" code; Black Friday is only up to 30%. Via Jurmala and Lounge LV carry surplus."
+    trap: "HUGO is a separate, trend-led line; buy BOSS (Black or Camel)."
+    pages: []
+    ships_to_lv: "yes"
+    live_verified: false
+    evidence: V/S
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: massimo-dutti
+    brand: "Massimo Dutti"
+    move: "Feel-member pre-sale e-mail at 20:00 the evening before the winter (about 5 Jan) and summer (about 23 Jun) sales, up to 40%."
+    trap: "Padded and technical pieces are synthetic; the wool and wool-cashmere knits are the fibre buy."
+    pages: []
+    ships_to_lv: "yes"
+    channel: massimo-dutti-web
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: lacoste
+    brand: "Lacoste"
+    move: "January or late June. \"30% with exclusions\" may skip core polos; Via Jurmala has an outlet."
+    trap: "Buy the cotton petit-piqué polo; avoid Sport and Ultra Dry."
+    webshop: https://www.lacoste.com/lv/
+    pages: []
+    ships_to_lv: "yes"
+    live_verified: false
+    evidence: V/I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: gant
+    brand: "GANT"
+    move: "January–February and July; the German site's sale reaches 50%, wool about 30%."
+    trap: "Target lambswool and cashmere; avoid graphic hoodies and \"Archive Shield\" tees."
+    webshop: https://www.gant.de/
+    pages: []
+    ships_to_lv: "unknown"
+    live_verified: false
+    evidence: V/I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: tommy-hilfiger
+    brand: "Tommy Hilfiger"
+    aliases: ["Tommy"]
+    move: "Black Friday up to 50% plus an EXTRA10 code; otherwise January or Via Jurmala. The LV shop prints its 30-day lowest price."
+    trap: "Tommy Jeans and Sport are flag-logo diffusion lines; many knits are \"wool blend\", so check the %."
+    webshop: https://lv.tommy.com/
+    pages: []
+    ships_to_lv: "yes"
+    channel: tommy-lv
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: calvin-klein
+    brand: "Calvin Klein"
+    aliases: ["CK"]
+    move: "Black Friday up to 50% plus an EXTRA10 code; Via Jurmala, Vilnius and Factory Ursus outlets. The LV shop prints its 30-day lowest price."
+    trap: "Avoid logo-tape and monogram items; CK Jeans is a diffusion line."
+    webshop: https://www.calvinklein.lv/
+    pages: []
+    ships_to_lv: "yes"
+    channel: calvin-klein-lv
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: polo-ralph-lauren
+    brand: "Polo Ralph Lauren"
+    aliases: ["Ralph Lauren", "RL"]
+    move: "January, or its own outlets (Roermond, Berlin Wustermark); Black Friday is only to −30%."
+    trap: "Big Pony and RLX are separate lines; buy the small pony."
+    webshop: https://www.ralphlauren.eu/
+    pages: []
+    ships_to_lv: "yes"
+    channel: ralph-lauren-eu
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: marc-o-polo
+    brand: "Marc O'Polo"
+    move: "Lounge LV (to −75% against RRP); its outlets give members +10% on reduced stock."
+    trap: "Check chenille and viscose-stretch pieces."
+    pages: []
+    ships_to_lv: "yes"
+    channel: marc-o-polo-web
+    live_verified: false
+    evidence: V/I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: scotch-and-soda
+    brand: "Scotch & Soda"
+    aliases: ["Scotch and Soda"]
+    move: "Zalando and Boozt \"OUTLET + extra %\" tags; the web OUTLET tier."
+    pages: []
+    ships_to_lv: "unknown"
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: fred-perry
+    brand: "Fred Perry"
+    move: "Zalando drops (Twin Tipped polo €59.95 against €99.95); Stockmann Riga stocks it."
+    trap: "Buy the cotton piqué polo; avoid \"Bold Branding\"."
+    pages: []
+    ships_to_lv: "unknown"
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: cos
+    brand: "COS"
+    move: "Mid-June to August and mid-December to February: a red price plus an \"extra\" banner. It prints a lowest historical price, which is not the legal 30-day low."
+    trap: "Boiled wool, wool twill and linen are good; nylon and technical outerwear are the trap."
+    pages: []
+    ships_to_lv: "yes"
+    live_verified: false
+    evidence: S/V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: arket
+    brand: "ARKET"
+    move: "December–January member pre-access and June; ARKET Archive resells."
+    trap: "Sale items have 14-day returns only."
+    pages: []
+    ships_to_lv: "yes"
+    channel: arket-web
+    live_verified: false
+    evidence: S/V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: benetton
+    brand: "Benetton"
+    aliases: ["United Colors of Benetton"]
+    move: "Black Week (to −50%) or January; the LV shop prices in EUR, free delivery over €100."
+    trap: "Pure merino crews are the good fibre buy."
+    webshop: https://lv.benetton.com/
+    pages: []
+    ships_to_lv: "yes"
+    channel: benetton-lv
+    live_verified: false
+    evidence: V/S
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: sisley
+    brand: "Sisley"
+    move: "Join the \"Black Club\" pre-sale; January. No Latvian store or webshop was found."
+    trap: "\"Wool blend\" with the % not stated: check the label."
+    pages: []
+    ships_to_lv: "unknown"
+    live_verified: false
+    evidence: V/I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#basket-tier
+    last_verified: 2026-11-29
+
+  - id: ted-baker
+    brand: "Ted Baker"
+    move: "Zalando LV markdowns only."
+    trap: "Avoid Ted Baker Sports and Baker by Ted Baker."
+    warning: "Its EU shipping is \"temporarily unavailable\" with no Baltic country listed; only Zalando LV works."
+    webshop: https://eu.tedbaker.com/
+    pages: []
+    ships_to_lv: "no"
+    live_verified: false
+    evidence: V
+    source:
+      - https://eu.tedbaker.com/pages/shipping-returns
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#1-bottom-line
+    last_verified: 2026-11-29
+
+  - id: banana-republic
+    brand: "Banana Republic"
+    move: "Skip unless a European franchise store turns up."
+    warning: "No EU webshop or Baltic store was found, and its own shipping statement excludes non-US shipping."
+    pages: []
+    ships_to_lv: "no"
+    live_verified: false
+    evidence: V/I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#1-bottom-line
+    last_verified: 2026-11-29
+
+  # --- "Better" tier --------------------------------------------------------------------
+  - id: sunspel
+    brand: "Sunspel"
+    move: "Black Friday \"up to 30% select\", Boxing Day and January; Farfetch or MR PORTER with an extra −20%. The EU site delivers to Latvia duties paid, free over €150."
+    pages: []
+    ships_to_lv: "yes"
+    channel: sunspel-eu
+    live_verified: false
+    evidence: V/I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#better-tier
+    last_verified: 2026-11-29
+
+  - id: luca-faloni
+    brand: "Luca Faloni"
+    move: "Full price with the 10% newsletter code, or pre-owned."
+    warning: "\"Never On Sale\": a sale alert is the wrong tool for this brand."
+    webshop: https://lucafaloni.com/
+    pages: []
+    ships_to_lv: "yes"
+    channel: luca-faloni
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#better-tier
+    last_verified: 2026-11-29
+
+  - id: apc
+    brand: "A.P.C."
+    aliases: ["APC"]
+    move: "Surplus all year at about −50% (a cashmere-wool cardigan €195 against €390); stack it with Private Sale or Black Friday."
+    trap: "Avoid logo tees; the Petit New Standard is raw 100% cotton selvedge."
+    webshop: https://www.apcstore.com/
+    pages:
+      - url: https://www.apcstore.com/collections/surplus
+        kind: surplus
+        label: "Surplus (about −50%, all year)"
+        platform: shopify
+        robots: unknown
+    ships_to_lv: "yes"
+    channel: apc-surplus
+    live_verified: false
+    evidence: P
+    source:
+      - https://www.apcstore.com/collections/surplus
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#better-tier
+    last_verified: 2026-11-29
+
+  - id: asket
+    brand: "Asket"
+    move: "The Archive (−30…50%) once a garment is updated: look for \"vX.Y – Archive\". No sales otherwise."
+    webshop: https://www.asket.com/
+    pages: []
+    ships_to_lv: "yes"
+    channel: asket-archive
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#better-tier
+    last_verified: 2026-11-29
+
+  - id: nn07
+    brand: "NN07"
+    move: "Zalando and Boozt deals (knits and polos −55/60%); Copenhagen and Aarhus archive sales, September–November, up to 70%."
+    trap: "Avoid the \"LOGO\" tee."
+    pages: []
+    ships_to_lv: "unknown"
+    live_verified: false
+    evidence: V/S
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#better-tier
+    last_verified: 2026-11-29
+
+  - id: norse-projects
+    brand: "Norse Projects"
+    move: "About You LV clearance (−45…70% seen in Germany) and after Christmas."
+    trap: "Some Tencel and Cordura: check the %."
+    pages: []
+    ships_to_lv: "unknown"
+    live_verified: false
+    evidence: V/S
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#better-tier
+    last_verified: 2026-11-29
+
+  - id: sandro
+    brand: "Sandro"
+    move: "The Archive Sale (−65/70%) and the French soldes' opening day; retail sales are shallow (about 20%)."
+    trap: "Tailoring is 100% virgin wool; avoid logo tees."
+    pages: []
+    ships_to_lv: "yes"
+    channel: sandro-archive
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#better-tier
+    last_verified: 2026-11-29
+
+  - id: paul-smith
+    brand: "Paul Smith"
+    aliases: ["PS Paul Smith"]
+    move: "Boxing Day into January (to −50%, final −70%); Stockmann Riga marks PS Paul Smith down."
+    trap: "Avoid \"Happy Logo\" and the PS Zebra. Its dispatch origin is unverified: from the UK, customs apply."
+    webshop: https://www.paulsmith.com/
+    pages: []
+    ships_to_lv: "yes"
+    channel: paul-smith-eu
+    live_verified: false
+    evidence: V/S
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#better-tier
+    last_verified: 2026-11-29
+
+  - id: emporio-armani
+    brand: "Emporio Armani"
+    aliases: ["Armani"]
+    move: "January and July; About You at Black Friday; Italian Armani outlets and Via Jurmala."
+    trap: "Avoid A|X and EA7 (logo, sport)."
+    webshop: https://www.armani.com/en-lv/
+    pages: []
+    ships_to_lv: "yes"
+    channel: emporio-armani-lv
+    live_verified: false
+    evidence: V/I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#better-tier
+    last_verified: 2026-11-29
+
+  - id: zegna
+    brand: "Zegna"
+    aliases: ["Ermenegildo Zegna"]
+    move: "Outlets (Via Jurmala, Serravalle); retail markdowns are shallow (Farfetch −10…25%)."
+    pages: []
+    ships_to_lv: "unknown"
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#better-tier
+    last_verified: 2026-11-29
+
+  - id: loro-piana
+    brand: "Loro Piana"
+    move: "A Fidenza Village trip, or pre-owned."
+    warning: "No public sales: watch outlets and pre-owned instead of a sale page."
+    pages: []
+    ships_to_lv: "yes"
+    channel: loro-piana-lv
+    live_verified: false
+    evidence: V/S
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#better-tier
+    last_verified: 2026-11-29
+
+  - id: brunello-cucinelli
+    brand: "Brunello Cucinelli"
+    aliases: ["Cucinelli"]
+    move: "Its own \"End of season sale\" pages (final sale), and Via Jurmala."
+    pages: []
+    ships_to_lv: "yes"
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#better-tier
+    last_verified: 2026-11-29
+
+  # --- Baltic and local -----------------------------------------------------------------
+  - id: tines
+    brand: "Tīnes"
+    aliases: ["Tines"]
+    move: "Pre-Christmas or January; the boutique is at Riharda Vāgnera 5 (men's 100% wool sweaters €65)."
+    pages: []
+    ships_to_lv: "yes"
+    live_verified: false
+    evidence: V/I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#baltic-and-local
+    last_verified: 2026-11-29
+
+  - id: gaujagauja
+    brand: "GaujaGauja"
+    move: "Order January–March; waiting pays little (a permanent −7…11%). 100% European linen, mostly made to order."
+    pages: []
+    ships_to_lv: "yes"
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#baltic-and-local
+    last_verified: 2026-11-29
+
+  - id: pappus
+    brand: "Pappus"
+    move: "At the autumn wool launch; sold on Etsy (100% wool, linen)."
+    pages: []
+    ships_to_lv: "yes"
+    live_verified: false
+    evidence: V/I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#baltic-and-local
+    last_verified: 2026-11-29
+
+  - id: woolish
+    brand: "Woolish"
+    move: "Its permanent sale section (beanies −60%); 100% merino, with a factory shop in Viljandi."
+    pages: []
+    ships_to_lv: "unknown"
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#baltic-and-local
+    last_verified: 2026-11-29
+
+  - id: sangar
+    brand: "Sangar"
+    move: "Always-on −20…58%, January–February and July."
+    trap: "Check fibres: some knits are 60% cotton, 30% polyamide."
+    pages: []
+    ships_to_lv: "unknown"
+    live_verified: false
+    evidence: V/I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#baltic-and-local
+    last_verified: 2026-11-29
+
+  - id: amber-linen
+    brand: "Amber Linen"
+    move: "VIP Archive −20%, washed samples −40%; LP Express lockers."
+    pages: []
+    ships_to_lv: "yes"
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#baltic-and-local
+    last_verified: 2026-11-29
+
+  - id: baltman
+    brand: "Baltman"
+    move: "Second-hand only."
+    warning: "Defunct: Baltika and Baltman OÜ went bankrupt in October–November 2025."
+    pages: []
+    ships_to_lv: "no"
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#2-corporate-changes-that-affect-availability
+    last_verified: 2026-11-29
+
+  - id: elegants
+    brand: "Elegants"
+    move: "Made-to-order shoes, €150–230."
+    warning: "A Riga shoe atelier, not a menswear label."
+    pages: []
+    ships_to_lv: "yes"
+    live_verified: false
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#baltic-and-local
+    last_verified: 2026-11-29
