@@ -37,22 +37,28 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import codecs
 import functools
 import ipaddress
 import json
 import logging
+import re
 import socket
 import sys
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, date, datetime, time
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
 import aiohttp
-from aiohttp.abc import AbstractResolver, ResolveResult
+from aiohttp.abc import AbstractResolver
 from aiohttp.resolver import DefaultResolver
+
+if TYPE_CHECKING:  # aiohttp names the type only from 3.10; the declared floor is 3.9
+    from aiohttp.abc import ResolveResult
 
 from . import catalogue as catalogue_module
 from . import channels
@@ -95,6 +101,7 @@ DEFAULT_DATA = Path("price-history")
 _PLAUSIBLE = (0.1, 10.0)
 _PRIVATE_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".intranet", ".home.arpa")
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
+_META_CHARSET = re.compile(rb"""<meta[^>]+charset\s*=\s*["']?([A-Za-z0-9_.:-]+)""", re.IGNORECASE)
 MAX_REDIRECTS = 5
 FETCH_TIMEOUT = 20.0
 
@@ -641,26 +648,49 @@ async def _follow(url: str, hop: Hop) -> str | None:
     raise AskError(FETCH_FAILED, "the page redirects too many times")
 
 
+def _charset(_response: object, body: bytes) -> str:
+    """The charset a page names in its ``<meta>``, for a server that names none; else UTF-8.
+
+    A Baltic shop may serve windows-1257 and say so only in the page itself.
+    """
+    match = _META_CHARSET.search(body[:4096])
+    if match:
+        name = match.group(1).decode("ascii", "replace")
+        try:
+            codecs.lookup(name)
+        except LookupError:
+            return "utf-8"
+        return name
+    return "utf-8"
+
+
 async def _get(url: str) -> str | None:
     """GET a page for ``ask``, or None when it does not answer 200. Raises :class:`AskError`.
 
     Unlike the hunts' ``collector.fetch``, which reads only the watch list the owner wrote,
     this reads whatever link it is given, so redirects are followed by hand and every hop
-    is checked, and the connection itself refuses a non-public address.
+    is checked, and the connection itself refuses a non-public address. A page that does
+    not decode cleanly is read with the odd character replaced, never refused.
     """
     connector = aiohttp.TCPConnector(resolver=_PublicResolver())
     timeout = aiohttp.ClientTimeout(total=FETCH_TIMEOUT)
-    async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
+    async with aiohttp.ClientSession(
+        connector=connector, timeout=timeout, fallback_charset_resolver=_charset
+    ) as session:
 
         async def hop(link: str) -> tuple[int, str, str | None]:
             async with session.get(link, headers=headers_for(link), allow_redirects=False) as resp:
                 if resp.status in _REDIRECTS:
                     return resp.status, resp.headers.get("Location", ""), None
-                return resp.status, "", (await resp.text()) if resp.status == 200 else None
+                if resp.status != 200:
+                    return resp.status, "", None
+                return resp.status, "", await resp.text(errors="replace")
 
         try:
             return await _follow(url, hop)
-        except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
+        except AskError:
+            raise  # a refused hop says so; it is not a page that failed to load
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as exc:
             logger.warning("ask: fetch failed at %s (%s)", urlsplit(url).hostname, type(exc).__name__)
             return None
 
