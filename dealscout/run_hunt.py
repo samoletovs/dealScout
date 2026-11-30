@@ -111,15 +111,21 @@ async def run_hunt(
     # A listing page rarely states sizes: confirming everything would cost a request per
     # product, and confirming nothing would mean emailing boots that do not exist in the
     # size we actually need. A find whose shop claims a markdown is read too when it has no
-    # 30-day low yet: a feed never carries one, and the page is where the shop must print
-    # it. Those come after every size and RRP confirmation, within the same budget.
+    # 30-day low and came from a feed or a listing tile: a feed never carries the low and a
+    # tile often leaves it out, but the page must print it. A find read from its own page
+    # already had it looked for there. These come after every size and RRP confirmation,
+    # within the same budget.
     shortlisted = {p.url for p in candidates if judge_hunt(p, hunt, vocab).is_deal}
     to_confirm = sorted(
         (
             p
             for p in candidates
             if p.url in shortlisted
-            and (not p.sizes_known or p.reference_price is None or p.prior_price is None)
+            and (
+                not p.sizes_known
+                or p.reference_price is None
+                or (p.prior_price is None and not p.from_page)
+            )
         ),
         key=lambda p: p.sizes_known and p.reference_price is not None,
     )[:limit]
