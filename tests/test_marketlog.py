@@ -258,6 +258,19 @@ def test_write_rollups_should_never_replace_a_month_with_less_data(tmp_path: Pat
     assert rebuilt.written == ("2026-11",) and load_rollups(tmp_path) == thinner
 
 
+def test_write_rollups_should_keep_a_month_whose_rewrite_would_lose_early_days(
+    tmp_path: Path,
+) -> None:
+    stored = rollups(daily_minima([_obs(d, 150.0) for d in (1, 2, 3)]))
+    write_rollups(tmp_path, stored)
+    # More daily prices than stored, but days 1 and 2 are gone, as after a history loss.
+    later_but_thinner = rollups(daily_minima([_obs(d, 150.0) for d in range(3, 11)]))
+
+    result = write_rollups(tmp_path, later_but_thinner)
+
+    assert result.kept == ("2026-11",) and load_rollups(tmp_path) == stored
+
+
 def test_rollup_files_should_be_identical_when_rewritten_from_the_same_data(tmp_path: Path) -> None:
     rows = rollups(daily_minima([_obs(1, 150.0), _obs(2, 140.0)]))
     write_rollups(tmp_path, rows)

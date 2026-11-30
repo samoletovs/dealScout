@@ -115,7 +115,7 @@ def test_place_should_name_the_cheapest_rung_a_price_reaches(price: float, rung:
         ),
         (
             [_rollup(SUPERFLY_10, {90.0: 60}), _rollup(SUPERFLY_10, {150.0: 60}, shop="b")],
-            "1 boot identity (needs 2)",
+            "1 boot model (needs 2)",
         ),
         ([_rollup(SUPERFLY_10, {90.0: 60}), _rollup(VAPOR_16, {150.0: 60})], "1 shop (needs 2)"),
     ],
@@ -128,6 +128,21 @@ def test_ladder_should_say_not_enough_data_below_each_floor(
     assert not ladder.enough_data and ladder.rungs == ()
     assert shortfall in ladder.reason
     assert ladder.place(50.0).rung == NOT_ENOUGH_DATA
+
+
+def test_one_boot_under_its_legacy_key_and_another_soleplate_should_not_count_as_two() -> None:
+    legacy = "nike/mercurial superfly/10/adult-flagship/fg/adult"
+    ag = "nike/mercurial superfly/10/adult-flagship/ag/adult/unknown/unknown/unknown"
+    rows = [
+        _rollup(SUPERFLY_10, {90.0: 40}),
+        _rollup(legacy, {120.0: 40}, shop="unisportstore.com"),
+        _rollup(ag, {140.0: 40}, shop="voetbalshop.nl"),
+    ]
+
+    ladder = build(rows, BOOTS)[NIKE_SUPERSEDED]
+
+    assert (ladder.enough_data, ladder.models) == (False, 1)
+    assert "1 boot model (needs 2)" in ladder.reason
 
 
 def test_classes_should_keep_generations_and_brands_apart_and_also_pool_them() -> None:

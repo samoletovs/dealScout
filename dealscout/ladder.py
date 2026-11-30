@@ -24,7 +24,7 @@ What the ladder is not:
   so on every ladder, until per-size prices (roadmap 0.5) feed it.
 
 It is pure. It reads :class:`~dealscout.marketlog.Rollup` histograms, which merge exactly
-across months, shops and identities, and it touches no file except through
+across months, shops and boot identities, and it touches no file except through
 :func:`load_book`.
 """
 
@@ -56,12 +56,12 @@ ALL_BRANDS = ""
 
 # Floors below which a ladder says "not enough data". A 10th percentile needs enough
 # prices beneath it to mean something: with 50 daily prices, p10 is the 5th cheapest.
-# A month is the shortest span that cannot be a single sale weekend. Two distinct boots
-# stop one boot's price from passing for a whole class's, and two shops stop one shop's
-# price list from passing for a market.
+# A month is the shortest span that cannot be a single sale weekend. Two distinct boot
+# models stop one boot's price from passing for a whole class's, and two shops stop one
+# shop's price list from passing for a market.
 MIN_OBSERVATIONS = 50
 MIN_SPAN_DAYS = 28
-MIN_IDENTITIES = 2
+MIN_MODELS = 2
 MIN_SHOPS = 2
 DEFAULT_MONTHS = 6
 
@@ -168,7 +168,7 @@ class Ladder:
     first_day: date | None
     last_day: date | None
     shops: int
-    identities: int
+    models: int  # distinct boot models: brand · line · generation · tier
     months: tuple[str, ...]
     enough_data: bool
     reason: str = ""
@@ -239,7 +239,7 @@ def build(
     months: Iterable[str] | None = None,
     min_observations: int = MIN_OBSERVATIONS,
     min_span_days: int = MIN_SPAN_DAYS,
-    min_identities: int = MIN_IDENTITIES,
+    min_models: int = MIN_MODELS,
     min_shops: int = MIN_SHOPS,
 ) -> dict[LadderClass, Ladder]:
     """A ladder for every class the rollups reach, restricted to ``months`` if given.
@@ -254,7 +254,7 @@ def build(
         for cls in classes_of(row.key, catalogue):
             grouped.setdefault(cls, []).append(row)
     return {
-        cls: _ladder(cls, members, min_observations, min_span_days, min_identities, min_shops)
+        cls: _ladder(cls, members, min_observations, min_span_days, min_models, min_shops)
         for cls, members in sorted(grouped.items())
     }
 
@@ -264,7 +264,7 @@ def _ladder(
     rows: Sequence[Rollup],
     min_observations: int,
     min_span_days: int,
-    min_identities: int,
+    min_models: int,
     min_shops: int,
 ) -> Ladder:
     histogram = merge(row.prices for row in rows)
@@ -272,7 +272,7 @@ def _ladder(
     first_day = min(row.first_day for row in rows)
     last_day = max(row.last_day for row in rows)
     span_days = (last_day - first_day).days
-    identities = len({row.key for row in rows})
+    models = len({model_of(row.key) for row in rows})
     shops = len({row.shop for row in rows})
     base = Ladder(
         cls=cls,
@@ -281,7 +281,7 @@ def _ladder(
         first_day=first_day,
         last_day=last_day,
         shops=shops,
-        identities=identities,
+        models=models,
         months=tuple(sorted({row.month for row in rows})),
         enough_data=False,
     )
@@ -291,10 +291,8 @@ def _ladder(
         shortfalls.append(f"{observations:,} observations (needs {min_observations:,})")
     if span_days < min_span_days:
         shortfalls.append(f"{span_days} days of data (needs {min_span_days})")
-    if identities < min_identities:
-        shortfalls.append(
-            f"{identities} boot identit{'y' if identities == 1 else 'ies'} (needs {min_identities})"
-        )
+    if models < min_models:
+        shortfalls.append(f"{models} boot model{'' if models == 1 else 's'} (needs {min_models})")
     if shops < min_shops:
         shortfalls.append(f"{shops} shop{'' if shops == 1 else 's'} (needs {min_shops})")
     if shortfalls:
@@ -310,6 +308,22 @@ def _ladder(
         for name, p in RUNG_PERCENTILES
     )
     return replace(base, enough_data=True, rungs=rungs)
+
+
+def model_of(key: str) -> tuple[str, str, str, str]:
+    """The boot model a key belongs to: brand · line · generation · tier.
+
+    The floor counts models, not key strings. One boot can be logged under its legacy
+    six-field key and its current nine-field key, or as FG and AG, and none of those may
+    pass for a second boot. Counting coarsely can only make the floor stricter.
+    """
+    attrs = key_attrs(key)
+    return (
+        attrs.get("brand", ""),
+        attrs.get("silo", ""),
+        attrs.get("generation", ""),
+        attrs.get("tier", ""),
+    )
 
 
 def ladder_for(

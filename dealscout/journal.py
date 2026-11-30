@@ -241,17 +241,24 @@ def prior_from_rollups(rows: Iterable[Rollup], before: date | None) -> dict[str,
 
     Only whole months older than the daily table are used. Those are the months the
     harvest no longer covers, for example after the data branch's history was squashed.
+    A rollup is per shop, and the same day at five shops is still one day, so ``days`` is a
+    lower bound: the most days any one shop saw, per month, summed over months. It never
+    overstates the history a new low rests on.
     """
     if before is None:
         return {}
     month_before = before.strftime("%Y-%m")
-    result: dict[str, tuple[float, int]] = {}
+    lows: dict[str, float] = {}
+    days: dict[tuple[str, str], int] = {}
     for row in rows:
         if row.month >= month_before:
             continue
-        low, days = result.get(row.key, (row.low, 0))
-        result[row.key] = (min(low, row.low), days + row.days)
-    return result
+        lows[row.key] = min(lows.get(row.key, row.low), row.low)
+        days[(row.key, row.month)] = max(days.get((row.key, row.month), 0), row.days)
+    totals: dict[str, int] = {}
+    for (key, _), count in days.items():
+        totals[key] = totals.get(key, 0) + count
+    return {key: (low, totals[key]) for key, low in lows.items()}
 
 
 # --------------------------------------------------------------------- in-size stock
@@ -1161,7 +1168,7 @@ def _ladder_section(
         if ladder.enough_data:
             rungs = " | ".join(f"≤ {_eur(r.ceiling)}" for r in ladder.rungs)
             evidence = (
-                f"{ladder.rungs[0].evidence}; {ladder.shops} shops, {ladder.identities} boots"
+                f"{ladder.rungs[0].evidence}; {ladder.shops} shops, {ladder.models} boot models"
             )
         else:
             rungs = "— | — | —"
