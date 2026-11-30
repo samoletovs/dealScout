@@ -173,8 +173,9 @@ _NEED_SIZE_BEFORE = _re(
     r"(?<![\w/.,-])((?:eu |uk |us )?\d{1,3}(?:[.,]\d{1,2}|⅓|⅔|½| [12]/3| 1/2|/\d{1,3})?"
     r"|[a-z]{1,4}(?:-[a-z]{1,4})?)(?:-?го)?\.? $"
 )
-# Words a size may come before ("42 размера", "42. izmērā", "M size").
+# Words a size may come before ("42 размера", "42. izmērā", "M size"), and the ones it usually does.
 _SIZE_WORD_BEFORE = frozenset(fold(w) for w in ("izmērs", "izmērā", "izmēru", "size", "размер", "размера"))
+_SIZE_WORD_FOLLOWS = frozenset(fold(w) for w in ("izmērā", "размера"))
 # Longest text a size and its trimmings can take up beside a word or another size.
 _SIZE_REACH = 40
 # A choice of sizes ("M,L", "50, 52", "M or L", "42 или 43 размера") is a decision the person
@@ -321,8 +322,9 @@ def _need_size(f: Folded, start: int, today: date) -> tuple[tuple[int, int], int
     """The size beside the first size word that has one: (span to cut, start, end, size).
 
     Most words lead their size ("size 42"); Latvian and Russian may put it first ("42. izmērā",
-    "42 размера"). When both sides hold something size-shaped, the size after the word is taken
-    unless only the one before is plainly a size ("42 размера 15.12.", "42 размера 2 пары").
+    "42 размера"). When both sides hold something size-shaped, the side that is plainly a size
+    wins ("42 размера 15.12.", "к 1.5. размера 42"); if both or neither are, the word's usual
+    order decides ("42 размера 80", "need 2 size 42 shirts").
     """
     t = f.text
     for word in _NEED_SIZE_WORD.finditer(t, start):
@@ -343,8 +345,9 @@ def _need_size(f: Folded, start: int, today: date) -> tuple[tuple[int, int], int
             before_plain = _plainly_a_size(t, before_a, before_b, start, today) and not date_at(
                 t, before_a, today, strong=True
             )
-            if before_plain and not after_plain:
-                return sizes[1]
+            if after_plain != before_plain:
+                return sizes[0] if after_plain else sizes[1]
+            return sizes[1] if word.group(0) in _SIZE_WORD_FOLLOWS else sizes[0]
         if sizes:
             return sizes[0]
     return None
