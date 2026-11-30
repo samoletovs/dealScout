@@ -109,6 +109,10 @@ _EN: dict[str, str] = {
     "sizes_head": "📏 Sizes:",
     "sizes_empty": "📏 No sizes yet. Example: shoe size 42",
     "need_added": "📝 Added need {n}: {need}",
+    "need_no_category": (
+        "ℹ️ I can't tell which garment this is, so the wardrobe can't match it yet. Name the "
+        "garment, e.g. need wool jumper, size M."
+    ),
     "needs_full": "📝 Your needs list is full ({max}). Remove one first: remove need 1",
     "need_removed": "✔️ Removed need {n}: {item}",
     "need_missing": "There is no need number {n}. /needs lists them.",
@@ -415,6 +419,10 @@ _LV: dict[str, str] = {
     "sizes_head": "📏 Izmēri:",
     "sizes_empty": "📏 Izmēru vēl nav. Piemērs: apavu izmērs 42",
     "need_added": "📝 Pievienoju vajadzību {n}: {need}",
+    "need_no_category": (
+        "ℹ️ Nevaru saprast, kāds tas ir apģērbs, tāpēc garderobe to vēl nevar atrast. Nosauc "
+        "apģērbu, piem.: vajag vilnas džemperi, izmērs M."
+    ),
     "needs_full": "📝 Vajadzību saraksts ir pilns ({max}). Vispirms izsvītro kādu: izsvītro 1",
     "need_removed": "✔️ Izsvītroju {n}: {item}",
     "need_missing": "Vajadzības nr. {n} nav. /needs parāda sarakstu.",
@@ -724,6 +732,10 @@ _RU: dict[str, str] = {
     "sizes_head": "📏 Размеры:",
     "sizes_empty": "📏 Размеров пока нет. Пример: размер обуви 42",
     "need_added": "📝 Добавил в список ({n}): {need}",
+    "need_no_category": (
+        "ℹ️ Не понимаю, что это за вещь, поэтому гардероб пока не сможет её найти. Назови вещь, "
+        "например: нужен шерстяной свитер, размер M."
+    ),
     "needs_full": "📝 Список полон ({max}). Сначала вычеркни что-нибудь: вычеркни 1",
     "need_removed": "✔️ Вычеркнул {n}: {item}",
     "need_missing": "Пункта {n} нет. /needs покажет список.",

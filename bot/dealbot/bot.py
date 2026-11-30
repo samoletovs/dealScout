@@ -26,7 +26,7 @@ from .settings import Settings, normalise_identity
 from .storage import KEY, iso, parse_iso, utc_now
 from .telegram import Telegram, TelegramError, message_parts
 from .urlguard import Resolver, UrlRejected, validate_page_url
-from .wardroberun import check_fetcher, check_page, page_key, page_status
+from .wardroberun import check_fetcher, check_page, need_category, page_key, page_status
 from .wording import format_date, format_need  # noqa: F401 — also re-exported
 
 _REASONS = {
@@ -216,6 +216,8 @@ class Bot:
             else:
                 changed = True
                 reply = t(language, "need_added", n=number, need=format_need(need, language))
+                if not need_category(need.item):
+                    reply += "\n" + t(language, "need_no_category")
         elif action == "need_remove":
             removed = profile.remove_need(intent.number)
             if removed is None:

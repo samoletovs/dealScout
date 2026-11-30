@@ -423,3 +423,82 @@ def test_state_and_prices_are_kept_only_while_they_mean_something(store, telegra
 
     assert eu_key not in store.page_states(OWNER)  # unwatched: its state is gone
     assert store.prices(OWNER) == {}  # nothing seen for 200 days: no prices kept
+
+
+# ── review findings, reproduced ─────────────────────────────────────
+EU_KNITS = "https://eu-shop.example.com/knits"
+KNITS_PAGE = """<script type="application/ld+json">{"@type":"ProductGroup","name":"Merino Jumper",
+ "description":"100% wool","hasVariant":[
+ {"@type":"Product","size":"S","offers":{"price":"40","priceCurrency":"EUR","availability":"OutOfStock"}},
+ {"@type":"Product","size":"M","offers":{"price":"75","priceCurrency":"EUR","availability":"InStock"}}]}
+</script>"""
+
+
+@pytest.mark.parametrize(("limit", "shown"), [(78.0, False), (85.0, True)])
+def test_a_needs_limit_is_met_by_the_delivered_price_of_the_size_they_would_buy(store, telegram, clock, limit, shown):
+    # The listing's cheapest size (S, sold out) is €40; M is €75, €80 delivered from the EU shop.
+    store.add_member(OWNER, via="admin")
+    store.save_profile(OWNER, Profile(needs=[Need(item="wool jumper", size="M", max_price=limit)],
+                                      pages=[Page(EU_KNITS)]))
+    web = _web()
+    web.routes[EU_KNITS] = html(KNITS_PAGE)
+
+    _run(store, telegram, clock, web)
+
+    cards = [m["text"] for m in telegram.messages if "Merino Jumper" in m["text"]]
+    assert bool(cards) is shown
+    if shown:
+        assert "💶 €75" in cards[0] and "🚚 €80 with delivery" in cards[0]
+
+
+@pytest.mark.parametrize(
+    ("item", "category"),
+    [("hoodie", "knitwear"), ("suit trousers", "trousers"), ("down jacket", "outerwear"), ("polo", "shirt_casual"),
+     ("loafers", "shoes"), ("vilnas džemperi", "knitwear"), ("apkakle", "shirt_formal"), ("something nice", "")],
+)
+def test_a_need_is_placed_in_the_category_the_engine_gives_the_garment(item, category):
+    from dealbot.wardroberun import need_category
+
+    assert need_category(item) == category
+
+
+def test_a_need_that_names_no_garment_is_saved_with_a_warning(bot, telegram):
+    from botfakes import text
+
+    run(bot.handle_update(text(OWNER, "/start")))
+    run(bot.handle_update(text(OWNER, "need something nice, under €50")))
+
+    assert telegram.last(OWNER).splitlines() == [
+        "📝 Added need 1: something nice · max €50",
+        "ℹ️ I can't tell which garment this is, so the wardrobe can't match it yet. Name the garment, "
+        "e.g. need wool jumper, size M.",
+    ]
+
+
+def test_a_page_failing_every_day_for_changing_reasons_is_still_reported_once(store, telegram, clock):
+    _household(store, him_pages=(FLAKY,))
+    web = _web()
+    for day in range(4):
+        web.routes[FLAKY] = RawResponse(503, {}, b"") if day % 2 == 0 else OSError("timed out")
+        _run(store, telegram, clock, web)
+        clock.advance(days=1)
+
+    assert [t for t in telegram.texts(OWNER) if t.startswith("⚠️")] == [
+        "⚠️ I couldn't read page 1 (flaky.example.net): the website did not answer. I'll keep trying "
+        "each day — /pages shows its state, unwatch 1 stops it."
+    ]
+
+
+def test_a_size_that_was_only_unstated_for_a_day_is_not_back_in_stock(store, telegram, clock):
+    _household(store, him_pages=(EU_SALE,))
+    web = _web()
+    dress_page = "https://html.example.org/p/linen-dress"
+    for day in range(3):
+        # Day 2: the dress's own page fails, so its sizes go unstated for one run.
+        web.routes[dress_page] = RawResponse(503, {}, b"") if day == 1 else html(DRESS_PAGE)
+        _run(store, telegram, clock, web)
+        clock.advance(days=1)
+
+    dresses = [m["text"] for m in telegram.messages if m["chat_id"] == WIFE and "Linen Dress" in m["text"]]
+    assert len(dresses) == 1 and dresses[0].startswith("🆕 Новое")  # she reads Russian
+    assert not any("Снова в наличии" in t for t in telegram.texts(WIFE))

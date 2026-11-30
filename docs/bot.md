@@ -532,7 +532,7 @@ size the listing did not state are read from their own page (4 per page, 24 per 
 | Size | the member's size for the garment's category, or a need's size. Stated sizes must include it in stock; unstated sizes are verified on click. |
 | Price, menswear | the config's bands (`deal.must_buy` / `good_offer` / `never_above`) |
 | Price, dresses, skirts, tops | no bands: shown only for a matching need, under its max price |
-| Needs | a need in the same category raises the card, more as its deadline nears; its max price is checked against the delivered price when that is known |
+| Needs | a need in the same category raises the card, more as its deadline nears. Its category is the one the engine gives a garment of that name (`need hoodie` is knitwear); a need that names no garment is saved with a warning that the wardrobe cannot match it. Its max price is checked against the delivered price of the size the member would buy, when that is known. |
 | Favourite brands | rank higher |
 | Unknowns | an unverified fabric or size is never 🟢 Buy now |
 
@@ -547,14 +547,18 @@ above one whose price is known; the judge's score orders each group. At most 10 
 member per run.
 
 **Private price memory.** One price a day per garment in the member's size, kept 180 days in
-`dealbotprices`, partitioned by member. It gives "cheapest seen in N days" (or "not enough price
+`dealbotprices`, partitioned by member. A size's own price and the listing's price (its
+cheapest size, when the shop did not say which) are kept apart and never compared, and a size
+the page simply did not state is never read as "out of stock", so "🔄 Back in stock" means it
+was seen sold out. It gives "cheapest seen in N days" (or "not enough price
 history yet") and "−20% vs its usual €62 here". `/forget` deletes it with the rest.
 
 **When a page cannot be read**, its owner gets one message with the reason (robots.txt
 disallows it, the page is gone, no products with prices, prices not in euros, the site did not
 answer…). A reason that may pass by itself (no answer, a server error, rate limiting) is
-reported only when it repeats on the next run. When a reported page reads again, its owner is
-told. `/pages` always shows each page's last read.
+reported when the page fails on two runs in a row, whatever the reasons; a lasting one at once.
+That is one message per run of failures, unless a different lasting reason appears. When a
+reported page reads again, its owner is told. `/pages` always shows each page's last read.
 
 **Brand sale pages.** `data/market/brand_pages.yaml` holds each researched brand's buying move,
 trap, red flag, storefront and any sale or archive page the research recorded. Adding a brand

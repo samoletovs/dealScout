@@ -671,6 +671,7 @@ def read_page(body: str, url: str, currency: str = "") -> PageReading:
     ``currency`` is the page's currency when the caller knows it (a Shopify JSON payload
     states none). Pure.
     """
+    body = body.removeprefix("\ufeff")
     text = body.lstrip()
     if text.startswith("{"):
         products = read_shopify(body, url, currency)

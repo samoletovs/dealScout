@@ -12,7 +12,9 @@ Once a day a timer runs it (``function_app.py``); ``manage.py wardrobe`` runs it
    a run that hits its request or time budget leaves the rest for the next day.
 3. **Judging.** For each member and garment, ``dealscout.wardrobe.judge`` with that
    member's brands, avoid list, sizes and needs, and the household's shared quality bar
-   and bands from config. A few garments whose fabric or size the listing left unknown are
+   and bands from config. A need is placed in the category the engine would give a garment
+   of that name (``apparel.classify``), and its limit is met by the delivered price of the
+   size the member would buy. A few garments whose fabric or size the listing left unknown are
    read from their own page (:data:`ENRICH_PER_PAGE`).
 4. **Private price memory.** One price a day per garment in the member's size, in the
    member's own partition (table ``dealbotprices``). It answers "cheapest seen in 45 days"
@@ -26,8 +28,10 @@ Once a day a timer runs it (``function_app.py``); ``manage.py wardrobe`` runs it
    recipient): the same buttons, dedupe and ledger as engine cards, and never returned by
    the engine's feedback API.
 7. **A page that cannot be read is reported to its owner once, with the reason.** A reason
-   that may pass by itself (the site did not answer) is reported when it repeats on the
-   next run. When a reported page reads again, its owner is told that too.
+   that may pass by itself (the site did not answer) is reported when the page fails on two
+   runs in a row, whatever the reasons were; a lasting reason at once. One message per run
+   of failures, unless a different lasting reason appears. When a reported page reads again,
+   its owner is told that too.
 
 Logs carry counts only: no member, URL, brand, size or price.
 """
@@ -46,7 +50,16 @@ from urllib.parse import urlsplit
 
 import yaml
 from dealscout import channels
-from dealscout.apparel import PageReading, enrich, is_shopify, page_currency, price_for_size, read_page, shopify_json_url
+from dealscout.apparel import (
+    PageReading,
+    classify,
+    enrich,
+    is_shopify,
+    page_currency,
+    price_for_size,
+    read_page,
+    shopify_json_url,
+)
 from dealscout.composition import from_materials
 from dealscout.config import validate_config
 from dealscout.discount import MATERIAL_PCT
@@ -86,14 +99,30 @@ def page_key(url: str) -> str:
     return card_key(url)
 
 
-def price_key(url: str, size: str) -> str:
-    text = f"{canonical_url(url)}|{fold(size)}"
+LISTING = "*listing*"  # the price basis of a listing price, as opposed to one size's own
+
+
+def price_key(url: str, basis: str) -> str:
+    """One remembered garment: its URL and the basis of its price (a size, or the listing).
+
+    A listing price is the shop's cheapest size, which may be anyone's. It is never compared
+    with one size's own price (as on the public log, ``Observation.size_priced``).
+    """
+    text = f"{canonical_url(url)}|{fold(basis)}"
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:20]
 
 
 def need_category(item: str) -> str:
-    found = categories.find(fold(item))
-    return found[0] if found else ""
+    """The wardrobe category a need names, read the way the engine reads a garment's title.
+
+    The bot's own size words ("apkakle", a collar) are the fallback. "" means the need names
+    no garment the wardrobe knows, so it can match nothing; the chat says so when it is added.
+    """
+    found = classify(item)
+    if found:
+        return found
+    named = categories.find(fold(item))
+    return named[0] if named else ""
 
 
 def person_of(profile: Profile) -> Person:
@@ -208,6 +237,11 @@ def delivered(product: Product, today: date) -> LandedCost:
     )
 
 
+def _quote(today: date) -> Callable[[Product], LandedCost]:
+    """``delivered`` for the judge, which asks it about the garment priced for the member's size."""
+    return lambda product: delivered(product, today)
+
+
 def shop_label(product: Product) -> str:
     channel = channels.for_host(product.source or urlsplit(product.url).netloc)
     return channel.name if channel else (product.source or urlsplit(product.url).netloc)
@@ -218,8 +252,14 @@ def _day(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).date().isoformat()
 
 
-def remember(row: dict[str, Any] | None, product: Product, size: str, in_size: bool, now: datetime) -> dict[str, Any]:
-    """The memory row after today's sighting: one price a day, at most 180 days and 120 points."""
+def remember(
+    row: dict[str, Any] | None, product: Product, size: str, in_size: bool | None, now: datetime,
+) -> dict[str, Any]:
+    """The memory row after today's sighting: one price a day, at most 180 days and 120 points.
+
+    ``in_size`` is True or False only when the page said whether the size is in stock; None
+    (not stated today) keeps what was known before.
+    """
     data = dict(row or {})
     points = [p for p in data.get("points") or [] if isinstance(p, list) and len(p) == 2]
     today = _day(now)
@@ -228,7 +268,8 @@ def remember(row: dict[str, Any] | None, product: Product, size: str, in_size: b
     points.append([today, round(product.price, 2)])
     data.update(
         url=product.url, size=size, points=points[-MAX_POINTS:], last_price=round(product.price, 2),
-        in_size=in_size, last_seen=iso(now), first_seen=data.get("first_seen") or iso(now),
+        in_size=in_size if in_size is not None else data.get("in_size"), last_seen=iso(now),
+        first_seen=data.get("first_seen") or iso(now),
     )
     return data
 
@@ -246,13 +287,20 @@ def memory_of(row: dict[str, Any] | None, price: float, now: datetime) -> PriceM
     return replace(memory, listing=memory)
 
 
-def _change(previous: dict[str, Any] | None, price: float, in_size: bool) -> tuple[str, float | None]:
+def _change(
+    previous: dict[str, Any] | None, price: float, in_size: bool | None, seen_before: bool,
+) -> tuple[str, float | None]:
+    """What is news about a shown garment: new to this member, cheaper, or back in their size.
+
+    Cheaper is measured on the same price basis only; back in stock needs the size to have
+    been seen out of stock, not merely unstated.
+    """
     if not previous:
-        return "new", None
+        return ("" if seen_before else "new"), None
     last = previous.get("last_price")
     if isinstance(last, (int, float)) and price < float(last) - 0.005:
         return "price-drop", float(last)
-    if in_size and previous.get("in_size") is False:
+    if in_size is True and previous.get("in_size") is False:
         return "back-in-stock", None
     return "", None
 
@@ -419,12 +467,18 @@ async def _record(
             "currency": result.reading.currency if result.reading else "",
         }
     else:
-        same = state.get("status") == "failed" and state.get("reason") == result.reason
-        failures = int(state.get("failures") or 0) + 1 if same else 1
+        # Failed runs in a row, whatever the reason: a site that answers 503 one day and
+        # times out the next is failing every day, and its owner hears about it.
+        failing = state.get("status") == "failed"
+        failures = int(state.get("failures") or 0) + 1 if failing else 1
+        reported = str(state.get("reported") or "") if failing else ""
         state.update(url=result.url, status="failed", reason=result.reason, failures=failures,
-                     last_checked=iso(now))
+                     reported=reported, last_checked=iso(now))
         due = result.reason not in TRANSIENT or failures >= 2
-        if due and state.get("reported") != result.reason:
+        # Once per streak. Only a lasting reason that differs from the one already given
+        # (the site now disallows us, the page is gone) is worth a second message.
+        told = bool(reported) and (result.reason in TRANSIENT or reported == result.reason)
+        if due and not told:
             reason = t(language, f"fail_{result.reason}")
             if await _tell(telegram, member.chat_id,
                            t(language, "page_failed", n=number, host=host, reason=reason)):
@@ -447,7 +501,7 @@ def _judge_all(member: _Member, readings: dict[str, PageResult], rules: Rules, t
         if result is None or not result.ok or result.reading is None:
             continue
         for product in result.reading.products:
-            judged.append((product, judge(product, member.person, rules, today=today, landed=delivered(product, today))))
+            judged.append((product, judge(product, member.person, rules, today=today, delivered=_quote(today))))
     return judged
 
 
@@ -463,7 +517,7 @@ async def _enrich(
             if result is None or not result.ok or result.reading is None:
                 continue
             for product in result.reading.products:
-                found = judge(product, member.person, rules, today=today, landed=delivered(product, today))
+                found = judge(product, member.person, rules, today=today, delivered=_quote(today))
                 if found.keep and found.unknowns:
                     best = wanted.get(product.url, (float("-inf"), page.url))
                     if found.score > best[0]:
@@ -491,6 +545,7 @@ def _memories(
     """Update the member's private price memory; return their shown garments as candidates."""
     rows = store.prices(member.chat_id)
     today = now.date()
+    seen = {canonical_url(str(row.get("url") or "")) for row in rows.values()}
     candidates: dict[str, Candidate] = {}
     touched: dict[str, dict[str, Any]] = {}
     for product, found in judged:
@@ -500,20 +555,20 @@ def _memories(
         if found.need is not None:
             size = found.need.size or size
         priced = found.product or (price_for_size(product, size) if size else product)
-        key = price_key(product.url, priced.priced_size or size)
+        key = price_key(product.url, priced.priced_size or LISTING)
         if key in touched:
             continue
         previous = rows.get(key)
-        in_size = found.size_state == "in-stock"
-        touched[key] = remember(previous, priced, priced.priced_size or size, in_size, now)
+        in_size = True if found.size_state == "in-stock" else False if found.reason == SIZE else None
+        touched[key] = remember(previous, priced, priced.priced_size, in_size, now)
         if not found.keep:
             continue
         memory = memory_of(previous, priced.price, now)
         refound = judge(product, member.person, rules, today=today, memory=memory,
-                        landed=delivered(product, today))
+                        delivered=_quote(today))
         if not refound.keep:
             continue
-        change, before = _change(previous, priced.price, in_size)
+        change, before = _change(previous, priced.price, in_size, canonical_url(product.url) in seen)
         candidates[key] = Candidate(refound, delivered(refound.product or priced, today), memory, change, before)
     for key, data in touched.items():
         store.save_price(member.chat_id, key, data, now)

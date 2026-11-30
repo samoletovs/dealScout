@@ -116,11 +116,30 @@ def test_a_womens_category_is_priced_against_her_needs_max_price():
     assert judge(_dress(90.0), her, RULES, today=TODAY).reason == OVER_NEED
 
 
+def _plus_delivery(fee: float):
+    def quote(product: Product) -> LandedCost:
+        total = product.price + fee
+        return LandedCost(floor=total, total=total, parts=(("goods", product.price), ("delivery", fee)))
+
+    return quote
+
+
 def test_a_needs_limit_is_checked_against_the_delivered_price_when_it_is_known():
     her = Person(needs=(Need("linen dress", category="dress", size="38", max_price=80.0),))
-    delivered = LandedCost(floor=88.0, total=88.0, parts=(("goods", 75.0), ("delivery", 13.0)))
 
-    assert judge(_dress(75.0), her, RULES, today=TODAY, landed=delivered).reason == OVER_NEED
+    assert judge(_dress(75.0), her, RULES, today=TODAY, delivered=_plus_delivery(13.0)).reason == OVER_NEED
+
+
+def test_the_delivered_price_is_the_members_own_sizes_not_the_listings_cheapest():
+    # S is sold out at €40, so the listing reads €40; XL, the size he would buy, is €75.
+    offers = (SizeOffer("S", 40.0, False), SizeOffer("XL", 75.0, True))
+    jumper = _jumper(40.0, sizes=frozenset({"XL"}), size_offers=offers)
+    him = Person(needs=(Need("wool jumper", category="knitwear", size="XL", max_price=70.0),))
+
+    found = judge(jumper, him, RULES, today=TODAY, delivered=_plus_delivery(11.0))
+
+    assert found.reason == OVER_NEED
+    assert found.reasons == ("€86 is over your €70 for wool jumper",)
 
 
 def test_a_need_raises_priority_more_as_its_deadline_nears():

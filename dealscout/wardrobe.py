@@ -37,7 +37,7 @@ Pure and user-agnostic: people arrive as arguments, never from code.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -215,9 +215,14 @@ def judge(
     *,
     today: date,
     memory: PriceMemory | None = None,
-    landed: LandedCost | None = None,
+    delivered: Callable[[Product], LandedCost] | None = None,
 ) -> Finding:
-    """Whether to show ``person`` this garment, ranked how, and why. Pure."""
+    """Whether to show ``person`` this garment, ranked how, and why. Pure.
+
+    ``delivered`` quotes a garment's delivered cost. It is asked about the garment as priced
+    for this person's size: a shop that prices sizes separately lists its cheapest size, and
+    a need's limit is about the size the person would actually buy.
+    """
     if (product.currency or "").upper() != "EUR":
         return _reject(CURRENCY, f"price in {product.currency or 'an unknown currency'}, not euros")
     avoided = names_brand(person.avoid, product)
@@ -269,8 +274,8 @@ def judge(
 
     priced = price_for_size(product, wanted) if wanted else product
     price = priced.price
-    delivered = landed.total if landed is not None and landed.total is not None else None
-    paid = delivered if delivered is not None else price
+    landed = delivered(priced) if delivered is not None else None
+    paid = landed.total if landed is not None and landed.total is not None else price
     has_bands = rules.has_bands(category)
     cap = rules.never_above.get(category) if has_bands else None
     reasons: list[str] = []

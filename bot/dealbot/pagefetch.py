@@ -113,6 +113,9 @@ class Robots:
 
     @classmethod
     def parse(cls, text: str, agent: str = AGENT) -> Robots:
+        # A byte-order mark would turn the first "User-agent" into an unknown key and drop
+        # that whole group: for the usual one-group file, every rule in it.
+        text = text.removeprefix("\ufeff")
         groups: list[tuple[list[str], list[tuple[bool, str]], list[float]]] = []
         current: tuple[list[str], list[tuple[bool, str]], list[float]] | None = None
         agent_line = False
@@ -236,10 +239,12 @@ class AiohttpTransport:
 
 
 def _decode(raw: RawResponse) -> str:
+    """The body as text, without a leading byte-order mark (it breaks robots.txt and JSON)."""
     try:
-        return raw.body.decode(raw.charset or "utf-8", errors="replace")
+        text = raw.body.decode(raw.charset or "utf-8", errors="replace")
     except LookupError:
-        return raw.body.decode("utf-8", errors="replace")
+        text = raw.body.decode("utf-8", errors="replace")
+    return text.removeprefix("\ufeff")
 
 
 def _status_error(status: int) -> str:

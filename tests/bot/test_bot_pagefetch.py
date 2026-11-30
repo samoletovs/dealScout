@@ -229,3 +229,12 @@ def test_the_pinned_transport_connects_without_dns_and_never_follows_a_redirect(
     assert served.status == 200 and served.body.startswith(b"host=shop.pinned.example")
     assert bounced.status == 302 and bounced.headers["location"] == "http://169.254.169.254/"
     assert capped.truncated and len(capped.body) == 5
+
+
+def test_a_robots_txt_that_starts_with_a_byte_order_mark_is_still_obeyed():
+    robots = RawResponse(200, {"content-type": "text/plain"}, "\ufeffUser-agent: *\nDisallow: /\n".encode())
+    fetcher, transport, _ = _fetcher({f"{SHOP}/robots.txt": robots, PAGE: ok()})
+
+    assert Robots.parse("\ufeffUser-agent: *\nDisallow: /\n").allows("/sale") is False
+    assert _error(fetcher) == ROBOTS
+    assert transport.urls == [f"{SHOP}/robots.txt"]
