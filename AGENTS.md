@@ -46,6 +46,8 @@ Personal bargain-hunting wardrobe assistant. A **co-pilot, not an autopilot**: d
 
 The design brief and the filled personal profile (sizes, preferences, budget bands, brand shortlist) live in the owner's **private vault** (mindVault), not in this repo. This repo carries only the schema (`config.example.yaml`) and the engine.
 
+Household members' chat-managed profiles (brands, sizes, needs, watched pages), ratings and purchases live only in the private household Telegram bot's Azure storage. The bot's code is in `bot/` and `infrastructure/`; the engine reaches it only through `dealscout/botclient.py` (see [`docs/bot.md`](docs/bot.md)).
+
 ## Conventions
 
 - Python 3.11+, type hints everywhere, `logging` not `print`, async for I/O, dataclasses for structured data.

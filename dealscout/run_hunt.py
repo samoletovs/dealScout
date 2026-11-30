@@ -18,6 +18,7 @@ import logging
 import sys
 from pathlib import Path
 
+from .botclient import BotDelivery, deliver_to_bot, hunt_batch, read_bot_feedback
 from .collector import enrich_all
 from .config import load_config
 from .discovery import Discovery, write_status
@@ -175,12 +176,13 @@ async def run(
     limits = HistoryConfig.from_config(config)
     history = load_history_dir(limits.dir, limits.path)
 
-    entries = await read_feedback()
+    entries = [*await read_feedback(), *await read_bot_feedback()]
     rejected = downvoted_urls(entries)  # never re-surface a deal you 👎'd
     base = feedback_base_url()
 
     findings: dict[str, list[Result]] = {}
     sections: list[str] = []
+    batches = []  # the same finds as household-bot cards
     logged: set[tuple[str, str]] = set()  # config ships several hunts; a shared product logs once
     for hunt in hunts:
         # Each hunt prices a boot for its own size, so each keeps its own ledger entries.
@@ -221,6 +223,7 @@ async def run(
         logger.info("wrote %s", out)
         if results:
             sections.append(body)
+            batches.append(hunt_batch(hunt, results, vocab, memory))
 
         state = record(state, candidates, hunt.sizes, scope=hunt.id)
 
@@ -231,7 +234,10 @@ async def run(
     total = sum(len(v) for v in findings.values())
     if total and send:
         subject = f"dealScout: {total} new find(s)"
-        if not await send_email(subject, "\n\n---\n\n".join(sections)):
+        # The household bot first; email only when the bot could not deliver (docs/bot.md).
+        if await deliver_to_bot(batches) is BotDelivery.UNAVAILABLE and not await send_email(
+            subject, "\n\n---\n\n".join(sections)
+        ):
             # This ran twice a day for months and never reached anybody: the courier
             # secrets were unset, so `send_email` logged a warning and returned False,
             # and this line discarded it. The workflow then exited 0 and GitHub drew a

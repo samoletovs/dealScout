@@ -63,6 +63,9 @@ jobs:
           COURIER_URL: ${{ secrets.COURIER_URL }}
           COURIER_KEY: ${{ secrets.COURIER_KEY }}
           DEALSCOUT_EMAIL_TO: ${{ secrets.DEALSCOUT_EMAIL_TO }}
+          # Household bot (docs/bot.md): cards first, email as the fallback. Unset = email only.
+          DEALSCOUT_BOT_URL: ${{ secrets.DEALSCOUT_BOT_URL }}
+          DEALSCOUT_BOT_ENGINE_TOKEN: ${{ secrets.DEALSCOUT_BOT_ENGINE_TOKEN }}
           DEALSCOUT_DISCOVERY_PATH: price-history/discovery/state.json
           # Point the durable store at the checked-out branch. The legacy flat file under
           # state/ is still read once, so whatever the old cache holds is migrated in.
