@@ -15,7 +15,10 @@ Weekly events, derived from the daily table (:mod:`dealscout.marketlog`):
 * **first sightings**: the first time a numbered generation appears in the record.
 
 Every event is causal. It is computed only from data up to its own day, so recomputing a
-past week with more history gives the same answer.
+past week with more history gives the same answer. Every price comparison is like with
+like: a listing's series and a boot's lows are kept per price basis
+(:data:`~dealscout.marketlog.BASES`), so the day a shop starts logging a size's own price
+is never read as a price change.
 
 The monthly lesson renders those events for one closed month. When the month holds a sale
 window (Black Friday by default), it adds that window against the earlier lows, plus the
@@ -28,8 +31,9 @@ from __future__ import annotations
 
 import json
 import logging
+from bisect import bisect_left
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 from statistics import median
@@ -38,8 +42,8 @@ from .catalogue import ADULT_FLAGSHIP, JUNIOR_FLAGSHIP, Catalogue
 from .ladder import (
     ALL_BRANDS,
     ANY,
+    BASIS_NOTES,
     DEFAULT_MONTHS,
-    BASIS,
     Ladder,
     LadderClass,
     classes_of,
@@ -49,6 +53,8 @@ from .ladder import (
 )
 from .ladder import build as build_ladder
 from .marketlog import (
+    LISTING,
+    SIZE,
     UNKNOWN,
     Coverage,
     DailyPrice,
@@ -59,6 +65,7 @@ from .marketlog import (
     generation_year,
     key_attrs,
     label,
+    merge_stock,
     write_atomic,
 )
 
@@ -67,11 +74,20 @@ logger = logging.getLogger(__name__)
 #: "Same price" means within ±2%. A smaller move is rounding, a currency wobble or a
 #: shipping-fee shuffle, not a decision by the shop.
 TOLERANCE = 0.02
-#: A wave is a shop-day on which at least 10% of the shop's observed listings, and at
-#: least 10 listings, were cut. The share keeps a 40-listing shop comparable with a
-#: 500-listing one, and the count keeps two cuts at a tiny shop from being called a wave.
+#: A wave is a shop-day on which the shop cut at least 10% of the listings it usually
+#: shows, and at least 10 listings, and cut at least twice as many prices as it raised.
+#: The share keeps a 40-listing shop comparable with a 500-listing one, and the count keeps
+#: two cuts at a tiny shop from being called a wave.
 WAVE_SHARE = 0.10
 WAVE_MIN_CUTS = 10
+#: "Usually" is the median listing count of the shop's previous seven observed days, or
+#: the day's own count if that is higher. A partial read must not inflate the share: on
+#: 11 Oct 2026 Pro:Direct was read at 116 of its usual ~413 listings, and its 18 cuts
+#: were 16% of what was read but 4% of the shop.
+USUAL_DAYS = 7
+#: A day on which a shop also raised at least half as many prices as it cut is a
+#: repricing, not a markdown wave. On 2 Sep 2026 Pro:Direct cut 62 prices and raised 34.
+WAVE_CUTS_PER_RAISE = 2
 #: The history a price must have before "new low" or "same as earlier low" means anything.
 MIN_HISTORY_DAYS = 10
 #: Everything is "first seen" on the record's first day. A generation counts as a first
@@ -87,12 +103,38 @@ def _moved(before: float, after: float, tolerance: float) -> bool:
     return abs(after - before) > tolerance * before + _EPSILON
 
 
-def _by_url(daily: Iterable[DailyPrice]) -> dict[str, list[DailyPrice]]:
-    grouped: dict[str, list[DailyPrice]] = {}
+def _series(daily: Iterable[DailyPrice]) -> dict[tuple[str, str], list[DailyPrice]]:
+    """Each listing's daily prices on one price basis, oldest first.
+
+    A listing whose shop starts pricing sizes separately (roadmap 0.5) begins a second
+    series rather than continuing the first. A size's own price and the listing's
+    cheapest-size price are different measurements, and comparing them would invent a
+    price change on the day the basis changed.
+    """
+    grouped: dict[tuple[str, str], list[DailyPrice]] = {}
     for row in daily:
-        grouped.setdefault(row.url, []).append(row)
+        grouped.setdefault((row.url, row.basis), []).append(row)
     for rows in grouped.values():
         rows.sort(key=lambda r: r.day)
+    return grouped
+
+
+def _by_listing(daily: Iterable[DailyPrice]) -> dict[str, list[DailyPrice]]:
+    """Each listing's days, one row per day whatever its price basis, oldest first.
+
+    For stock, which does not depend on how a price was read. A day held on both bases
+    keeps its listing-price row, with the two days' stock statements merged.
+    """
+    days: dict[tuple[str, date], DailyPrice] = {}
+    for row in daily:
+        held = days.get((row.url, row.day))
+        if held is not None:
+            kept = held if held.basis == LISTING else row
+            row = replace(kept, in_stock=merge_stock(held.in_stock, row.in_stock))
+        days[(row.url, row.day)] = row
+    grouped: dict[str, list[DailyPrice]] = {}
+    for (url, _), row in sorted(days.items()):
+        grouped.setdefault(url, []).append(row)
     return grouped
 
 
@@ -101,7 +143,11 @@ def _by_url(daily: Iterable[DailyPrice]) -> dict[str, list[DailyPrice]]:
 
 @dataclass(frozen=True)
 class ShopDay:
-    """One shop on one day: what it listed, and what it cut or raised."""
+    """One shop on one day: what it listed, and what it cut or raised.
+
+    ``since`` is the shop's previous observed day. When it is more than a day back, the
+    cuts were *first seen* on ``day`` and may have happened on any day in between.
+    """
 
     shop: str
     day: date
@@ -110,6 +156,8 @@ class ShopDay:
     raises: int
     median_cut_pct: float | None
     wave: bool
+    usual: int = 0  # the listings the shop usually shows: the wave's denominator
+    since: date | None = None
 
 
 def shop_days(
@@ -118,21 +166,24 @@ def shop_days(
     tolerance: float = TOLERANCE,
     wave_share: float = WAVE_SHARE,
     wave_min_cuts: int = WAVE_MIN_CUTS,
+    usual_days: int = USUAL_DAYS,
+    cuts_per_raise: int = WAVE_CUTS_PER_RAISE,
 ) -> list[ShopDay]:
     """Every shop-day with at least one cut or raise, sorted by ``(day, shop)``.
 
     A cut is a listing whose daily price fell by more than ``tolerance`` against the same
-    listing's previous observed day. Raises are counted too, because a raise shortly before
-    a sale is how a "was" price gets inflated.
+    listing's previous observed day, on the same price basis. Raises are counted too,
+    because a raise shortly before a sale is how a "was" price gets inflated, and because
+    a day of many raises is a repricing rather than a markdown wave.
     """
-    listed: dict[tuple[str, date], int] = {}
+    listed: dict[tuple[str, date], set[str]] = {}
     cuts: dict[tuple[str, date], list[float]] = {}
     raises: dict[tuple[str, date], int] = {}
-    for rows in _by_url(daily).values():
+    for rows in _series(daily).values():
         previous: DailyPrice | None = None
         for row in rows:
             slot = (row.source, row.day)
-            listed[slot] = listed.get(slot, 0) + 1
+            listed.setdefault(slot, set()).add(row.url)
             if previous is not None and _moved(previous.price, row.price, tolerance):
                 if row.price < previous.price:
                     cuts.setdefault(slot, []).append((previous.price - row.price) / previous.price)
@@ -140,20 +191,38 @@ def shop_days(
                     raises[slot] = raises.get(slot, 0) + 1
             previous = row
 
+    observed: dict[str, list[date]] = {}
+    for shop, day in listed:
+        observed.setdefault(shop, []).append(day)
+    for days in observed.values():
+        days.sort()
+
     result = []
     for slot in sorted(set(cuts) | set(raises), key=lambda s: (s[1], s[0])):
         shop, day = slot
+        days = observed[shop]
+        index = bisect_left(days, day)
+        before = [len(listed[(shop, d)]) for d in days[max(0, index - usual_days) : index]]
+        count_listed = len(listed[slot])
+        usual = max(count_listed, round(median(before))) if before else count_listed
         depths = cuts.get(slot, [])
         count = len(depths)
+        raised = raises.get(slot, 0)
         result.append(
             ShopDay(
                 shop=shop,
                 day=day,
-                listed=listed[slot],
+                listed=count_listed,
                 cuts=count,
-                raises=raises.get(slot, 0),
+                raises=raised,
                 median_cut_pct=round(float(median(depths)) * 100, 1) if depths else None,
-                wave=count >= wave_min_cuts and count >= wave_share * listed[slot],
+                wave=(
+                    count >= wave_min_cuts
+                    and count >= wave_share * usual
+                    and count >= cuts_per_raise * raised
+                ),
+                usual=usual,
+                since=days[index - 1] if index else None,
             )
         )
     return result
@@ -164,7 +233,7 @@ def shop_days(
 
 @dataclass(frozen=True)
 class NewLow:
-    """A boot identity priced below its lowest earlier price, at any shop."""
+    """A boot identity priced below its lowest earlier price, at any shop, on one basis."""
 
     key: str
     day: date
@@ -174,19 +243,22 @@ class NewLow:
     previous_low: float
     previous_low_day: date | None  # None when the earlier low comes from an older rollup
     history_days: int
+    basis: str = LISTING
 
     @property
     def drop_pct(self) -> float:
         return (self.previous_low - self.price) / self.previous_low * 100.0
 
 
-def identity_days(daily: Iterable[DailyPrice]) -> dict[str, dict[date, DailyPrice]]:
-    """The cheapest listing of each boot identity on each day, across every shop."""
-    result: dict[str, dict[date, DailyPrice]] = {}
+def identity_days(
+    daily: Iterable[DailyPrice],
+) -> dict[tuple[str, str], dict[date, DailyPrice]]:
+    """The cheapest listing of each boot identity on each day, per price basis, any shop."""
+    result: dict[tuple[str, str], dict[date, DailyPrice]] = {}
     for row in daily:
         if not row.key:
             continue
-        days = result.setdefault(row.key, {})
+        days = result.setdefault((row.key, row.basis), {})
         best = days.get(row.day)
         if best is None or (row.price, row.url) < (best.price, best.url):
             days[row.day] = row
@@ -196,20 +268,23 @@ def identity_days(daily: Iterable[DailyPrice]) -> dict[str, dict[date, DailyPric
 def new_lows(
     daily: Iterable[DailyPrice],
     *,
-    prior: Mapping[str, tuple[float, int]] | None = None,
+    prior: Mapping[tuple[str, str], tuple[float, int]] | None = None,
     min_history_days: int = MIN_HISTORY_DAYS,
     tolerance: float = TOLERANCE,
 ) -> list[NewLow]:
     """Every day a boot identity went more than ``tolerance`` below its earlier low.
 
-    ``prior`` carries ``(low, days)`` per identity from rollups older than the daily
-    table, so a low that predates the harvest still counts as the low to beat.
+    Lows are kept per price basis: a listing price below an earlier own-size price may only
+    be a cheaper size. ``prior`` carries ``(low, days)`` per ``(identity, basis)`` from
+    rollups older than the daily table, so a low that predates the harvest still counts as
+    the low to beat.
     """
     prior = prior or {}
     result = []
-    for key, days in identity_days(daily).items():
-        low, low_day = (prior[key][0], None) if key in prior else (None, None)
-        history = prior[key][1] if key in prior else 0
+    for (key, basis), days in identity_days(daily).items():
+        earlier = prior.get((key, basis))
+        low, low_day = (earlier[0], None) if earlier else (None, None)
+        history = earlier[1] if earlier else 0
         for day in sorted(days):
             row = days[day]
             if (
@@ -228,16 +303,19 @@ def new_lows(
                         previous_low=low,
                         previous_low_day=low_day,
                         history_days=history,
+                        basis=basis,
                     )
                 )
             if low is None or row.price < low:
                 low, low_day = row.price, day
             history += 1
-    return sorted(result, key=lambda n: (n.day, -n.drop_pct, n.key))
+    return sorted(result, key=lambda n: (n.day, -n.drop_pct, n.key, n.basis))
 
 
-def prior_from_rollups(rows: Iterable[Rollup], before: date | None) -> dict[str, tuple[float, int]]:
-    """``(low, days)`` per identity from rollup months that end before ``before``.
+def prior_from_rollups(
+    rows: Iterable[Rollup], before: date | None
+) -> dict[tuple[str, str], tuple[float, int]]:
+    """``(low, days)`` per ``(identity, basis)`` from rollup months that end before ``before``.
 
     Only whole months older than the daily table are used. Those are the months the
     harvest no longer covers, for example after the data branch's history was squashed.
@@ -248,17 +326,19 @@ def prior_from_rollups(rows: Iterable[Rollup], before: date | None) -> dict[str,
     if before is None:
         return {}
     month_before = before.strftime("%Y-%m")
-    lows: dict[str, float] = {}
-    days: dict[tuple[str, str], int] = {}
+    lows: dict[tuple[str, str], float] = {}
+    days: dict[tuple[str, str, str], int] = {}
     for row in rows:
         if row.month >= month_before:
             continue
-        lows[row.key] = min(lows.get(row.key, row.low), row.low)
-        days[(row.key, row.month)] = max(days.get((row.key, row.month), 0), row.days)
-    totals: dict[str, int] = {}
-    for (key, _), count in days.items():
-        totals[key] = totals.get(key, 0) + count
-    return {key: (low, totals[key]) for key, low in lows.items()}
+        identity = (row.key, row.basis)
+        lows[identity] = min(lows.get(identity, row.low), row.low)
+        slot = (row.key, row.basis, row.month)
+        days[slot] = max(days.get(slot, 0), row.days)
+    totals: dict[tuple[str, str], int] = {}
+    for (key, basis, _), count in days.items():
+        totals[(key, basis)] = totals.get((key, basis), 0) + count
+    return {identity: (low, totals[identity]) for identity, low in lows.items()}
 
 
 # --------------------------------------------------------------------- in-size stock
@@ -281,10 +361,11 @@ def stock_changes(daily: Iterable[DailyPrice]) -> list[StockChange]:
     """Every flip of a listing's stated in-size stock, against its previous statement.
 
     Days on which the shop did not state stock are skipped rather than read as either
-    answer.
+    answer. Stock does not depend on how a price was read, so a listing is one series here
+    whatever its price basis.
     """
     result = []
-    for rows in _by_url(daily).values():
+    for rows in _by_listing(daily).values():
         previous: DailyPrice | None = None
         for row in rows:
             if row.in_stock is None:
@@ -463,11 +544,12 @@ def compare_window(
     A listing qualifies with at least ``min_days`` observed days before
     ``window.baseline_end`` and at least one observed day inside the window. Its window
     price is its lowest price in the window. A listing that sold out before the window is
-    not in the sample (survivorship).
+    not in the sample (survivorship). Both prices are on the same basis: a listing that
+    started logging a size's own price is compared within each basis it has.
     """
     outcomes: dict[str, list[int]] = {}
     gaps: list[float] = []
-    for rows in _by_url(daily).values():
+    for rows in _series(daily).values():
         before = [r for r in rows if r.day < window.baseline_end]
         during = [r for r in rows if window.start <= r.day <= window.end]
         if len({r.day for r in before}) < min_days or not during:
@@ -525,15 +607,17 @@ def generation_effect(
     end: date | None = None,
     tier: str = ADULT_FLAGSHIP,
     min_count: int = GENERATION_MIN_COUNT,
+    basis: str = LISTING,
 ) -> list[GenerationGap]:
     """Median daily price of each line's newest superseded generation vs its current one.
 
     Only numbered generations can be placed, so a line whose current generation keys
-    without a number (Tiempo Maestro, F50) is left out rather than guessed.
+    without a number (Tiempo Maestro, F50) is left out rather than guessed. Only prices on
+    one ``basis`` are pooled.
     """
     prices: dict[tuple[str, str, str], list[float]] = {}
     for row in daily:
-        if (start and row.day < start) or (end and row.day > end):
+        if row.basis != basis or (start and row.day < start) or (end and row.day > end):
             continue
         attrs = key_attrs(row.key)
         if attrs.get("tier") != tier or not attrs.get("generation"):
@@ -615,7 +699,7 @@ def weeks(
     catalogue: Catalogue | None,
     *,
     through: date,
-    prior: Mapping[str, tuple[float, int]] | None = None,
+    prior: Mapping[tuple[str, str], tuple[float, int]] | None = None,
     seen_before: frozenset[tuple[str, str, str]] = frozenset(),
 ) -> list[Week]:
     """Every ISO week the record touches that has closed by ``through`` (inclusive)."""
@@ -678,7 +762,9 @@ def week_to_dict(week: Week, catalogue: Catalogue | None) -> dict:
             {
                 "shop": e.shop,
                 "day": e.day.isoformat(),
+                "since": e.since.isoformat() if e.since else None,
                 "listed": e.listed,
+                "usual": e.usual,
                 "cuts": e.cuts,
                 "raises": e.raises,
                 "median_cut_pct": e.median_cut_pct,
@@ -690,6 +776,7 @@ def week_to_dict(week: Week, catalogue: Catalogue | None) -> dict:
             {
                 "key": e.key,
                 "label": label(e.key, catalogue),
+                "basis": e.basis,
                 "day": e.day.isoformat(),
                 "price": e.price,
                 "shop": e.shop,
@@ -772,8 +859,8 @@ def load_weeks(directory: Path) -> list[dict]:
 # ------------------------------------------------------------------------- the lesson
 
 METHOD_LINE = (
-    "daily minimum per listing (URL); direct reads only; same price = within ±2%; "
-    "listed prices only"
+    "daily minimum per listing (URL) per price basis; direct reads only; same price = within "
+    "±2%; listed prices only"
 )
 
 
@@ -807,14 +894,15 @@ def render_lesson(
     stored_weeks: Sequence[dict] = (),
     windows: Sequence[SaleWindow] | None = None,
     ladder_months: int = DEFAULT_MONTHS,
-    prior: Mapping[str, tuple[float, int]] | None = None,
+    prior: Mapping[tuple[str, str], tuple[float, int]] | None = None,
     seen_before: frozenset[tuple[str, str, str]] = frozenset(),
 ) -> str:
     """The "what the market did" lesson for one closed month, as markdown.
 
     Uses no price data after the month's last day, so re-rendering a month later reaches
     the same findings. Only the closing line about the record's extent (``coverage``)
-    describes the record as it stood when the lesson was written.
+    describes the record as it stood when the lesson was written. The generation effect
+    and the ladder are on listing prices; own-size prices are counted in the method.
     """
     start, end = month_bounds(month)
     upto = [row for row in daily if row.day <= end]
@@ -863,7 +951,7 @@ def render_lesson(
     lines += _generation_section(gaps, months)
     lines += _ladder_section(book, months, catalogue)
     lines += _last_year_section(month, rollups, catalogue, coverage)
-    lines += _method(coverage, catalogue)
+    lines += _method(coverage, catalogue, own_size=sum(1 for r in inside if r.basis == SIZE))
     return "\n".join(lines)
 
 
@@ -911,7 +999,7 @@ def _headlines(
         depth = f" (median cut {top.median_cut_pct:.0f}%)" if top.median_cut_pct is not None else ""
         bullets.append(
             f"- **Biggest markdown {'wave' if top.wave else 'day'}:** {top.shop} cut {top.cuts} "
-            f"prices on {_day(top.day)}{depth}{when}."
+            f"prices on {_day(top.day)}{_after_gap(top)}{depth}{when}."
         )
     if lows:
         keys = {e.key for e in lows}
@@ -969,20 +1057,40 @@ def _waves_section(waves: Sequence[ShopDay], month: str, stored_weeks: Sequence[
     real = sorted((w for w in waves if w.wave), key=lambda w: (w.day, w.shop))
     if not real:
         lines.append(
-            f"No shop cut {WAVE_SHARE:.0%} of its listings (and at least {WAVE_MIN_CUTS}) "
-            "on one day."
+            f"No shop cut {WAVE_SHARE:.0%} of the listings it usually shows (and at least "
+            f"{WAVE_MIN_CUTS}) on one day, with cuts outnumbering raises "
+            f"{WAVE_CUTS_PER_RAISE} to 1."
         )
     else:
         lines += [
             f"A wave is a day on which a shop cut more than 2% off at least {WAVE_SHARE:.0%} of "
-            f"the listings it showed that day, and at least {WAVE_MIN_CUTS} of them.",
+            f"the listings it usually shows (the median of its previous {USUAL_DAYS} observed "
+            f"days, or that day's count if higher), at least {WAVE_MIN_CUTS} of them, and at "
+            f"least {WAVE_CUTS_PER_RAISE} times as many prices as it raised. After a missed "
+            "read, cuts are dated to the day they were first seen.",
             "",
-            "| Day | Shop | Cuts | Of listed | Median cut |",
-            "|---|---|---:|---:|---:|",
+            "| Day | Shop | Cuts | Of usual | Raises | Median cut |",
+            "|---|---|---:|---:|---:|---:|",
         ]
         for w in real:
             depth = f"{w.median_cut_pct:.0f}%" if w.median_cut_pct is not None else "—"
-            lines.append(f"| {_day(w.day)} | {w.shop} | {w.cuts} | {w.listed} | {depth} |")
+            lines.append(
+                f"| {_day(w.day)}{_after_gap(w)} | {w.shop} | {w.cuts} | {w.usual} | "
+                f"{w.raises} | {depth} |"
+            )
+    repricing = [
+        w
+        for w in waves
+        if not w.wave
+        and w.cuts >= WAVE_MIN_CUTS
+        and w.cuts >= WAVE_SHARE * w.usual
+        and w.cuts < WAVE_CUTS_PER_RAISE * w.raises
+    ]
+    if repricing:
+        days = "; ".join(
+            f"{_day(w.day)} {w.shop} ({w.cuts} cuts, {w.raises} raises)" for w in repricing
+        )
+        lines += ["", f"Repricing rather than a wave (raises at least half the cuts): {days}."]
     raises = sum(w.raises for w in waves)
     lines += ["", f"Price rises of more than 2% this month: {raises}.", ""]
 
@@ -1022,23 +1130,27 @@ def _lows_section(lows: Sequence[NewLow], catalogue: Catalogue | None) -> list[s
     lines = ["## New lows", ""]
     if not lows:
         return lines + ["No boot identity went more than 2% below its earlier low.", ""]
-    deepest: dict[str, NewLow] = {}
+    deepest: dict[tuple[str, str], NewLow] = {}
     for e in lows:
-        if e.key not in deepest or e.drop_pct > deepest[e.key].drop_pct:
-            deepest[e.key] = e
+        slot = (e.key, e.basis)
+        if slot not in deepest or e.drop_pct > deepest[slot].drop_pct:
+            deepest[slot] = e
     flagships = [
         e
         for e in deepest.values()
         if key_attrs(e.key).get("tier") in (ADULT_FLAGSHIP, JUNIOR_FLAGSHIP)
     ]
-    others = len(deepest) - len(flagships)
+    identities = {e.key for e in deepest.values()}
+    flagship_identities = {e.key for e in flagships}
+    others = len(identities) - len(flagship_identities)
     lines.append(
-        f"{len(deepest):,} boot identities went more than 2% below their earlier low "
-        f"({len(flagships)} flagships, {others} takedowns or unclassified tiers). A new low "
-        f"needs {MIN_HISTORY_DAYS}+ days of earlier history for that boot, at any shop."
+        f"{len(identities):,} boot identities went more than 2% below their earlier low "
+        f"({len(flagship_identities)} flagships, {others} takedowns or unclassified tiers). A "
+        f"new low needs {MIN_HISTORY_DAYS}+ days of earlier history for that boot, at any shop, "
+        "on the same price basis."
     )
     if flagships:
-        top = sorted(flagships, key=lambda e: (-e.drop_pct, e.key))[:10]
+        top = sorted(flagships, key=lambda e: (-e.drop_pct, e.key, e.basis))[:10]
         lines += [
             "",
             f"The {len(top)} deepest flagship new lows (each boot's deepest this month):",
@@ -1047,8 +1159,9 @@ def _lows_section(lows: Sequence[NewLow], catalogue: Catalogue | None) -> list[s
             "|---|---|---|---:|---:|",
         ]
         for e in top:
+            kind = " (own size)" if e.basis == SIZE else ""
             lines.append(
-                f"| {label(e.key, catalogue)} | {_day(e.day)} | {e.shop} | {_eur(e.price)} | "
+                f"| {label(e.key, catalogue)} | {_day(e.day)} | {e.shop} | {_eur(e.price)}{kind} | "
                 f"{_eur(e.previous_low)} (−{e.drop_pct:.0f}%) |"
             )
     lines.append("")
@@ -1180,7 +1293,7 @@ def _ladder_section(
         "Brand rows appear when the brand alone has enough data. Takedown ladders are in the "
         "data (`dealscout.ladder`) but not in this lesson.",
         "",
-        f"Price basis: {BASIS}",
+        f"Price basis: {BASIS_NOTES[LISTING]}",
         "",
     ]
     return lines
@@ -1191,7 +1304,7 @@ def _last_year_section(
 ) -> list[str]:
     previous = _shift_month(month, -12)
     lines = [f"## Same month last year ({previous})", ""]
-    before = [r for r in rollups if r.month == previous]
+    before = [r for r in rollups if r.month == previous and r.basis == LISTING]
     if not before:
         start = (
             f" The record starts on {_day(coverage.first_day)} {coverage.first_day.year}."
@@ -1199,9 +1312,9 @@ def _last_year_section(
             else ""
         )
         return lines + [f"Not in the record yet.{start}", ""]
-    now = [r for r in rollups if r.month == month]
+    now = [r for r in rollups if r.month == month and r.basis == LISTING]
     lines += [
-        "Median daily price per class, all brands:",
+        "Median daily listing price per class, all brands:",
         "",
         "| Class | " + f"{previous} | {month} |",
         "|---|---:|---:|",
@@ -1232,20 +1345,32 @@ def _class_median(rows: Iterable[Rollup], cls: LadderClass, catalogue: Catalogue
     return f"{_eur(percentile(histogram, 50))} (n={count:,})"
 
 
-def _method(coverage: Coverage | None, catalogue: Catalogue | None) -> list[str]:
+def _method(
+    coverage: Coverage | None, catalogue: Catalogue | None, *, own_size: int = 0
+) -> list[str]:
     lines = ["## Method and caveats", ""]
     lines += [
         "- A price is the lowest price a listing (URL) showed that day (UTC).",
         '- "Same" means within ±2%.',
         "- Survivorship: a boot that sells out leaves the listing, and with it the sample.",
         "- Listed prices only. In-cart codes and loyalty discounts are invisible to the log.",
-        "- The log keeps one listing per boot per shop per run, so sibling colourways at one "
-        "shop are sampled, not all read.",
+        "- The log keeps one price per boot per shop per run (at first whichever listing was "
+        "read last, now the cheapest), so sibling colourways at one shop are sampled, not all "
+        "read.",
+        "- Cuts are dated to the day they were first seen. After a day with no read, a cut may "
+        "be older.",
         "- In-size stock refers to the sizes the logging hunt watches. Which sizes is not "
         "published.",
-        "- Prices are listing-level, not per size. A low listing price may belong to a size "
-        "nobody here wears (per-size prices: roadmap 0.5).",
+        "- Prices are listing prices unless marked \"own size\". Where a shop prices sizes "
+        "separately, a listing price is its cheapest size and may belong to a size nobody "
+        "here wears.",
     ]
+    if own_size:
+        lines.append(
+            f"- {own_size:,} of this month's daily prices are a size's own price (roadmap 0.5). "
+            "Each such listing is its own series, compared only with its own kind; the "
+            "generation effect, the ladder and last year's medians use listing prices."
+        )
     verified = (
         f" (last verified {catalogue.last_verified})"
         if catalogue and catalogue.last_verified
@@ -1261,8 +1386,8 @@ def _method(coverage: Coverage | None, catalogue: Catalogue | None) -> list[str]
             "Google-discovered one-off sources are excluded."
         )
         source = (
-            "the data branch's git history, which restores the observations the log's "
-            "200-points-per-boot cap pruned"
+            "the data branch's git history, which restores every observation ever pruned "
+            "from the working log"
             if coverage.from_history
             else "the current log only. Pruned observations are missing"
         )
@@ -1286,6 +1411,13 @@ def _share(part: int, whole: int) -> str:
 
 def _day(day: date | None) -> str:
     return f"{day.day} {day:%b}" if day else "—"
+
+
+def _after_gap(event: ShopDay) -> str:
+    """The "(since 17 Oct)" note, when the shop's previous read was more than a day earlier."""
+    if event.since is None or (event.day - event.since).days <= 1:
+        return ""
+    return f" (since {_day(event.since)})"
 
 
 def _span(first: date, last: date) -> str:
@@ -1315,19 +1447,21 @@ JOURNAL_README = """\
 Written by `python -m dealscout.run_journal` (`.github/workflows/journal.yml`) from the
 price log in `prices/`. Public market data only: no household, person or size data.
 
-- `rollups/YYYY-MM.jsonl`: per boot identity, per shop, per month: count, min, median,
-  max, first and last day, and the full histogram of daily prices. Kept forever. A month
-  is never replaced by one built from less data.
+- `rollups/YYYY-MM.jsonl`: per boot identity, per shop, per price basis, per month:
+  count, min, median, max, first and last day, and the full histogram of daily prices.
+  Kept forever. A month is never replaced by one built from less data.
 - `weeks/YYYY-Www.json`: closed ISO weeks: markdown waves per shop and day, new lows
   per boot identity, in-size stock changes, first sightings of a generation. Written once.
 - `lessons/YYYY-MM.md`: the monthly "what the market did" lesson, with its method and
   caveats. Written once.
 - `state.json`: what the record covers, and which lessons were emailed.
 
-Method: a price is the lowest price a listing (URL) showed that day (UTC). Only direct
-reads count, so Google-discovered sources are excluded. "Same" means within ±2%. The
-record is read from this branch's git history, which still holds the observations the
-log's 200-points-per-boot cap has pruned from `prices/`.
+Method: a price is the lowest price a listing (URL) showed that day (UTC), on one price
+basis: `listing` (what the listing showed; for a shop that prices sizes separately, its
+cheapest size) or `size` (the own price of a size a hunt asked for; which size is never
+written). The two are never compared or pooled. Only direct reads count, so
+Google-discovered sources are excluded. "Same" means within ±2%. The record is read from
+this branch's git history, which still holds every observation ever pruned from `prices/`.
 """
 
 #: Written beside the journal so the save script's ``git add journal`` can never publish a

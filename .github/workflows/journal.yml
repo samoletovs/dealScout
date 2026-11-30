@@ -6,8 +6,8 @@ name: dealScout market journal
 #
 # Weekly, so the events are never more than a week old, and on the 1st, so the lesson
 # arrives when the month closes. A skipped or cancelled run loses nothing: the journal is
-# rebuilt from the branch's full git history, which still holds every observation that the
-# log's 200-points-per-boot cap has pruned from `prices/`.
+# rebuilt from the branch's full git history, which still holds every observation ever
+# pruned from `prices/`.
 
 on:
   schedule:
@@ -44,9 +44,9 @@ jobs:
       - run: pip install -r requirements.txt
 
       # FULL history, unlike hunt.yml and shortlist.yml. The working tree holds only what
-      # the 200-points-per-boot cap has kept: for the most-watched boots that is two or three
-      # weeks. The commits hold everything. A shallow checkout makes the run fail rather
-      # than journal a truncated record.
+      # pruning has kept: 180 days, and until December 2026 only two or three weeks for the
+      # most-watched boots. The commits hold everything. A shallow checkout makes the run
+      # fail rather than journal a truncated record.
       - name: Restore price history (full history)
         uses: actions/checkout@v5
         with:

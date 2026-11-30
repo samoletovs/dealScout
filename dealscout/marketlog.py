@@ -5,21 +5,24 @@ market journal asks different ones. What did each shop do this week? What did th
 do this month, and what did it do in the same month last year? Those need three things
 that the run-time log cannot give.
 
-1. **The whole record.** The log keeps at most 200 points per *identity*, and one identity
-   pools every colourway at every shop. So the most-watched boots keep only about 16–20
-   days of raw history, not the 180 days the config suggests. Measured on 2026-11-30: 147
-   identities were at the cap, and 31,028 of 133,167 observations survived only in the
-   branch's git history. Every run commits its observations to the ``price-history`` branch
-   *before* a later run prunes them, so that history is a lossless archive. :func:`harvest`
-   reads it back, whatever the cadence of the job that calls it.
-2. **One price per listing per day.** Runs happen twice a day, and a listing seen twice
-   must not outvote a listing seen once. :func:`daily_minima` reduces the log to the lowest
-   price each URL showed each day. Every market claim in the journal and the ladder is
-   made in that unit.
+1. **The whole record.** The log keeps 180 days, and until December 2026 it also kept at
+   most 200 points per *identity*, which pools every colourway at every shop: the
+   most-watched boots kept only 16–20 days. Measured on 2026-11-30, 31,028 of 133,167
+   observations survived only in the branch's git history. Every run commits its
+   observations to the ``price-history`` branch *before* a later run prunes them, so that
+   history is a lossless archive. :func:`harvest` reads it back, whatever the cadence of
+   the job that calls it.
+2. **One price per listing per day, on one basis.** Runs happen twice a day, and a listing
+   seen twice must not outvote a listing seen once. :func:`daily_minima` reduces the log to
+   the lowest price each URL showed each day. Every market claim in the journal and the
+   ladder is made in that unit. A shop that prices sizes separately logs a wanted size's
+   own price (``Observation.size_priced``, roadmap 0.5), where it used to log the
+   listing's cheapest size. The two are different measurements, so each listing keeps one
+   series per :data:`BASES` entry and the two are never compared or pooled.
 3. **Durable rollups.** :class:`Rollup` holds min / median / count per identity, per shop,
-   per month. It also keeps the full histogram of daily prices, so percentiles can be
-   merged *exactly* across months, shops and identities. Rollups are small and kept
-   forever, and year-over-year questions are answered from them.
+   per price basis, per month. It also keeps the full histogram of daily prices, so
+   percentiles can be merged *exactly* across months, shops and identities. Rollups are
+   small and kept forever, and year-over-year questions are answered from them.
 
 Only **direct** reads count as market evidence. Google Shopping rows link to ``google.com``
 under a merchant label, and they are cached discovery data, not prices we read
@@ -46,6 +49,14 @@ from .pricehistory import KEY_FIELDS, Observation, load_history_dir, parse_boot_
 logger = logging.getLogger(__name__)
 
 UNKNOWN = "unknown"
+
+#: The two price bases. ``listing`` is the price a listing showed, which for a shop that
+#: prices sizes separately is its cheapest size. ``size`` is the own price of a size the
+#: logging hunt asked for, read with that size's stock (roadmap 0.5). Which size is never
+#: carried here.
+LISTING = "listing"
+SIZE = "size"
+BASES: tuple[str, ...] = (LISTING, SIZE)
 
 # The key format before cut, closure and rung were appended: brand/silo/generation/tier/
 # soleplate/audience. 260 of the 782 identities in the Nov 2026 log still use it. It is
@@ -373,7 +384,7 @@ def _is_checkout_root(directory: Path) -> bool:
 
 @dataclass(frozen=True)
 class DailyPrice:
-    """The lowest price one listing showed on one UTC day.
+    """The lowest price one listing showed on one UTC day, on one price basis.
 
     ``in_stock`` is about the sizes the logging hunt asked for. It is True if any sighting
     that day was in stock, False if every sighting that stated stock said no, and None if
@@ -387,24 +398,31 @@ class DailyPrice:
     key: str  # boot identity; "" when the listing was never classified
     price: float
     in_stock: bool | None
+    basis: str = LISTING  # LISTING | SIZE: never compared or pooled with the other
+
+
+def basis_of(observation: Observation) -> str:
+    """The price basis an observation was read on."""
+    return SIZE if observation.size_priced else LISTING
 
 
 def daily_minima(
     observations: Iterable[Observation], *, direct_only: bool = True
 ) -> list[DailyPrice]:
-    """One row per listing per day: its lowest price, sorted by ``(url, day)``.
+    """One row per listing per day per price basis, sorted by ``(url, day, basis)``.
 
-    The identity is the one the latest sighting that day carried, so a catalogue fix made
-    mid-day keys the day the new way.
+    Each row is the lowest price of its kind. The identity is the one the latest sighting
+    that day carried, so a catalogue fix made mid-day keys the day the new way.
     """
-    rows: dict[tuple[str, date], list] = {}
+    rows: dict[tuple[str, date, str], list] = {}
     for observation in sorted(observations, key=lambda o: o.at):
         if direct_only and not is_direct(observation.source, observation.url):
             continue
         day = observation.at.astimezone(UTC).date()
-        slot = rows.get((observation.url, day))
+        where = (observation.url, day, basis_of(observation))
+        slot = rows.get(where)
         if slot is None:
-            rows[(observation.url, day)] = [
+            rows[where] = [
                 observation.source,
                 observation.boot_key,
                 observation.price,
@@ -414,14 +432,17 @@ def daily_minima(
         slot[2] = min(slot[2], observation.price)
         if observation.boot_key:
             slot[1] = observation.boot_key
-        slot[3] = _merge_stock(slot[3], observation.in_stock)
+        slot[3] = merge_stock(slot[3], observation.in_stock)
     return [
-        DailyPrice(day=day, url=url, source=source, key=key, price=price, in_stock=stock)
-        for (url, day), (source, key, price, stock) in sorted(rows.items())
+        DailyPrice(
+            day=day, url=url, source=source, key=key, price=price, in_stock=stock, basis=basis
+        )
+        for (url, day, basis), (source, key, price, stock) in sorted(rows.items())
     ]
 
 
-def _merge_stock(left: bool | None, right: bool | None) -> bool | None:
+def merge_stock(left: bool | None, right: bool | None) -> bool | None:
+    """Two statements about in-size stock on one day: in stock if either said so."""
     if left is True or right is True:
         return True
     if left is False or right is False:
@@ -442,6 +463,7 @@ class Coverage:
     first_day: date | None
     last_day: date | None
     from_history: bool
+    size_priced: int = 0  # direct observations on the size basis (a size's own price)
 
 
 def coverage(harvested: Harvest) -> Coverage:
@@ -458,6 +480,7 @@ def coverage(harvested: Harvest) -> Coverage:
         first_day=min(days) if days else None,
         last_day=max(days) if days else None,
         from_history=harvested.from_history,
+        size_priced=sum(1 for o in direct if basis_of(o) == SIZE),
     )
 
 
@@ -466,11 +489,12 @@ def coverage(harvested: Harvest) -> Coverage:
 
 @dataclass(frozen=True)
 class Rollup:
-    """One boot identity at one shop in one month, in daily-minimum units.
+    """One boot identity at one shop on one price basis in one month, in daily minima.
 
     ``prices`` is the full histogram of daily minima as ``(price, count)`` pairs. It is
     what makes rollups mergeable: a percentile over several months or shops is computed
-    exactly from the merged histogram, never by averaging medians.
+    exactly from the merged histogram, never by averaging medians. Only rollups of one
+    ``basis`` are ever merged.
     """
 
     month: str  # YYYY-MM
@@ -486,6 +510,7 @@ class Rollup:
     last_day: date
     prices: tuple[tuple[float, int], ...]
     in_size: tuple[int, int, int] = (0, 0, 0)  # (in stock, out of stock, unstated) days
+    basis: str = LISTING
 
     def to_json(self) -> str:
         return json.dumps(
@@ -493,6 +518,7 @@ class Rollup:
                 "month": self.month,
                 "key": self.key,
                 "shop": self.shop,
+                "basis": self.basis,
                 "count": self.count,
                 "days": self.days,
                 "listings": self.listings,
@@ -536,24 +562,27 @@ class Rollup:
                     int(stock.get("out", 0)),
                     int(stock.get("unstated", 0)),
                 ),
+                # A rollup written before prices had a basis was a listing price.
+                basis=str(data.get("basis") or LISTING),
             )
         except (KeyError, TypeError, ValueError):
             return None
 
 
 def rollups(daily: Iterable[DailyPrice]) -> list[Rollup]:
-    """Monthly rollups of the classified rows, sorted by ``(month, key, shop)``.
+    """Monthly rollups of the classified rows, sorted by ``(month, key, shop, basis)``.
 
     Unclassified listings (empty key) are left out: an identity rollup cannot hold a
     listing whose identity is unknown. :class:`Coverage` reports how many there were.
     """
-    groups: dict[tuple[str, str, str], list[DailyPrice]] = {}
+    groups: dict[tuple[str, str, str, str], list[DailyPrice]] = {}
     for row in daily:
         if row.key:
-            groups.setdefault((row.day.strftime("%Y-%m"), row.key, row.source), []).append(row)
+            month = row.day.strftime("%Y-%m")
+            groups.setdefault((month, row.key, row.source, row.basis), []).append(row)
 
     result = []
-    for (month, key, shop), rows in sorted(groups.items()):
+    for (month, key, shop, basis), rows in sorted(groups.items()):
         histogram: dict[float, int] = {}
         for row in rows:
             price = round(row.price, 2)
@@ -578,6 +607,7 @@ def rollups(daily: Iterable[DailyPrice]) -> list[Rollup]:
                     sum(1 for row in rows if row.in_stock is False),
                     sum(1 for row in rows if row.in_stock is None),
                 ),
+                basis=basis,
             )
         )
     return result
@@ -627,13 +657,13 @@ def write_rollups(directory: Path, rows: Sequence[Rollup], *, rebuild: bool = Fa
     """Write one ``YYYY-MM.jsonl`` per month, never replacing a month with less data.
 
     Rollups are the durable record, so a rewrite may only add to them. A stored month is
-    replaced only if this run *covers* every stored (boot, shop) row: the row is present,
-    starts no later, ends no earlier and holds no fewer days or daily prices. Otherwise
-    the stored file is kept and the month is reported in ``kept``. That happens when the
-    run could not see the whole history, for example after the data branch was squashed
-    or on a ``--no-history`` run. In the open month, new days could otherwise outweigh
-    early days the run no longer sees. ``rebuild`` overrides the guard, for a deliberate
-    recomputation after a fix.
+    replaced only if this run *covers* every stored (boot, shop, basis) row: the row is
+    present, starts no later, ends no earlier and holds no fewer days or daily prices.
+    Otherwise the stored file is kept and the month is reported in ``kept``. That happens
+    when the run could not see the whole history, for example after the data branch was
+    squashed or on a ``--no-history`` run. In the open month, new days could otherwise
+    outweigh early days the run no longer sees. ``rebuild`` overrides the guard, for a
+    deliberate recomputation after a fix.
     """
     directory.mkdir(parents=True, exist_ok=True)
     by_month: dict[str, list[Rollup]] = {}
@@ -644,23 +674,24 @@ def write_rollups(directory: Path, rows: Sequence[Rollup], *, rebuild: bool = Fa
     for month, month_rows in sorted(by_month.items()):
         path = directory / f"{month}.jsonl"
         if path.exists() and not rebuild:
-            fresh = {(r.key, r.shop): r for r in month_rows}
+            fresh = {(r.key, r.shop, r.basis): r for r in month_rows}
             thinner = [
                 stored
                 for stored in load_rollups_file(path)
-                if not _covers(fresh.get((stored.key, stored.shop)), stored)
+                if not _covers(fresh.get((stored.key, stored.shop, stored.basis)), stored)
             ]
             if thinner:
                 logger.warning(
                     "rollups %s: this run holds less data than the stored file for %d "
-                    "(boot, shop) row(s); keeping the stored month",
+                    "(boot, shop, basis) row(s); keeping the stored month",
                     month,
                     len(thinner),
                 )
                 kept.append(month)
                 continue
         body = "".join(
-            r.to_json() + "\n" for r in sorted(month_rows, key=lambda r: (r.key, r.shop))
+            r.to_json() + "\n"
+            for r in sorted(month_rows, key=lambda r: (r.key, r.shop, r.basis))
         )
         if write_atomic(path, body):
             written.append(month)
