@@ -24,6 +24,18 @@ HUNT = Hunt(
 CONFIG: dict = {"scrape": {"delay_seconds": 0, "max_confirmations": 0}}
 
 
+@pytest.fixture(autouse=True)
+def _market_data_is_current(monkeypatch):
+    """Keep every run here independent of today's date and out of CI's job summary.
+
+    A run checks the shipped market data against today and writes what is overdue into
+    $GITHUB_STEP_SUMMARY, which GitHub Actions also sets for the test job. A test that
+    wants overdue data, or a summary, says so itself.
+    """
+    monkeypatch.setattr(run_shortlist.marketdata, "overdue", lambda _today, _dir=None: [])
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+
+
 def _boot(title: str, url: str, price: float = 90.0) -> Product:
     return Product(
         title=title,
@@ -352,8 +364,6 @@ def _stub_run(monkeypatch, tmp_path, boots, send_email):
     monkeypatch.setattr(run_shortlist, "append_dir", lambda _obs, _dir: None)
     monkeypatch.setattr(run_shortlist, "rewrite_dir", lambda _hist, _dir: None)
     monkeypatch.setattr(run_shortlist, "send_email", send_email)
-    # Market data age depends on today's date; a test that wants it overdue says so.
-    monkeypatch.setattr(run_shortlist.marketdata, "overdue", lambda _today, _dir=None: [])
 
     async def _no_feedback():
         return []
