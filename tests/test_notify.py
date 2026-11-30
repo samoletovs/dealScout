@@ -641,6 +641,25 @@ def test_a_find_whose_import_route_is_unknown_says_unknown(monkeypatch):
     assert "— delivered price unknown**" in body
     assert "import route not stated" in body
     assert "≈€" not in body
+    assert "delivered price is unknown come after every row with one" in body
+
+
+def test_a_shortlist_with_every_delivered_price_known_does_not_explain_unknown_ones(monkeypatch):
+    table = _uk_source(monkeypatch)
+
+    body = render_shortlist(SHORTLIST_HUNT, [_boot("A Elite", 100.0, "uk.example")], [], table, today=DEC_1)
+
+    assert "delivered price is unknown" not in body
+
+
+def test_the_coverage_table_says_unknown_for_a_shop_without_a_delivered_price():
+    # source_coverage leaves `cheapest` empty when every row of a shop has an unknown
+    # delivered price; the floor those rows sort on is not that shop's cheapest price.
+    coverage = [SourceCoverage("uk.example", "UK shop", count=1, cheapest=None, found=1)]
+
+    body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE, coverage=coverage)
+
+    assert "| UK shop | 1 | unknown | 1 |" in body
 
 
 def test_an_eu_shortlist_carries_no_customs_note():

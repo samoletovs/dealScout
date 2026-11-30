@@ -5,7 +5,10 @@ I buy?" — and it needs three things the change report does not:
 
 **Landed cost, not shelf price.** A €45 boot from Ireland at €7 delivery costs more than a
 €50 boot collected in Rīga. Sorting on the shelf price quietly recommends the wrong shop,
-so everything here sorts on what actually leaves the account.
+so everything here sorts on what actually leaves the account. A boot whose delivered price
+is unknown (an import route or customs duty nobody recorded) is not ranked on the part that
+is known: it goes below every boot that has a price, so an unknown cost never makes it look
+cheaper.
 
 **Source diversity.** One retailer holds most of the discounted stock, so a plain
 cheapest-first list is ten rows from the same shop — which reads like a shortlist but
@@ -134,6 +137,26 @@ def landed_cost(product: Product, delivery: Delivery, on: date | None = None) ->
     quoted = import_quote(product, delivery, on)
     if quoted is not None:
         return quoted.floor
+    return _price_plus_delivery(product, delivery)
+
+
+def rank_key(product: Product, delivery: Delivery, on: date | None = None) -> tuple[bool, float]:
+    """What a shortlist sorts on: ``(delivered price unknown, landed cost)``.
+
+    A row whose delivered price is unknown sorts after every row that has one: an unknown
+    import route or customs zone, a duty rate nobody recorded, a foreign currency. Its
+    landed cost is only a floor, and ranking on a floor would let what is not known make
+    it look cheaper, which is the rule a shop's "was" price already follows. Among
+    themselves those rows keep the order of their floors.
+    """
+    quoted = import_quote(product, delivery, on)
+    if quoted is not None:
+        return bool(quoted.undetermined), quoted.floor
+    return False, _price_plus_delivery(product, delivery)
+
+
+def _price_plus_delivery(product: Product, delivery: Delivery) -> float:
+    """The landed cost of a shop the channel map places in the EU, or does not know."""
     return product.price + (_shipping(product, delivery) or 0.0)
 
 
@@ -229,7 +252,8 @@ def pick_diverse(
     Each pass takes one product from every source — its cheapest unused one — so a shop
     with a single bargain is on the list before the deepest sale gets its second row.
     Sources are visited in the order of their cheapest row, which keeps each pass itself
-    price-ordered.
+    price-ordered. A row whose delivered price is unknown keeps its place on the list but
+    ranks below every row with a price (:func:`rank_key`).
 
     The ``per_source`` cap is relaxed rather than enforced: if honouring it would return
     fewer than ``limit`` rows, the passes continue past it. A short list is worse than a
@@ -237,7 +261,11 @@ def pick_diverse(
     could not be satisfied helps nobody. The relaxed passes stay round-robin, so the extra
     rows still come off the top of each shop in turn instead of all off the deepest one.
     """
-    ranked = sorted(products, key=lambda p: (landed_cost(p, delivery_for(p.source, table)), p.price))
+
+    def key(product: Product) -> tuple[bool, float]:
+        return rank_key(product, delivery_for(product.source, table))
+
+    ranked = sorted(products, key=lambda p: (*key(p), p.price))
     ranked = _dedupe_colourways(ranked)
     by_source: dict[str, list[Product]] = {}
     for product in ranked:
@@ -256,7 +284,7 @@ def pick_diverse(
         chosen = _round_robin(by_source, limit, depth_cap=None)
     # Re-sort: the passes append by depth, not by price, so without this the list can show
     # a €108 boot above a €62 one, which makes a "cheapest first" list actively misleading.
-    return sorted(chosen, key=lambda p: landed_cost(p, delivery_for(p.source, table)))
+    return sorted(chosen, key=key)
 
 
 def _round_robin(
@@ -322,14 +350,18 @@ def source_coverage(
 
     A configured source that contributed nothing is reported with ``count == 0`` rather
     than left out. A list that merely lacks the row cannot say which of the two happened.
+
+    ``cheapest`` comes only from rows with a delivered price. A shop whose every row has
+    an unknown delivered price has no cheapest figure, rather than one built from a floor.
     """
     counts: dict[str, int] = {}
     cheapest: dict[str, float] = {}
     for product in picked:
         source = product.source
-        total = landed_cost(product, delivery_for(source, table))
+        unknown, total = rank_key(product, delivery_for(source, table))
         counts[source] = counts.get(source, 0) + 1
-        cheapest[source] = min(cheapest.get(source, total), total)
+        if not unknown:
+            cheapest[source] = min(cheapest.get(source, total), total)
 
     found: dict[str, int] = {}
     for product in pool:
@@ -351,7 +383,7 @@ def source_coverage(
         )
         for source in [*counts, *silent]
     ]
-    return sorted(rows, key=lambda r: (-r.count, r.cheapest if r.cheapest is not None else 0.0))
+    return sorted(rows, key=lambda r: (-r.count, r.cheapest is None, r.cheapest or 0.0))
 
 
 def split_by_size_confidence(

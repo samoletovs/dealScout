@@ -382,9 +382,14 @@ class _Dec1(date):
         return date(2026, 12, 1)
 
 
-def _uk_shop(monkeypatch, route: str = "ioss") -> None:
-    """Map uk.example to the channel map's UK webshop, with the given import route."""
-    uk = replace(channels.load().get("uk-webshop"), hosts=("uk.example",), import_route=route)
+def _uk_shop(monkeypatch, route: str = "ioss", zone: str = "non-EU") -> None:
+    """Map uk.example to the channel map's UK webshop, with the given import route and zone."""
+    uk = replace(
+        channels.load().get("uk-webshop"),
+        hosts=("uk.example",),
+        import_route=route,
+        customs_zone=zone,
+    )
     real = channels.for_host
     monkeypatch.setattr(channels, "for_host", lambda host: uk if host == "uk.example" else real(host))
     monkeypatch.setattr(shortlist, "date", _Dec1)
@@ -428,3 +433,51 @@ def test_a_config_entry_without_a_shipping_figure_is_unknown_not_free_outside_th
 
     assert any(u.startswith("delivery") for u in quoted.unknowns)
     assert landed_cost(_boot("A Elite", 45.0, "prodirectsport.ie"), silent) == 45.0
+
+
+@pytest.mark.parametrize(
+    ("zone", "route"),
+    [("non-EU", "unknown"), ("unknown", "unknown")],
+    ids=["import-route-unknown", "customs-zone-unknown"],
+)
+def test_a_find_whose_delivered_price_is_unknown_ranks_below_the_priced_rows(
+    monkeypatch, zone, route
+):
+    # €80 + €15 from a shop whose import route is unknown is €95 if the shop pays the
+    # duties, and well over €110 if the parcel pays duty and 21% VAT at the border. Ranked
+    # on the €95, what is not known would make it look cheaper than a €117 boot from
+    # Ireland whose price is known: the rule a shop's "was" price already follows.
+    _uk_shop(monkeypatch, route=route, zone=zone)
+    table = {**TABLE, "uk.example": Delivery(label="UK shop", shipping=15.0)}
+    eu = _boot("A Elite", 110.0, "prodirectsport.ie")
+    local = _boot("B Elite", 120.0, "komanda.lv")
+    unknown = [_boot("C Elite", 80.0, "uk.example"), _boot("D Elite", 90.0, "uk.example")]
+
+    picked = pick_diverse([*unknown, local, eu], table)
+
+    assert [p.title for p in picked] == ["A Elite", "B Elite", "C Elite", "D Elite"]
+
+
+def test_a_find_whose_duty_is_unknown_ranks_below_the_priced_rows_too(monkeypatch):
+    # Above €150 a UK parcel pays the normal tariff, and the map does not say which goods
+    # it carries, so the duty is unknown. The floor is certain, the duty on top is not.
+    _uk_shop(monkeypatch)
+    table = {**TABLE, "uk.example": Delivery(label="UK shop", shipping=15.0)}
+    uk = _boot("B Elite", 200.0, "uk.example")
+    eu = _boot("A Elite", 230.0, "prodirectsport.ie")
+
+    assert import_quote(uk, table["uk.example"]).phrase() == "delivered price unknown, at least €222"
+    assert [p.title for p in pick_diverse([uk, eu], table)] == ["A Elite", "B Elite"]
+
+
+def test_source_coverage_does_not_quote_a_floor_as_a_shops_cheapest_delivered_price(monkeypatch):
+    _uk_shop(monkeypatch, route="unknown")
+    table = {**TABLE, "uk.example": Delivery(label="UK shop", shipping=15.0)}
+    picked = [_boot("A Elite", 110.0, "prodirectsport.ie"), _boot("C Elite", 80.0, "uk.example")]
+
+    coverage = source_coverage(picked, table)
+
+    assert [(c.source, c.cheapest) for c in coverage] == [
+        ("prodirectsport.ie", 117.0),
+        ("uk.example", None),
+    ]
