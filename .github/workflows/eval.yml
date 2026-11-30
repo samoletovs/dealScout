@@ -27,6 +27,10 @@ on:
       - "dealscout/spec.py"
       - "dealscout/catalogue.py"
       - "data/**"
+      # A hunt verdict now also reads the size's own price (`variants.price_for_sizes`)
+      # and the honest-discount reading the golden set pins (`discount.py`).
+      - "dealscout/variants.py"
+      - "dealscout/discount.py"
   pull_request:
     paths:
       - "dealscout/judge.py"
@@ -37,6 +41,8 @@ on:
       - "dealscout/spec.py"
       - "dealscout/catalogue.py"
       - "data/**"
+      - "dealscout/variants.py"
+      - "dealscout/discount.py"
 
 permissions:
   contents: read
@@ -55,9 +61,11 @@ jobs:
         # judge separately. Without the latter the boot cases could regress wholesale and
         # still pass, because the blended figure is dominated by the wardrobe cases:
         # measured at 91% with two of seven hunt cases failing outright.
+        # --min-discount-accuracy gates the pinned fake/genuine discount readings.
         run: >-
           python -m dealscout.eval
           --min-accuracy 0.90
           --min-deal-precision 0.90
           --min-attr-accuracy 0.90
           --min-kind-accuracy 0.90
+          --min-discount-accuracy 0.90

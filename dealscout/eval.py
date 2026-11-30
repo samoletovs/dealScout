@@ -20,6 +20,12 @@ Diadora is not in the brand list — nothing has looked at its tier. A case may 
 also assert ``expected.attrs``, pinning the *resolved attributes* the verdict was built
 from. That is what stops a golden case certifying an accident.
 
+**Nor is the band the whole price story.** Bands are absolute, so an inflated "was" price
+and a genuine markdown can land a boot in the same band. A case may assert
+``expected.discount`` (genuine | fake | unverified | none, from :mod:`dealscout.discount`)
+and carry ``observed`` — the listing's price history as the log would hold it — so both a
+fake and a genuine discount are pinned, not just where they rank.
+
 Run it::
 
     python -m dealscout.eval                 # print + write the scorecard
@@ -40,9 +46,11 @@ from typing import Any
 import yaml
 
 from .config import load_config
-from .hunt import judge_hunt, resolve_attrs
+from .discount import VERDICTS, read_discount
+from .hunt import judge_hunt, priced_for, resolve_attrs
 from .judge import judge
-from .models import Hunt, Product
+from .models import Hunt, PriorPrice, Product, SizeOffer
+from .pricehistory import DEFAULT_MIN_OBSERVATIONS, DEFAULT_MIN_SPAN_DAYS, PriceMemory
 from .spec import extract_attrs, merge_vocab
 
 logging.basicConfig(
@@ -67,6 +75,9 @@ class GoldenCase:
 
     ``hunt_id`` selects which judge scores it. ``expected_attrs`` optionally pins the
     resolved attributes behind the verdict, so a case cannot pass on a coincidence.
+    ``expected_discount`` optionally pins whether its markdown is genuine, fake, unverified
+    or none (``dealscout.discount``); ``observed`` is the listing's price history the
+    engine would hold for it, so a case can be debunked or confirmed by our own log.
     """
 
     id: str
@@ -75,6 +86,8 @@ class GoldenCase:
     note: str = ""
     hunt_id: str = ""  # "" = score with the wardrobe judge
     expected_attrs: dict[str, str] = field(default_factory=dict)
+    expected_discount: str = ""  # "" = not pinned
+    observed: PriceMemory | None = None
 
     @property
     def expected_is_deal(self) -> bool:
@@ -94,6 +107,7 @@ class CaseResult:
     predicted_is_deal: bool
     reasons: tuple[str, ...]
     predicted_attrs: dict[str, str] = field(default_factory=dict)
+    predicted_discount: str = ""
 
     @property
     def band_ok(self) -> bool:
@@ -102,6 +116,13 @@ class CaseResult:
     @property
     def deal_ok(self) -> bool:
         return self.predicted_is_deal == self.case.expected_is_deal
+
+    @property
+    def discount_ok(self) -> bool | None:
+        """True/False when the case pinned its discount, None when it pinned none."""
+        if not self.case.expected_discount:
+            return None
+        return self.predicted_discount == self.case.expected_discount
 
     @property
     def attr_misses(self) -> tuple[str, ...]:
@@ -219,6 +240,20 @@ class EvalResult:
         """Cases whose pinned attributes did not match what the engine read."""
         return [r for r in self.results if r.attr_ok is False]
 
+    @property
+    def discount_checked(self) -> int:
+        """How many cases pinned whether their discount is genuine."""
+        return sum(r.discount_ok is not None for r in self.results)
+
+    @property
+    def discount_accuracy(self) -> float | None:
+        """Share of discount-pinning cases read the way they pinned; None when none pin."""
+        return _safe_ratio(sum(r.discount_ok is True for r in self.results), self.discount_checked)
+
+    def discount_misses(self) -> list[CaseResult]:
+        """Cases whose discount was read differently from what they pinned."""
+        return [r for r in self.results if r.discount_ok is False]
+
     def by_kind(self) -> dict[str, dict[str, Any]]:
         """Per-judge counts and band accuracy, so a blend can't hide which judge moved."""
         stats: dict[str, dict[str, Any]] = {}
@@ -247,20 +282,29 @@ def resolve_sizes(product: Product, hunt: Hunt) -> Product:
 
     ``@unwanted`` is its opposite, for the one case that exists to prove a stated size we
     do not want is an answer rather than an uncertainty.
+
+    The sentinels resolve the same way inside ``size_offers``, so a case can say "the
+    wanted size costs €95 and an unwanted one €55" without pinning either size.
     """
     wanted = hunt.sizes_for(product.brand, product.title)
     if not wanted:
         return product
-    resolved: set[str] = set()
-    for size in product.sizes:
-        if size == WANTED_SIZE:
-            resolved.update(wanted)
-        elif size == UNWANTED_SIZE:
-            # Two whole sizes clear of anything wanted, so it cannot collide by accident.
-            resolved.update(str(float(s) + 2) for s in wanted if _numeric(s))
-        else:
-            resolved.add(size)
-    return replace(product, sizes=frozenset(resolved))
+    resolved = {real for size in product.sizes for real in _resolve_size(size, wanted)}
+    offers = tuple(
+        replace(offer, size=real)
+        for offer in product.size_offers
+        for real in _resolve_size(offer.size, wanted)
+    )
+    return replace(product, sizes=frozenset(resolved), size_offers=offers)
+
+
+def _resolve_size(size: str, wanted: tuple[str, ...]) -> list[str]:
+    if size == WANTED_SIZE:
+        return list(wanted)
+    if size == UNWANTED_SIZE:
+        # Two whole sizes clear of anything wanted, so it cannot collide by accident.
+        return [str(float(s) + 2) for s in wanted if _numeric(s)]
+    return [size]
 
 
 def _numeric(size: str) -> bool:
@@ -279,9 +323,51 @@ def _build_product(raw: dict[str, Any], case_id: str) -> Product:
     if "materials" in data and data["materials"] is None:
         data["materials"] = {}
     try:
+        if data.get("size_offers") is not None:
+            data["size_offers"] = tuple(_size_offer(offer) for offer in data["size_offers"])
+        if data.get("prior_price") is not None:
+            data["prior_price"] = _prior_price(data["prior_price"])
         return Product(**data)
-    except TypeError as exc:
+    except (TypeError, ValueError) as exc:
         raise ValueError(f"golden case {case_id!r}: invalid product ({exc})") from exc
+
+
+def _size_offer(raw: dict[str, Any]) -> SizeOffer:
+    """One ``size_offers`` entry; the size is text even when YAML read ``37.5`` as a number."""
+    data = dict(raw)
+    if "size" in data:
+        data["size"] = str(data["size"])
+    return SizeOffer(**data)
+
+
+def _prior_price(raw: object) -> PriorPrice:
+    """The shop's printed prior price: a bare number, or ``{price, label, benchmark, days}``."""
+    if isinstance(raw, dict):
+        return PriorPrice(**raw)
+    return PriorPrice(float(raw))  # type: ignore[arg-type]
+
+
+def _observed(raw: object, case_id: str) -> PriceMemory | None:
+    """The listing's price history as the engine would hold it: ``{usual, days}``.
+
+    ``usual`` is the median this listing was seen at over ``days``; ``observations``
+    defaults to two a day, the cadence the crons run at. The memory is "enough" by the same
+    floors the live email uses, so a case cannot claim more history than the email would.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or "usual" not in raw or "days" not in raw:
+        raise ValueError(f"golden case {case_id!r}: observed needs `usual` and `days`")
+    days = float(raw["days"])
+    count = int(raw.get("observations") or max(1, round(days * 2)))
+    enough = count >= DEFAULT_MIN_OBSERVATIONS and days >= DEFAULT_MIN_SPAN_DAYS
+    listing = PriceMemory(
+        observations=count,
+        span_days=days,
+        enough_history=enough,
+        median=float(raw["usual"]) if enough else None,
+    )
+    return PriceMemory(observations=count, span_days=days, enough_history=False, listing=listing)
 
 
 UNSET = "\x00unset"  # expected.attrs value meaning "the engine must not assert this"
@@ -317,6 +403,12 @@ def load_golden(path: Path = DEFAULT_GOLDEN) -> list[GoldenCase]:
                 f"golden case {case_id!r}: expected.band must be one of {BANDS}, got {band!r}"
             )
         product = _build_product(entry.get("product") or {}, case_id)
+        discount = str(expected.get("discount") or "").strip()
+        if discount and discount not in VERDICTS:
+            raise ValueError(
+                f"golden case {case_id!r}: expected.discount must be one of {VERDICTS}, "
+                f"got {discount!r}"
+            )
         cases.append(
             GoldenCase(
                 id=case_id,
@@ -325,6 +417,8 @@ def load_golden(path: Path = DEFAULT_GOLDEN) -> list[GoldenCase]:
                 note=str(entry.get("note", "")),
                 hunt_id=str(entry.get("hunt") or "").strip(),
                 expected_attrs=_expected_attrs(expected.get("attrs"), case_id),
+                expected_discount=discount,
+                observed=_observed(entry.get("observed"), case_id),
             )
         )
     if not cases:
@@ -356,11 +450,13 @@ def evaluate(cases: list[GoldenCase], config: dict[str, Any]) -> EvalResult:
                     f"(have: {', '.join(sorted(hunts)) or 'none'})"
                 )
             product = resolve_sizes(case.product, hunt)
-            verdict = judge_hunt(product, hunt, vocab)
+            verdict = judge_hunt(product, hunt, vocab, case.observed)
             attrs = resolve_attrs(product, hunt, vocab)
+            discount = read_discount(priced_for(product, hunt), case.observed).verdict
         else:
             verdict = judge(case.product, config)
             attrs = extract_attrs(case.product.title, case.product.category, vocab)
+            discount = read_discount(case.product, case.observed).verdict
         results.append(
             CaseResult(
                 case=case,
@@ -368,6 +464,7 @@ def evaluate(cases: list[GoldenCase], config: dict[str, Any]) -> EvalResult:
                 predicted_is_deal=verdict.is_deal,
                 reasons=verdict.reasons,
                 predicted_attrs=attrs,
+                predicted_discount=discount,
             )
         )
     return EvalResult(results)
@@ -390,6 +487,9 @@ def format_scorecard(result: EvalResult) -> str:
         "",
         f"**Attributes pinned:** {result.attr_checked}/{result.total} case(s)  ·  "
         f"**Attribute accuracy:** {_pct(result.attr_accuracy)}",
+        "",
+        f"**Discounts pinned:** {result.discount_checked}/{result.total} case(s)  ·  "
+        f"**Discount accuracy:** {_pct(result.discount_accuracy)}",
         "",
         "## By judge",
         "| judge | cases | correct | band accuracy |",
@@ -444,11 +544,27 @@ def format_scorecard(result: EvalResult) -> str:
     else:
         lines.append("None — every pinned attribute matched.")
 
+    discount_misses = result.discount_misses()
+    lines += ["", f"## Discount misses ({len(discount_misses)})"]
+    if discount_misses:
+        lines += [
+            "| id | judge | expected | read | reasons |",
+            "|----|-------|----------|------|---------|",
+        ]
+        lines += [
+            f"| {m.case.id} | {m.case.kind} | {m.case.expected_discount} | "
+            f"{m.predicted_discount} | {'; '.join(m.reasons)} |"
+            for m in discount_misses
+        ]
+    else:
+        lines.append("None — every pinned discount was read as pinned.")
+
     lines += [
         "",
         "_Scored against config.example.yaml. Grow evals/golden.yaml from real sale "
         "emails — especially cases the judge gets wrong. Pin `expected.attrs` on any case "
-        "that could reach the right band for the wrong reason._",
+        "that could reach the right band for the wrong reason, and `expected.discount` on "
+        "any whose \"was\" price is worth doubting._",
         "",
     ]
     return "\n".join(lines)
@@ -476,6 +592,12 @@ def main(argv: list[str] | None = None) -> int:
         help="fail if EITHER judge's band accuracy is below this, so the smaller set of "
         "cases cannot hide a regression behind the larger one",
     )
+    parser.add_argument(
+        "--min-discount-accuracy",
+        type=float,
+        default=None,
+        help="fail if pinned-discount accuracy is below this (also fails when no case pins any)",
+    )
     args = parser.parse_args(argv)
 
     cases = load_golden(args.golden)
@@ -488,10 +610,11 @@ def main(argv: list[str] | None = None) -> int:
     args.out.write_text(scorecard, encoding="utf-8")
     logger.info(
         "eval: %d cases (%d hunt), accuracy=%s, deal precision=%s, recall=%s, "
-        "attrs=%s over %d, misses=%d",
+        "attrs=%s over %d, discounts=%s over %d, misses=%d",
         result.total, result.by_kind()["hunt"]["cases"], _pct(result.accuracy),
         _pct(result.deal_precision), _pct(result.deal_recall),
-        _pct(result.attr_accuracy), result.attr_checked, len(result.misses()),
+        _pct(result.attr_accuracy), result.attr_checked,
+        _pct(result.discount_accuracy), result.discount_checked, len(result.misses()),
     )
 
     step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -504,6 +627,7 @@ def main(argv: list[str] | None = None) -> int:
         ("deal precision", result.deal_precision, args.min_deal_precision),
         ("deal recall", result.deal_recall, args.min_deal_recall),
         ("attribute accuracy", result.attr_accuracy, args.min_attr_accuracy),
+        ("discount accuracy", result.discount_accuracy, args.min_discount_accuracy),
     ]
     # Overall accuracy is a weighted average, so a judge with few cases can regress badly
     # while the blend stays above the floor: with 15 wardrobe and 7 hunt cases, losing two

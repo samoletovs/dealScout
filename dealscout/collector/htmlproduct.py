@@ -99,4 +99,5 @@ def parse_html_product(html: str, url: str, category: str) -> Product | None:
         source=urlsplit(url).netloc.removeprefix("www."),
         sizes=stock.sizes,
         sizes_known=stock.known,
+        size_offers=stock.offers,
     )

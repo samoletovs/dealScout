@@ -30,7 +30,7 @@ from .config import load_config
 from .discovery import Discovery, write_status
 from .confirm import newly_readable, plan_confirmations
 from .feedback import downvoted_urls
-from .hunt import judge_hunt, product_identity
+from .hunt import judge_hunt, priced_for, product_identity
 from .models import Hunt, Product
 from .notify import feedback_base_url, read_feedback, render_shortlist, send_email
 from .pricehistory import (
@@ -131,6 +131,9 @@ async def shortlist_for(
     # A single-brand shop leaves its own brand out of its product names; restore it before
     # judging, or `brands_only` rejects the entire storefront.
     candidates = stamp_house_brands(candidates, table)
+    # The brand picks the wanted size, so price each boot for it only once the brand is
+    # known: where the shop prices sizes separately, a row's price is that size's own.
+    candidates = [priced_for(p, hunt) for p in candidates]
     # An RRP is a season-scale fact, so a boot confirmed before need not spend a slot
     # re-learning its list price. Fill missing RRPs from memory first (a live RRP always
     # wins), which frees confirmation slots for boots that still owe a size.
@@ -156,7 +159,7 @@ async def shortlist_for(
     to_confirm = plan_confirmations(keepers, confirm_limit, unreadable)
     if to_confirm:
         logger.info("hunt %s: confirming %d product(s)", hunt.id, len(to_confirm))
-        confirmed_pages = {p.url: p for p in await enrich_all(to_confirm, delay)}
+        confirmed_pages = {p.url: priced_for(p, hunt) for p in await enrich_all(to_confirm, delay)}
         candidates = [confirmed_pages.get(p.url, p) for p in candidates]
         _log_confirmation_payoff(hunt.id, to_confirm, confirmed_pages)
         # A skipped-forever source is exactly the silent rot this project fights. If one we

@@ -18,11 +18,13 @@ from __future__ import annotations
 import json
 import logging
 import re
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
 from html import unescape
 
+from .models import Product, SizeOffer
 from .sizeconvert import US, us_to_eu
-from .spec import is_eu_size, looks_like_eu, normalise_size
+from .spec import is_eu_size, looks_like_eu, normalise_size, normalise_sizes
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +76,8 @@ class SizeStock:
     sizes: frozenset[str] = frozenset()  # normalised sizes that can be bought now
     known: bool = False  # did the page state its sizes at all?
     reference_price: float | None = None  # highest RRP seen across the variants
+    # Each size's own price beside its own stock, when the rows price sizes separately.
+    offers: tuple[SizeOffer, ...] = ()
 
     @property
     def is_empty(self) -> bool:
@@ -165,10 +169,15 @@ def find_variant_arrays(text: str, keys: tuple[str, ...] = VARIANT_KEYS) -> list
 
 
 def read_variants(rows: list[dict]) -> SizeStock:
-    """Read one candidate variant array into per-size stock (empty if it isn't one)."""
+    """Read one candidate variant array into per-size stock (empty if it isn't one).
+
+    A row that states its own price becomes a :class:`SizeOffer`, so a size's price is
+    never borrowed from a neighbouring row.
+    """
     available: set[str] = set()
     labelled: list[str] = []
     rrps: list[float] = []
+    offers: list[SizeOffer] = []
 
     for row in rows:
         size = normalise_size(_first(row, _SIZE_FIELDS))
@@ -186,12 +195,44 @@ def read_variants(rows: list[dict]) -> SizeStock:
         price = _to_float(_first(row, _PRICE_FIELDS))
         if rrp and (price is None or rrp > price):
             rrps.append(rrp)
+        if price and price > 0:
+            offers.append(SizeOffer(size, price, state, rrp if rrp and rrp > price else None))
 
     if not labelled or not looks_like_eu(labelled):
         # Either no size rows at all, or sizes stated in a system we cannot compare
         # against a hunt's EU sizes (see spec.looks_like_eu). Both mean "unknown".
         return SizeStock()
-    return SizeStock(frozenset(available), True, max(rrps) if rrps else None)
+    return SizeStock(frozenset(available), True, max(rrps) if rrps else None, tuple(offers))
+
+
+def price_for_sizes(product: Product, wanted: Iterable[str]) -> Product:
+    """``product`` priced for the wanted sizes: the price a wanted size itself carries.
+
+    The cheapest *in-stock* wanted size sets the price, with its own "was" price. When every
+    wanted size is sold out the cheapest of them still sets it, so the price on record is
+    the one the wanted size actually carries rather than another size's. ``priced_size``
+    names the size the price now belongs to.
+
+    Unchanged when the shop priced no size individually (it states one price for the
+    listing), when nothing is wanted, or when no wanted size is offered at all — the size
+    gate answers that last case, and no wanted size has a price to read. Pure and
+    idempotent: it reads only ``size_offers``, never the price it replaces.
+    """
+    if not product.size_offers:
+        return product
+    want = normalise_sizes(wanted)
+    mine = [o for o in product.size_offers if normalise_size(o.size) in want]
+    if not mine:
+        return product
+    stocked = [o for o in mine if o.available]
+    pick = min(stocked or mine, key=lambda o: (o.price, o.size))
+    was = pick.reference_price
+    return replace(
+        product,
+        price=pick.price,
+        reference_price=was if was and was > pick.price else None,
+        priced_size=normalise_size(pick.size),
+    )
 
 
 # Magento 2's swatch renderer hydrates the size picker from a ``jsonConfig`` blob whose

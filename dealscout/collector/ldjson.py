@@ -21,7 +21,7 @@ from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from ..models import Product
+from ..models import Product, SizeOffer
 from ..spec import is_eu_size, looks_like_eu, normalise_size
 
 logger = logging.getLogger(__name__)
@@ -155,6 +155,38 @@ def _offer_sizes(offers: list[dict]) -> tuple[frozenset[str], bool]:
     return frozenset(in_stock), bool(labels)
 
 
+def _offer_reference(offer: dict, price: float) -> float | None:
+    """The list price one Offer states for itself, when it is above that Offer's price."""
+    for key in ("listPrice", "priceSpecification"):
+        value = offer.get(key)
+        if isinstance(value, dict):
+            value = value.get("price")
+        found = _to_float(value)
+        if found and found > price:
+            return found
+    return None
+
+
+def _size_offers(offers: list[dict]) -> tuple[SizeOffer, ...]:
+    """Each per-size Offer's own price beside its own stock.
+
+    Read by the same size rule as ``_offer_sizes``, so the two always describe the same
+    sizes. The cheapest Offer can be a size nobody asked for; keeping every size's own price
+    is what lets a hunt read the price of the size it wants.
+    """
+    labels: list[str] = []
+    found: list[SizeOffer] = []
+    for offer in offers:
+        size = normalise_size(offer.get("size") or offer.get("name") or offer.get("sku") or "")
+        if not size:
+            continue
+        labels.append(size)
+        price = _to_float(offer.get("price") or offer.get("lowPrice"))
+        if price:
+            found.append(SizeOffer(size, price, _in_stock(offer), _offer_reference(offer, price)))
+    return tuple(found) if looks_like_eu(labels) else ()
+
+
 def _brand(node: dict) -> str:
     brand = node.get("brand")
     if isinstance(brand, dict):
@@ -224,6 +256,8 @@ def _product_from_node(node: dict, url: str, category: str, page_text: str) -> P
         materials = parse_materials(str(node.get("description", "")) or page_text)
 
     sizes, sizes_known = _offer_sizes(offers)
+    size_offers = _size_offers(offers) if sizes_known else ()
+    reference = _reference_price(node, offers, price)
     # Shopware stores (11teamsports.com) put the size on the Product node itself and emit
     # one whole Product block per size, rather than one Offer per size. Read that too, or
     # every such page reports "sizes unknown" and the owner has to click to find out.
@@ -231,7 +265,10 @@ def _product_from_node(node: dict, url: str, category: str, page_text: str) -> P
         own = normalise_size(node.get("size"))
         if own and is_eu_size(own):
             sizes_known = True
-            sizes = frozenset({own}) if any(_in_stock(o) for o in offers) else frozenset()
+            stocked = any(_in_stock(o) for o in offers)
+            sizes = frozenset({own}) if stocked else frozenset()
+            # This block is one size, so its price is that size's own.
+            size_offers = (SizeOffer(own, price, stocked, reference),)
     link = str(node.get("url") or "").strip()
     if link.startswith("/"):
         link = urljoin(url, link)
@@ -240,7 +277,7 @@ def _product_from_node(node: dict, url: str, category: str, page_text: str) -> P
         title=str(node.get("name", "")).strip() or url,
         category=category,
         price=price,
-        reference_price=_reference_price(node, offers, price),
+        reference_price=reference,
         currency=str(first.get("priceCurrency", "EUR")),
         url=link or url,
         materials=materials,
@@ -248,6 +285,7 @@ def _product_from_node(node: dict, url: str, category: str, page_text: str) -> P
         source=urlsplit(url).netloc.removeprefix("www."),
         sizes=sizes,
         sizes_known=sizes_known,
+        size_offers=size_offers,
     )
 
 
@@ -309,6 +347,7 @@ def _merge_size_variant(existing: Product, extra: Product) -> Product:
         reference_price=max(references) if references else None,
         sizes=existing.sizes | extra.sizes,
         sizes_known=existing.sizes_known or extra.sizes_known,
+        size_offers=existing.size_offers + extra.size_offers,
     )
 
 
