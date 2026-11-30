@@ -483,7 +483,7 @@ monitor:
   # "cheapest seen in 45 days" instead of trusting the retailer's own "was" price.
   price_history_path: state/prices.jsonl
   price_history_days: 180      # observations older than this are pruned
-  price_history_max_points: 200 # ...and no more than this many per product, newest kept
+  price_history_max_points: 500 # ...and no more than this many per listing (URL), newest kept
   # The floor below which the honest answer is "not enough history yet" and the email
   # says nothing at all. Two sightings an hour apart cannot tell a real low from the only
   # two numbers we happen to have, and claiming otherwise is worse than staying quiet.

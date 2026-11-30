@@ -11,6 +11,8 @@ import inspect
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import yaml
+
 from dealscout.models import Product
 from dealscout import pricehistory
 from dealscout.pricehistory import (
@@ -38,6 +40,7 @@ from dealscout.pricehistory import (
 
 NOW = datetime(2026, 8, 26, 12, 0, tzinfo=UTC)
 URL = "https://www.komanda.lv/products/predator-elite"
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def _product(**overrides) -> Product:
@@ -279,6 +282,37 @@ def test_prune_should_forget_a_product_whose_every_observation_has_expired():
     assert prune({URL: stale}, keep_days=180, max_points=200, now=NOW) == {}
 
 
+def test_prune_should_cap_each_listing_rather_than_the_boot_that_pools_them():
+    # One boot pools every colourway at every shop. Capping the boot starved exactly the
+    # most-watched boots: the busiest kept 16 of their 180 days on 2026-11-30.
+    boot = "nike/mercurial superfly/10/adult-flagship/fg/adult/unknown/unknown/unknown"
+    history = {
+        boot: sorted(
+            (o for i in range(3) for o in _series([100.0] * 40, every_days=1.0, url=f"{URL}-{i}")),
+            key=lambda o: o.at,
+        )
+    }
+
+    kept = prune(history, keep_days=180, max_points=50, now=NOW)
+
+    assert len(kept[boot]) == 120
+    assert kept[boot][0].at == NOW - timedelta(days=39)
+
+
+def test_configured_retention_should_keep_180_days_of_a_listing_seen_at_every_run():
+    # Two hunts a day and the Saturday shortlist: the cadence the workflows run at. CI loads
+    # config.example.yaml, so its limits are the ones the price-history branch lives by.
+    config = yaml.safe_load((ROOT / "config.example.yaml").read_text(encoding="utf-8"))
+    limits = HistoryConfig.from_config(config)
+    hunts = [NOW - timedelta(hours=12 * i) for i in range(2 * limits.keep_days)]
+    shortlists = [NOW - timedelta(days=7 * i, hours=3) for i in range(limits.keep_days // 7)]
+    seen = [Observation(url=URL, price=95.0, at=at) for at in sorted([*hunts, *shortlists])]
+
+    kept = prune({URL: seen}, limits.keep_days, limits.max_points, now=NOW)
+
+    assert len(kept[URL]) == len(seen)
+
+
 def test_rewrite_should_replace_the_log_with_exactly_the_pruned_history(tmp_path):
     path = tmp_path / "prices.jsonl"
     append(_series([120.0, 110.0, 95.0], every_days=100.0), path)
@@ -396,6 +430,33 @@ def test_observe_should_keep_the_same_boot_at_two_shops_as_two_observations():
 
     assert sorted(o.price for o in observations) == [88.0, 95.0]
     assert {o.source for o in observations} == {"komanda.lv", "unisportstore.com"}
+
+
+def test_observe_should_keep_the_cheapest_colourway_of_a_boot_at_one_shop():
+    # Two colourways of one boot at one shop are one boot, and the cheaper one is what it
+    # costs there. Keeping whichever came last dropped it whenever the dearer one did.
+    boot = "adidas/predator//adult-flagship/adult"
+    black = _product(url=f"{URL}-black", price=95.0)
+    white = _product(url=f"{URL}-white", price=120.0)
+
+    for order in ([black, white], [white, black]):
+        [observation] = observe(order, ("37.33",), now=NOW, identify=_identify(boot))
+
+        assert (observation.url, observation.price) == (f"{URL}-black", 95.0)
+
+
+def test_observe_should_not_let_a_listing_price_displace_a_sizes_own_price():
+    # A listing price may be a cheaper size nobody asked for, so it never competes with a
+    # size's own price: both are logged, each to be compared only with its own kind.
+    boot = "adidas/predator//adult-flagship/adult"
+    in_size = _product(url=f"{URL}-black", price=120.0, priced_size="37.33")
+    listing = _product(url=f"{URL}-white", price=80.0)
+
+    observations = observe(
+        [in_size, listing], ("37.33",), now=NOW, identify=_identify(boot, "37.33")
+    )
+
+    assert sorted((o.size_priced, o.price) for o in observations) == [(False, 80.0), (True, 120.0)]
 
 
 def test_the_same_boot_at_two_retailers_should_share_one_price_history(tmp_path):
