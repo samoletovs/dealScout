@@ -602,7 +602,7 @@ def recommend(s: Signals) -> Recommendation:
             return _made(
                 WAIT,
                 facts,
-                ["successor", "superseded" if "superseded" in facts else "generation", "stock"],
+                ["successor", "superseded" if "superseded" in facts else "generation", *_risk(s)],
                 until=f"{s.successor.replaces} clears",
                 alert_at=wait_alert,
             )
@@ -633,7 +633,7 @@ def recommend(s: Signals) -> Recommendation:
         return _made(
             WAIT,
             facts,
-            [priced_by, "next-sale", "stock"],
+            [priced_by, "next-sale", *_risk(s)],
             until=when,
             until_date=target.start,
             alert_at=alert,
@@ -651,6 +651,11 @@ def recommend(s: Signals) -> Recommendation:
         [priced_by, "held-price" if "held-price" in facts else "next-sale"],
         alert_at=alert,
     )
+
+
+def _risk(s: Signals) -> list[str]:
+    """The stock reason, when the wanted size may sell out before the wait is over."""
+    return ["stock"] if s.stock.scarce else []
 
 
 def _at_risk(facts: dict[str, Reason], stock: StockDepth) -> None:
