@@ -240,10 +240,15 @@ class StockDepth:
 
     @property
     def scarce(self) -> bool:
-        """The wanted size is in stock and one of the last few in a broken size run."""
+        """The wanted size is in stock and one of the last few in a broken size run.
+
+        At most :data:`SCARCE_SIZES` left and, where the shop lists its sold-out sizes too,
+        at least half the grid gone. A shop that lists only what it has, and has this few,
+        is taken at its word.
+        """
         if self.wanted is not True or self.in_stock is None or self.in_stock > SCARCE_SIZES:
             return False
-        return self.listed is None or self.in_stock < self.listed
+        return self.listed is None or self.in_stock * 2 <= self.listed
 
 
 @dataclass(frozen=True)

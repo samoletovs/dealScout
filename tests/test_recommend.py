@@ -465,7 +465,7 @@ def test_stock_depth_should_count_sizes_and_call_a_broken_run_scarce():
 
     assert depth == StockDepth(asked=True, wanted=True, in_stock=2, listed=5)
     assert depth.scarce
-    assert not StockDepth(asked=True, wanted=True, in_stock=2, listed=2).scarce
+    assert not StockDepth(asked=True, wanted=True, in_stock=3, listed=4).scarce
 
 
 def test_a_price_not_below_the_shops_own_30_day_low_should_be_said_to_be_no_reduction():
