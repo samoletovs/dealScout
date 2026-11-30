@@ -41,6 +41,10 @@ fi
 if [ -d journal ]; then
   git add journal
 fi
+# Successor sightings: the boot, shop, price and date of a new generation. Never a size.
+if [ -f successors.json ]; then
+  git add successors.json
+fi
 
 if git diff --cached --quiet; then
   echo "price history unchanged — nothing to commit"

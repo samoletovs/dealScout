@@ -295,6 +295,29 @@ price. Splitting on `product-item-info` does exactly that on voetbalshop, whose 
 on the element *above* that div and whose size swatch sits *after* it. A wrong price is
 worse than no price, so boundaries come from the parsed tree, never from a regex split.
 
+**Printed 30-day lows (roadmap 1.4).** Wherever a page this tool reads prints the EU prior
+price ("Zemākā cena pēdējo 30 dienu laikā", "Lowest price in the last 30 days", and ten other
+languages), `collector/priorprice.py` keeps it, and the price log stores it. A low counts
+only when it follows this product's own price in the same price block, and only in the
+first price box that prints that price. A related product at the same price further down
+does not lend this product its low when a link to its own page comes before its price, or
+when it is printed outside that block. A struck-through or old-marked amount counts as the
+box's own only when the marked element prints it itself and it is above the price. A line
+of words alone (a VAT note) does not end the block. Three layouts remain blind spots. Two
+can still lend another product's low. One is a same-priced product printed *above* the
+price box. The other is a product printed inside the price block itself, close under this
+product's price, when every amount it prints could be the box's own: this price with no
+link before it, or only struck amounts above this price. The third, a link between two
+printings of the price (a sticky bar above the box, an add-to-cart button before a "Total"
+line), hides the box's low: no reading, never a wrong one.
+Feeds carry no such field in the payloads read today (Shopify `products.json`, sportland's
+GraphQL). So when a find from Pro:Direct, komanda.lv or sportland.lv claims a markdown and
+no low has been read, the hunt reads that find's own page once, within the existing
+confirmation budget (`scrape.max_confirmations`) and after every size and RRP confirmation.
+A find the scout already read from its own page is not fetched again for it.
+Which shops actually print one is not measured yet: this was built offline, and the hunt
+log states it per enriched page ("30-day low …" or "not read").
+
 
 ### When a shop looks like it needs a browser
 

@@ -252,21 +252,36 @@ def test_stock_changes_should_skip_days_that_stated_nothing() -> None:
 
 
 def test_first_sightings_should_skip_the_warm_up_and_flag_an_unknown_newer_generation() -> None:
-    predator_27 = "adidas/predator/27/adult-flagship/fg/adult/unknown/unknown/unknown"
+    predator_28 = "adidas/predator/28/adult-flagship/fg/adult/unknown/unknown/unknown"
     rows = [
         _row(0, 150.0),
         _row(1, 280.0, url="p26", key=SUPERFLY_11),
-        _row(20, 280.0, url="p27", key=predator_27),
+        _row(20, 280.0, url="p28", key=predator_28),
     ]
 
     [sighting] = first_sightings(rows, BOOTS)
 
     assert (sighting.line, sighting.generation, sighting.day) == (
         "predator",
-        "27",
+        "28",
         START + timedelta(days=20),
     )
     assert sighting.newer_than_catalogue and sighting.status == "unknown"
+
+
+def test_a_successor_the_catalogue_expects_should_be_sighted_as_upcoming() -> None:
+    # Predator 27 is Predator 26's expected successor (roadmap 1.3), so the catalogue knows
+    # it as upcoming. Seen at a shop, it is still newer than every current generation.
+    predator_27 = "adidas/predator/27/adult-flagship/fg/adult/unknown/unknown/unknown"
+    rows = [_row(0, 150.0), _row(20, 280.0, url="p27", key=predator_27)]
+
+    [sighting] = first_sightings(rows, BOOTS)
+
+    assert (sighting.generation, sighting.status, sighting.newer_than_catalogue) == (
+        "27",
+        "upcoming",
+        True,
+    )
 
 
 def test_first_sightings_should_ignore_a_generation_seen_in_older_rollups() -> None:
