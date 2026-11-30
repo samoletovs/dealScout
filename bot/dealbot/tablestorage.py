@@ -98,19 +98,23 @@ class TableBackend:
         return True
 
     def take(self, table: str, pk: str, rk: str) -> dict[str, Any] | None:
-        """Consume a row: an ETag-conditional delete means only one caller can win."""
+        """Consume a row so that exactly one caller wins.
+
+        The delete is ETag-conditional and sent as a one-operation transaction. A plain
+        ``delete_entity`` will not do: the SDK reports success when the row is already gone
+        (HTTP 404), so two callers racing for one invite code would both "consume" it. In a
+        transaction both 404 and 412 raise ``TableTransactionError``, which means "lost".
+        """
         from azure.core import MatchConditions
-        from azure.core.exceptions import ResourceModifiedError, ResourceNotFoundError
+        from azure.data.tables import TableTransactionError
 
         entity = self._read(table, pk, rk)
         if entity is None:
             return None
+        condition = {"etag": entity.metadata["etag"], "match_condition": MatchConditions.IfNotModified}
         try:
-            self._table(table).delete_entity(
-                check_key(pk), check_key(rk),
-                etag=entity.metadata["etag"], match_condition=MatchConditions.IfNotModified,
-            )
-        except (ResourceModifiedError, ResourceNotFoundError):
+            self._table(table).submit_transaction([("delete", entity, condition)])
+        except TableTransactionError:
             return None
         return decode(entity.get("data"))
 

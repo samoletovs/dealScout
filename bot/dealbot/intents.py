@@ -241,6 +241,8 @@ def _size(f: Folded) -> Intent | None:
     if not keyword:
         # "<category> <value>" on its own, e.g. "shoes 42", "apavi 42", "обувь 42".
         if found and found[1] == 0 and not clear:
+            if categories.find(t[found[2]:]):
+                return Intent("unknown", error="size_one")
             size = clean_size(f.original(found[2]))
             if size:
                 return Intent("size_set", category=found[0], size=size)

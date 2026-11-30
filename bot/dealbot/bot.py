@@ -477,8 +477,17 @@ class Bot:
             return t(language, "invite_added" if result == "added" else "invite_already", who=shown)
         result = self.access.revoke(target)
         logs.event("access_revoked", result=result)
-        key = {"admin": "revoke_admin", "member": "revoke_member", "invite": "revoke_invite"}
-        return t(language, key.get(result, "revoke_missing"), who=shown)
+        key = {
+            "admin": "revoke_admin", "member": "revoke_member", "invite": "revoke_invite",
+            "handle_missing": "revoke_handle_missing",
+        }
+        reply = t(language, key.get(result, "revoke_missing"), who=shown)
+        pending = sorted(self.store.invites())
+        if result == "member" and pending:
+            # A ticket left for the same person would let them straight back in.
+            names = ", ".join(n if n.lstrip("-").isdigit() else f"@{n}" for n in pending)
+            reply += "\n" + t(language, "revoke_pending", names=names)
+        return reply
 
     def _users_text(self, language: str, now: datetime) -> str:
         lines = [t(language, "users_head")]

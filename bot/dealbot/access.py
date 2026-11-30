@@ -57,13 +57,18 @@ class Access:
     def _admin_handles(self) -> list[str]:
         return [a for a in self.admins if not a.lstrip("-").isdigit()]
 
+    def _admin(self, who: Identity) -> tuple[bool, str]:
+        """Whether ``who`` is an admin, and an admin @handle of theirs that nobody holds yet."""
+        by_id = who.chat_id in self.admins
+        if not who.username or who.username not in self._admin_handles():
+            return by_id, ""
+        pinned = self.store.admin_claim(who.username)
+        if pinned is None:
+            return True, who.username
+        return by_id or pinned == who.chat_id, ""
+
     def is_admin(self, who: Identity) -> bool:
-        if who.chat_id in self.admins:
-            return True
-        if who.username and who.username in self.admins:
-            pinned = self.store.admin_claim(who.username)
-            return pinned is None or pinned == who.chat_id
-        return False
+        return self._admin(who)[0]
 
     def is_admin_id(self, chat_id: str) -> bool:
         if chat_id in self.admins:
@@ -72,18 +77,24 @@ class Access:
 
     def admit(self, who: Identity, start_code: str, now: datetime) -> Admission | None:
         """How this person gets in, or None for a stranger. Converts invites as it goes."""
-        if self.is_admin(who):
+        admin, unpinned = self._admin(who)
+        # Pinned the first time it is recognised, member or not: whoever later inherits a
+        # released username must never become admin. Insert-only, so the first chat wins.
+        if unpinned and not self.store.claim_admin(unpinned, who.chat_id):
+            admin = self.is_admin(who)
+        if admin:
             if self.store.member(who.chat_id) is not None:
                 return Admission("admin", False)
-            if who.username in self._admin_handles():
-                self.store.claim_admin(who.username, who.chat_id)
-            return Admission("admin", self.store.add_member(who.chat_id, via="admin", now=now))
+            created = self.store.add_member(who.chat_id, via="admin", now=now)
+            self._drop_tickets(who)
+            return Admission("admin", created)
         if self.store.member(who.chat_id) is not None:
             return Admission("member", False)
         if start_code:
             inviter = self.redeem(start_code, now)
             if inviter is not None:
                 self.store.add_member(who.chat_id, via="link", by=inviter, now=now)
+                self._drop_tickets(who)
                 return Admission("link", True)
         for target, via in ((who.chat_id, "id"), (who.username, "handle")):
             if not target:
@@ -91,11 +102,15 @@ class Access:
             ticket = self.store.take_invite(target)
             if ticket is not None:
                 self.store.add_member(who.chat_id, via=via, by=str(ticket.get("by") or ""), now=now)
-                for other in (who.chat_id, who.username):
-                    if other and other != target:
-                        self.store.cancel_invite(other)
+                self._drop_tickets(who)
                 return Admission("invite", True)
         return None
+
+    def _drop_tickets(self, who: Identity) -> None:
+        """Someone who is in needs no invite: drop any left for them, so a later /revoke holds."""
+        for target in (who.chat_id, who.username):
+            if target:
+                self.store.cancel_invite(target)
 
     # ── invites ─────────────────────────────────────────────────────
     def create_link_code(self, by: str, now: datetime) -> str:
@@ -122,7 +137,12 @@ class Access:
         return "added" if self.store.add_invite(target, by, now) else "already"
 
     def revoke(self, target: str) -> str:
-        """'admin' (refused), 'member' (removed, data deleted), 'invite' (cancelled) or 'missing'."""
+        """'admin' (refused), 'member' (removed, data deleted), 'invite' (cancelled), or
+        'missing' / 'handle_missing'.
+
+        Members are stored by chat id only, never by name, so an @handle can only cancel a
+        pending invite; removing a member takes their number from /users.
+        """
         if target in self.admins or self.is_admin_id(target):
             return "admin"
         if self.store.member(target) is not None:
@@ -132,7 +152,7 @@ class Access:
             return "member"
         if self.store.cancel_invite(target):
             return "invite"
-        return "missing"
+        return "missing" if target.lstrip("-").isdigit() else "handle_missing"
 
     def members(self) -> list[Member]:
         return self.store.members()

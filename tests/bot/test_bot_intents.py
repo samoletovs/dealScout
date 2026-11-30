@@ -127,10 +127,19 @@ def test_a_size_without_a_category_asks_which_one():
     assert (parse("size 42", TODAY).action, parse("size 42", TODAY).error) == ("unknown", "size_category")
 
 
-def test_two_sizes_in_one_message_are_refused_rather_than_half_saved():
-    intent = parse("shoe size 42 and jacket 50", TODAY)
+@pytest.mark.parametrize(
+    "message",
+    ["shoe size 42 and jacket 50", "shoes 42, jacket 50", "jacket 50 shoes 42", "apavi 42, jaka 50"],
+)
+def test_two_sizes_in_one_message_are_refused_rather_than_half_saved(message):
+    intent = parse(message, TODAY)
 
     assert (intent.action, intent.error) == ("unknown", "size_one")
+
+
+@pytest.mark.parametrize("message", ["shoes 42 please", "/size shoes 42 jacket"])
+def test_words_after_a_size_are_never_saved_as_part_of_it(message):
+    assert parse(message, TODAY).action != "size_set"
 
 
 def test_an_unreadable_deadline_stays_in_the_item_instead_of_being_guessed():

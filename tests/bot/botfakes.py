@@ -108,12 +108,15 @@ class _Entity(dict):
 
 
 class FakeTableClient:
-    """Implements the slice of TableClient the backend uses, with the real SDK's exceptions."""
+    """The slice of TableClient the backend uses, with the real SDK's quirks and exceptions.
+
+    Notably ``delete_entity`` returns normally when the row is already gone, even with an
+    ETag condition, exactly as azure-data-tables does; only a transaction reports that.
+    """
 
     def __init__(self) -> None:
         self.rows: dict[tuple[str, str], tuple[dict, str]] = {}
         self._etags = itertools.count(1)
-        self.before_delete = None  # hook: simulate a concurrent writer
 
     def _etag(self) -> str:
         return f'W/"{next(self._etags)}"'
@@ -138,19 +141,27 @@ class FakeTableClient:
         self.rows[key] = (dict(entity), self._etag())
 
     def delete_entity(self, partition_key, row_key, etag=None, match_condition=None):
-        from azure.core.exceptions import ResourceModifiedError, ResourceNotFoundError
+        from azure.core.exceptions import ResourceModifiedError
 
-        if self.before_delete:
-            hook, self.before_delete = self.before_delete, None
-            hook(self)
         key = (partition_key, row_key)
         if key not in self.rows:
-            if etag is not None:
-                raise ResourceNotFoundError("gone")
-            return
+            return  # the SDK swallows 404 here
         if etag is not None and self.rows[key][1] != etag:
             raise ResourceModifiedError("etag mismatch")
         del self.rows[key]
+
+    def submit_transaction(self, operations):
+        from azure.data.tables import TableTransactionError
+
+        for operation, entity, options in operations:
+            assert operation == "delete", f"unexpected transaction operation {operation!r}"
+            key = (entity["PartitionKey"], entity["RowKey"])
+            if key not in self.rows:
+                raise TableTransactionError(message="0:The specified resource does not exist.")
+            if options.get("etag") is not None and self.rows[key][1] != options["etag"]:
+                raise TableTransactionError(message="0:The update condition specified was not satisfied.")
+            del self.rows[key]
+        return []
 
     def query_entities(self, query_filter, parameters=None, select=None):
         parameters = parameters or {}
