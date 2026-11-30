@@ -161,6 +161,18 @@ def test_before_any_sighting_the_predecessor_should_stay_current(tmp_path):
     assert "superseded" not in body
 
 
+def test_sightings_should_key_a_seen_successor_by_the_generation_it_replaces(tmp_path):
+    _seen_predator_27(tmp_path).save()
+    later = _watch(tmp_path, NOW + timedelta(days=9))
+
+    sightings = later.sightings(CATEGORY)
+
+    successor, seen = sightings[("adidas", "predator", "26")]
+    assert successor.name == "Predator 27"
+    assert seen == NOW
+    assert _watch(tmp_path / "fresh").sightings(CATEGORY) == {}
+
+
 def test_the_reworded_report_should_leave_the_catalogue_and_the_finding_untouched(tmp_path):
     watch = _seen_predator_27(tmp_path)
     rows = _predator_26_row()
