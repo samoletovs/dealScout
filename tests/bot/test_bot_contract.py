@@ -14,6 +14,7 @@ from dealbot.profile import Profile
 
 from dealscout.botclient import (
     BotDelivery,
+    _phrases,
     deliver_to_bot,
     hunt_batch,
     read_bot_feedback,
@@ -51,7 +52,8 @@ def test_hunt_cards_pass_the_bots_validator_and_take_wording_from_notify():
     card = parsed.cards[0]
 
     assert (parsed.feed, parsed.kind, card.band, card.change) == ("boots-junior", "hunt", "must-buy", "new")
-    assert facts["discount"] in card.notes, "discount wording is the engine's own"
+    for phrase in [*_phrases(facts["tier"]), *_phrases(facts["discount"])]:
+        assert phrase in card.notes, "tier and discount wording are the engine's own"
     assert "verify on click — soleplate" in card.notes
     price_line = next(line for line in render_card(card, "en").splitlines() if line.startswith("💶"))
     assert price_line == '💶 €55 · shop\'s "was" €130 (its claim)'

@@ -108,7 +108,9 @@ ENGINE_TOKEN=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
 ### 4. Set the app settings
 
 Replace `@your_telegram_username` with your Telegram @username. If you have none, put your
-numeric Telegram id: message the bot once and it replies with your number.
+numeric Telegram id: message the bot once and it replies with your number. An admin @handle is
+pinned to the first chat that uses it, so a later owner of that username never becomes admin;
+a numeric id (shown by `/users`) is the firmest entry once you know it.
 
 ```bash
 az functionapp config appsettings set -g dealscout-bot-rg -n "$APP" --output none --settings \
@@ -227,8 +229,9 @@ profile.
 Commands: `/profile` `/brands` `/avoid` `/sizes` `/size <category> <size|clear>` `/needs`
 `/needs add item; size; max price; deadline` `/needs remove N` `/pages` `/pages add URL [note]`
 `/pages remove N` `/why` `/bought` `/pause` `/resume` `/mute [feed]` `/unmute feed`
-`/language en|lv|ru` `/forget` `/help`. Admins also have `/invite`, `/invite @name|id`, `/users`
-and `/revoke id|@name`.
+`/language en|lv|ru` `/forget` `/help`. Admins also have `/invite`, `/invite @name|id`, `/users`,
+`/revoke id` (removes a member and their data) and `/revoke @name` (cancels a pending invite;
+members are kept by number, not by name).
 
 How it reads you:
 

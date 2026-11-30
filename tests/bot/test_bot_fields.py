@@ -44,7 +44,12 @@ def test_sizes_keep_their_form_and_letter_sizes_are_upper_cased(raw, expected):
     assert clean_size(raw) == expected
 
 
-@pytest.mark.parametrize("raw", ["big", "is", "", "x" * 20, "42!"])
+@pytest.mark.parametrize("raw", ["37,5", "W32/L34", "M/L", "3XL", "EU 50", "10.5", "128cm", "34B"])
+def test_other_common_size_forms_are_kept(raw):
+    assert clean_size(raw) is not None
+
+
+@pytest.mark.parametrize("raw", ["big", "is", "", "x" * 20, "42!", "42, jacket 50", "42 jacket", "42, 43"])
 def test_words_and_junk_are_not_sizes(raw):
     assert clean_size(raw) is None
 

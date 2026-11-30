@@ -38,6 +38,35 @@ def _azurite() -> str:
         return ""
 
 
+@pytest.fixture(params=["table-fake", "table-azurite"])
+def two_tables(request):
+    """Two Table backends over the same tables, like two Function instances."""
+    if request.param == "table-fake":
+        service = FakeTableService()
+        yield TableBackend(service=service), TableBackend(service=service)
+        return
+    connection = _azurite()
+    if not connection:
+        pytest.skip("no Azurite endpoint (run `npx azurite-table` or set DEALBOT_TEST_TABLE_CONNECTION)")
+    prefix = f"t{uuid.uuid4().hex[:10]}"
+    first = TableBackend(connection_string=connection, prefix=prefix)
+    yield first, TableBackend(connection_string=connection, prefix=prefix)
+    for name in first.table_names():
+        first._service.delete_table(name)
+
+
+def _interleave(backend, between):
+    """Run ``between`` after ``backend`` has read a row but before it acts on it."""
+    original = backend._read
+
+    def read_then_yield(table, pk, rk):
+        entity = original(table, pk, rk)
+        between()
+        return entity
+
+    backend._read = read_then_yield
+
+
 @pytest.fixture(params=["sqlite", "table-fake", "table-azurite"])
 def backend(request):
     if request.param == "sqlite":
@@ -113,14 +142,24 @@ def test_unsafe_keys_and_oversized_rows_are_refused(backend):
         backend.put("tbl", "p", "r", {"blob": "x" * (MAX_DATA_CHARS + 1)})
 
 
-def test_table_take_loses_cleanly_to_a_concurrent_writer():
-    service = FakeTableService()
-    table = TableBackend(service=service)
-    table.put("tbl", "codes", "abc", {"by": "1"})
-    client = service.tables["tbl"]
-    client.before_delete = lambda c: c.upsert_entity({"PartitionKey": "codes", "RowKey": "abc", "data": "{}"})
+def test_two_takes_of_one_row_have_exactly_one_winner(two_tables):
+    """One invite link, two taps at once: only one person may get in."""
+    slow, fast = two_tables
+    slow.put("tbl", "codes", "abc", {"by": "1"})
+    won: list = []
+    _interleave(slow, lambda: won.append(fast.take("tbl", "codes", "abc")))
 
-    assert table.take("tbl", "codes", "abc") is None
+    assert slow.take("tbl", "codes", "abc") is None
+    assert won == [{"by": "1"}]
+
+
+def test_a_take_loses_cleanly_to_a_concurrent_writer(two_tables):
+    slow, other = two_tables
+    slow.put("tbl", "codes", "abc", {"by": "1"})
+    _interleave(slow, lambda: other.put("tbl", "codes", "abc", {"by": "2"}))
+
+    assert slow.take("tbl", "codes", "abc") is None
+    assert other.get("tbl", "codes", "abc") == {"by": "2"}
 
 
 # ── the repositories on top ─────────────────────────────────────────

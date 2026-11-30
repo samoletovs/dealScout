@@ -18,6 +18,18 @@ _SIZE_CHARS = re.compile(r"^[0-9a-z][0-9a-z.,/⅓⅔½¼¾ '\"+-]*$", re.IGNOREC
 _LETTER_SIZE = re.compile(r"^(?:\d?x{0,4}[sl]|m)(?:[-/](?:\d?x{0,4}[sl]|m))?$")
 # Cyrillic letters that look like the Latin size letters people mean.
 _LOOKALIKE = str.maketrans({"м": "m", "М": "M", "х": "x", "Х": "X", "ѕ": "s", "Ѕ": "S"})
+_SIZE_SYSTEMS = {"eu", "uk", "us", "it", "fr", "de", "int", "w", "l"}
+_STRAY_COMMA = re.compile(r"(?<!\d),|,(?!\d)")
+
+
+def _size_token(token: str) -> bool:
+    """One word of a size: a number (with at most a few letters), a letter size or a system."""
+    word = token.casefold()
+    if word in _SIZE_SYSTEMS or not word.strip("/-") or _LETTER_SIZE.fullmatch(word):
+        return True
+    if any(ch.isdigit() or ch in "⅓⅔½¼¾" for ch in word):
+        return sum(ch.isalpha() for ch in word) <= 3
+    return False
 
 
 def clean_size(value: str) -> str | None:
@@ -29,6 +41,10 @@ def clean_size(value: str) -> str | None:
     if _LETTER_SIZE.fullmatch(compact):
         return text.upper()
     if not any(ch.isdigit() or ch in "⅓⅔½¼¾" for ch in text):
+        return None
+    # "42, jacket 50" is two sizes or a sentence, never one size: a comma may only be a
+    # decimal comma (37,5), and every word must look like part of a size.
+    if _STRAY_COMMA.search(text) or not all(_size_token(word) for word in text.split()):
         return None
     return text
 

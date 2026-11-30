@@ -172,6 +172,14 @@ _EN: dict[str, str] = {
     "revoke_invite": "🚫 Cancelled the invite for {who}.",
     "revoke_admin": "Admins are set in the app settings (DEALBOT_ADMINS) and can't be removed here.",
     "revoke_missing": "ℹ️ {who} has no access or invite.",
+    "revoke_handle_missing": (
+        "ℹ️ No pending invite for {who}. I keep members by number, not by name: find theirs "
+        "with /users, then /revoke 123456789."
+    ),
+    "revoke_pending": (
+        "✉️ Invites still pending: {names}. If one was for the same person, cancel it with "
+        "/revoke @username."
+    ),
     "users_head": "👥 Access",
     "users_invites": "✉️ Pending invites: {names}",
     "users_codes": "🔗 Unused invite links: {n}",
@@ -400,6 +408,14 @@ _LV: dict[str, str] = {
         "nevar."
     ),
     "revoke_missing": "ℹ️ {who} nav ne piekļuves, ne ielūguma.",
+    "revoke_handle_missing": (
+        "ℹ️ {who} nav neizmantota ielūguma. Dalībniekus glabāju pēc numura, nevis vārda: "
+        "atrodi to ar /users un tad /revoke 123456789."
+    ),
+    "revoke_pending": (
+        "✉️ Vēl neizmantoti ielūgumi: {names}. Ja kāds bija tam pašam cilvēkam, atcel to ar "
+        "/revoke @lietotājvārds."
+    ),
     "users_head": "👥 Piekļuve",
     "users_invites": "✉️ Neizmantoti ielūgumi: {names}",
     "users_codes": "🔗 Neizmantotas ielūguma saites: {n}",
@@ -621,6 +637,14 @@ _RU: dict[str, str] = {
         "Администраторы задаются в настройках приложения (DEALBOT_ADMINS), здесь их убрать нельзя."
     ),
     "revoke_missing": "ℹ️ У {who} нет ни доступа, ни приглашения.",
+    "revoke_handle_missing": (
+        "ℹ️ Для {who} нет ожидающего приглашения. Участников храню по номеру, а не по имени: "
+        "найди его в /users, затем /revoke 123456789."
+    ),
+    "revoke_pending": (
+        "✉️ Ещё ждут приглашения: {names}. Если какое-то было для того же человека, отмени "
+        "его: /revoke @имя."
+    ),
     "users_head": "👥 Доступ",
     "users_invites": "✉️ Ожидают: {names}",
     "users_codes": "🔗 Неиспользованных ссылок: {n}",

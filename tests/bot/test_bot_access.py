@@ -142,3 +142,48 @@ def test_a_stale_invite_ticket_does_not_outlive_its_member(bot, store):
 
     assert store.invites() == {}
     assert store.active_codes(bot._now() + timedelta(days=1)) == 0
+
+
+def test_an_admin_handle_is_pinned_even_when_its_owner_was_already_a_member(store, telegram, clock):
+    """The wife joins by link, is later made admin by @handle, then renames herself. Whoever
+    registers her old username must not become admin, nor be able to revoke her."""
+    owner_only = Bot(store, telegram, Settings(bot_token="x", admins=(OWNER,)), now=clock)
+    run(owner_only.handle_update(text(OWNER, "/invite")))
+    run(owner_only.handle_update(text(WIFE, f"/start {_link_code(telegram)}", username="wife_h")))
+    both = Bot(store, telegram, Settings(bot_token="x", admins=(OWNER, "wife_h")), now=clock)
+
+    run(both.handle_update(text(WIFE, "/users", username="wife_h")))
+    assert "👑" in telegram.last(WIFE)
+    assert run(both.handle_update(text(STRANGER, "/users", username="wife_h"))) == "stranger"
+    run(both.handle_update(text(OWNER, f"/revoke {WIFE}")))
+    assert store.member(WIFE) is not None and "can't be removed" in telegram.last(OWNER)
+
+
+def test_joining_by_link_drops_invites_left_for_the_same_person_so_revoke_holds(bot, store, telegram):
+    run(bot.handle_update(text(OWNER, "/invite @alice_k")))
+    run(bot.handle_update(text(OWNER, "/invite")))
+    run(bot.handle_update(text(WIFE, f"/start {_link_code(telegram)}", username="alice_k")))
+
+    assert store.invites() == {}
+    run(bot.handle_update(text(OWNER, f"/revoke {WIFE}")))
+    assert run(bot.handle_update(text(WIFE, "hello", username="alice_k"))) == "stranger"
+
+
+def test_revoking_by_handle_says_members_are_removed_by_number(bot, store, telegram):
+    run(bot.handle_update(text(OWNER, "/invite @alice_k")))
+    run(bot.handle_update(text(WIFE, "hi", username="alice_k")))
+
+    run(bot.handle_update(text(OWNER, "/revoke @alice_k")))
+
+    assert "/users" in telegram.last(OWNER) and "by number" in telegram.last(OWNER)
+    assert store.member(WIFE) is not None
+
+
+def test_revoking_a_member_warns_about_invites_still_pending(bot, store, telegram):
+    run(bot.handle_update(text(OWNER, f"/invite {WIFE}")))
+    run(bot.handle_update(text(WIFE, "hi")))
+    run(bot.handle_update(text(OWNER, "/invite @maybe_her")))
+
+    run(bot.handle_update(text(OWNER, f"/revoke {WIFE}")))
+
+    assert "Invites still pending: @maybe_her" in telegram.last(OWNER)
