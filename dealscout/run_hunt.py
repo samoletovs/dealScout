@@ -183,6 +183,7 @@ async def run(
 
     findings: dict[str, list[Result]] = {}
     sections: list[str] = []
+    reports: list[tuple[Hunt, list[Result], dict]] = []
     logged: set[tuple[str, str]] = set()  # config ships several hunts; a shared product logs once
     for hunt in hunts:
         # Each hunt prices a boot for its own size, so each keeps its own ledger entries.
@@ -217,6 +218,13 @@ async def run(
             state = record(state, candidates, hunt.sizes, scope=hunt.id)
             continue
 
+        reports.append((hunt, results, memory))
+        state = record(state, candidates, hunt.sizes, scope=hunt.id)
+
+    # Rendered only once every hunt has been scouted: a new generation first seen by a
+    # later hunt (often the broad observe-only one) must re-word the reports of earlier
+    # hunts too, or the email's alert would contradict the rows beneath it.
+    for hunt, results, memory in reports:
         body = render_hunt_report(hunt, watch.mark(results, hunt, vocab), base, vocab, memory)
         out = Path("out") / f"hunt-{hunt.id}.md"
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -224,8 +232,6 @@ async def run(
         logger.info("wrote %s", out)
         if results:
             sections.append(body)
-
-        state = record(state, candidates, hunt.sizes, scope=hunt.id)
 
     state = forget_stale(state, int(monitor_conf.get("forget_after_days", DEFAULT_FORGET_AFTER_DAYS)))
     save_state(state, state_path)

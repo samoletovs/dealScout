@@ -727,3 +727,10 @@ def test_a_successor_that_cannot_be_trusted_should_be_skipped_loudly(entry, stat
 
     assert catalogue.successors == ()
     assert "expected_successor" in caplog.text
+
+
+def test_a_number_fused_to_a_word_should_still_count_as_stated():
+    # "11Pro" states 11, so the unnumbered upcoming adiPURE entry cannot claim the old boot.
+    reading = classify("adidas adiPure 11Pro FG", CATEGORY)
+
+    assert (reading.generation, reading.status) == ("", "")

@@ -300,7 +300,11 @@ def test_the_shortlist_should_word_by_the_ledger_and_never_write_it(monkeypatch,
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(run_shortlist, "scout", _scout)
-    monkeypatch.setattr(run_shortlist, "load_config", lambda _p: {"scrape": {"delay_seconds": 0}})
+    monkeypatch.setattr(
+        run_shortlist,
+        "load_config",
+        lambda _p: {"scrape": {"delay_seconds": 0, "max_confirmations": 0}},
+    )
     monkeypatch.setattr(run_shortlist, "config_path", lambda: Path("config.example.yaml"))
     monkeypatch.setattr(run_shortlist, "load_hunts", lambda _c, _o="": [HUNT])
     monkeypatch.setattr(run_shortlist, "read_feedback", _no_feedback)
@@ -311,3 +315,82 @@ def test_the_shortlist_should_word_by_the_ledger_and_never_write_it(monkeypatch,
     (body,) = bodies
     assert "superseded generation (2026) — successor Predator 27 seen 3 Dec 2026" in body
     assert ledger.read_bytes() == before
+
+
+# ------------------------------------------------------------ review: ordering and gating
+
+
+def test_a_successor_first_seen_by_a_later_hunt_should_reword_every_report(monkeypatch, tmp_path):
+    """The broad observe-only hunt runs last and is where a new boot shows up first. The
+    alert at the top of the email must not contradict the rows of an earlier hunt."""
+    junior = Hunt(id="boots-junior", label="Junior", category=CATEGORY)
+    archive = Hunt(id="boots-archive", label="Archive", category=CATEGORY, observe_only=True)
+    old = _boot("adidas Predator 26 Elite FG", brand="adidas", price=90.0)
+    outbox: list = []
+
+    async def _scout(hunt, *_a, **_kw):
+        return [old] if hunt.id == "boots-junior" else _listing()
+
+    async def _no_feedback():
+        return []
+
+    async def _send(subject, body):
+        outbox.append(body)
+        return True
+
+    def _judge(product, *_a, **_k):
+        cheap = product.url == old.url
+        return Verdict(cheap, 40.0 if cheap else 0.0, ("cheap",), "good" if cheap else "reject")
+
+    _durable(monkeypatch, tmp_path)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        run_hunt,
+        "load_config",
+        lambda _p: {"scrape": {"delay_seconds": 0, "max_confirmations": 0}},
+    )
+    monkeypatch.setattr(run_hunt, "load_hunts", lambda _c, _o="": [junior, archive])
+    monkeypatch.setattr(run_hunt, "scout", _scout)
+    monkeypatch.setattr(run_hunt, "read_feedback", _no_feedback)
+    monkeypatch.setattr(run_hunt, "judge_hunt", _judge)
+    monkeypatch.setattr(run_hunt, "send_email", _send)
+
+    asyncio.run(run_hunt.run(Path("config.example.yaml")))
+
+    (body,) = outbox
+    assert "🆕" in body
+    assert "superseded generation (2026) — successor Predator 27 seen" in body
+    assert "current generation (2026)" not in body
+
+
+def test_a_filter_hiding_clearance_stock_should_not_hide_the_newest_boot():
+    """config.example.yaml suggests `generation_status: [current, superseded]`. A Predator
+    27 must read as it did before successors were listed: unstated, not rejected."""
+    hunt = Hunt(
+        id="boots",
+        category=CATEGORY,
+        good_offer=300.0,
+        require={"generation_status": ("current", "superseded")},
+    )
+
+    verdict = run_hunt.judge_hunt(_boot("adidas Predator 27 Elite FG", brand="adidas"), hunt)
+
+    assert verdict.is_deal
+    assert any("generation_status" in reason for reason in verdict.reasons)
+
+
+def test_requiring_a_status_no_hunt_can_see_should_be_refused():
+    hunt = Hunt(id="boots", category=CATEGORY, require={"generation_status": ("upcoming",)})
+
+    with pytest.raises(ValueError, match="never assigns"):
+        run_hunt.validate_hunt(hunt)
+
+
+def test_a_new_boot_on_sale_should_read_as_the_new_generation(tmp_path):
+    watch = _seen_predator_27(tmp_path)
+    boot = _boot("adidas Predator 27 League FG", brand="adidas", price=95.0)
+    rows = [(boot, Verdict(True, 40.0, ("cheap",), "good"), Change(boot, "new"))]
+
+    body = render_hunt_report(HUNT, watch.mark(rows, HUNT))
+
+    assert "**takedown — not the flagship** · new generation" in body

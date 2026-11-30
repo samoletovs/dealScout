@@ -35,7 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import catalogue
-from .catalogue import Successor
+from .catalogue import UPCOMING, Successor
 from .hunt import resolve_attrs
 from .models import Change, Hunt, Product, Verdict
 from .monitor import canonical_url
@@ -136,7 +136,7 @@ class SuccessorWatch:
         and the catalogue keeps its verified status. The shortlist uses it too, read-only.
         """
         known = catalogue.load(hunt.category)
-        if known is None:
+        if known is None or not known.successors:
             return products
         flips: dict[tuple[str, str, str], str] = {}
         for successor in known.successors:
@@ -148,8 +148,6 @@ class SuccessorWatch:
                 continue
             reason = f"successor {successor.name} seen" + (f" {_day(seen)}" if seen else "")
             flips[(successor.brand, successor.replaces_line, successor.replaces_generation)] = reason
-        if not flips:
-            return products
 
         worded: list[Product] = []
         for product in products:
@@ -160,15 +158,16 @@ class SuccessorWatch:
                 attrs.get("generation", ""),
             )
             reason = flips.get(identity)
+            extra: dict[str, str] = {}
             if reason and attrs.get("generation_status") == "current":
-                product = replace(
-                    product,
-                    attrs={
-                        **product.attrs,
-                        "generation_status": "superseded",
-                        "superseded_by": reason,
-                    },
-                )
+                extra = {"generation_status": "superseded", "superseded_by": reason}
+            elif known.successor_matching(
+                known.classify(product.title, product.brand, product.reference_price)
+            ):
+                # The judge never sees `upcoming`, but a reader should: this is the new boot.
+                extra = {"generation_status": UPCOMING}
+            if extra:
+                product = replace(product, attrs={**product.attrs, **extra})
             worded.append(product)
         return worded
 
