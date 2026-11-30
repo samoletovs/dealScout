@@ -315,11 +315,11 @@ def test_a_neighbour_s_low_should_not_call_this_product_s_markdown_fake(monkeypa
 
 
 def test_a_neighbour_s_price_should_not_pass_for_a_was_price_because_another_strikes_it():
-    # The F50 under this boot was cut to €49,99. The next boot's "was" is also €49,99, but
+    # The F50 under this boot was cut to €64,99. The next boot's "was" is also €64,99, but
     # that is where the next boot is printed. Under the F50's name it is the F50's price.
-    page = PRICE_BOX + _neighbour("49,99", "69,99") + (
+    page = PRICE_BOX + _neighbour("64,99", "69,99") + (
         '<div class="related"><a href="/x">Nike Phantom 6 Academy FG</a>'
-        "<div><s>49,99 €</s> <b>39,99 €</b></div></div>"
+        "<div><s>64,99 €</s> <b>39,99 €</b></div></div>"
     )
 
     assert read_prior_price(page, [PRICE]) is None
@@ -339,6 +339,16 @@ _LDJSON = (
         '<span class="old-price"><span class="price">130,00 €</span></span>',  # Magento
         '<span id="lblTicketPrice">130,00 €</span>',  # Sports Direct
         '<span class="price uvp">130,00 €</span>',
+        # Magento 2: the amount sits in spans nested inside the old-price span.
+        '<span class="old-price"><span class="price-container"><span class="price-label">'
+        'Regular Price</span> <span class="price-wrapper"><span class="price">130,00 €</span>'
+        "</span></span></span>",
+        # Shopware 6 (11teamsports)
+        '<span class="product-detail-list-price-wrapper"><span class="list-price-price">'
+        "130,00 €*</span></span>",
+        '<span class="compare-at-price">130,00 €</span>',  # Shopify themes
+        '<span class="product__price product__price--compare">130,00 €</span>',
+        '<span class="original-price">130,00 €</span>',
     ],
 )
 def test_a_was_price_the_page_marks_should_count_as_this_product_s_own(monkeypatch, was):
@@ -355,6 +365,35 @@ def test_a_was_price_the_page_marks_should_count_as_this_product_s_own(monkeypat
 
     assert product.reference_price is None
     assert (product.prior_price.price, product.prior_price.for_price) == (99.99, 59.99)
+
+
+@pytest.mark.parametrize(
+    "neighbour",
+    [
+        'adidas F50 Elite FG <span class="old-price"></span> 89,99 €',  # an empty "was" element
+        "adidas F50 Elite FG <s>Sold out</s> 89,99 €",
+        'adidas F50 Elite FG <span class="rrp-info">RRP</span> 89,99 €',  # a caption, no amount
+        'adidas F50 Elite FG <span class="bold-price">89,99 €</span>',  # not an "old-price"
+        'adidas F50 Elite FG <span class="wishlist-price">89,99 €</span>',  # not a "list-price"
+    ],
+)
+def test_an_amount_no_was_element_prints_should_not_pass_for_a_was_price(neighbour):
+    # The F50 under this unreduced boot costs €89,99 and prints its own low. Its price sits
+    # beside a "was" element that prints no amount, or in a class that only contains a
+    # marker inside another word, so it is the F50's price and the low is the F50's.
+    page = PRICE_BOX + f"<div>{neighbour}</div><p>Lowest price in the last 30 days: 69,99 €</p>"
+
+    assert read_prior_price(page, [PRICE]) is None
+
+
+def test_a_struck_amount_below_the_price_should_not_pass_for_its_was_price():
+    # A "was" price is above the price it was struck beside. A struck €49,99 under this
+    # €59,99 boot belongs to some other product, and so may the low after it.
+    page = PRICE_BOX + (
+        "<div>Shin guards <s>49,99 €</s></div><p>Lowest price in the last 30 days: 69,99 €</p>"
+    )
+
+    assert read_prior_price(page, [PRICE]) is None
 
 
 _SIZE_TABLE_PAGE = (
