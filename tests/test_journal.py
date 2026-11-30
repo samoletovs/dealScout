@@ -1,0 +1,281 @@
+"""Tests for the market journal: weekly events, sale-window comparison and the lesson."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from dealscout import catalogue
+from dealscout.journal import (
+    SaleWindow,
+    black_friday,
+    black_friday_window,
+    compare_window,
+    first_sightings,
+    generation_effect,
+    new_lows,
+    prior_from_rollups,
+    render_lesson,
+    shop_days,
+    stock_changes,
+    weeks,
+)
+from dealscout.marketlog import DailyPrice, rollups
+
+BOOTS = catalogue.load("football_boots")
+SHOP = "prodirectsport.ie"
+SUPERFLY_10 = "nike/mercurial superfly/10/adult-flagship/fg/adult/unknown/unknown/unknown"
+SUPERFLY_11 = "nike/mercurial superfly/11/adult-flagship/fg/adult/unknown/unknown/unknown"
+START = date(2026, 9, 1)
+
+
+def _row(
+    day: int | date,
+    price: float,
+    *,
+    url: str = "u1",
+    key: str = SUPERFLY_10,
+    shop: str = SHOP,
+    stock: bool | None = None,
+) -> DailyPrice:
+    when = day if isinstance(day, date) else START + timedelta(days=day)
+    return DailyPrice(day=when, url=url, source=shop, key=key, price=price, in_stock=stock)
+
+
+def _series(prices: list[float], **kwargs) -> list[DailyPrice]:
+    return [_row(i, p, **kwargs) for i, p in enumerate(prices)]
+
+
+# ---------------------------------------------------------------------- markdown waves
+
+
+def test_a_cut_should_be_more_than_two_percent_against_the_listings_previous_day() -> None:
+    rows = (
+        _series([100.0, 99.0], url="small")
+        + _series([100.0, 90.0], url="cut")
+        + _series([100.0, 110.0], url="up")
+    )
+
+    [day] = shop_days(rows)
+
+    assert (day.cuts, day.raises, day.median_cut_pct) == (1, 1, 10.0)
+
+
+def test_a_wave_should_need_both_a_share_of_listings_and_a_count() -> None:
+    def market(cut: int, total: int) -> list[DailyPrice]:
+        rows = []
+        for i in range(total):
+            rows += _series([100.0, 80.0 if i < cut else 100.0], url=f"u{i}")
+        return rows
+
+    assert shop_days(market(10, 100))[0].wave
+    assert not shop_days(market(10, 101))[0].wave  # under 10% of what the shop listed
+    assert not shop_days(market(9, 20))[0].wave  # 45%, but only nine listings
+
+
+# --------------------------------------------------------------------------- new lows
+
+
+def test_a_new_low_should_need_ten_days_of_history_and_a_real_drop() -> None:
+    early = _series([150.0] * 5 + [120.0])
+    settled = _series([150.0] * 10 + [148.0, 140.0])
+
+    assert new_lows(early) == []
+    # €148 is within 2%, so it is not reported, but it is still the earlier low to beat.
+    [low] = new_lows(settled)
+    assert (low.price, low.previous_low, low.history_days) == (140.0, 148.0, 11)
+
+
+def test_a_new_low_should_be_across_every_shop_selling_the_boot() -> None:
+    rows = _series([150.0] * 12, url="a") + _series(
+        [130.0] * 11 + [140.0], url="b", shop="voetbalshop.nl"
+    )
+
+    assert new_lows(rows) == []  # 140 at one shop is not below the boot's 130 at another
+
+
+def test_an_older_rollups_low_should_still_be_the_low_to_beat() -> None:
+    old = rollups([_row(date(2026, 6, d), 100.0) for d in range(1, 21)])
+    prior = prior_from_rollups(old, START)
+
+    [low] = new_lows(_series([120.0, 95.0]), prior=prior)
+
+    assert (low.previous_low, low.previous_low_day) == (100.0, None)
+
+
+# ----------------------------------------------------------------------- in-size stock
+
+
+def test_stock_changes_should_skip_days_that_stated_nothing() -> None:
+    rows = [
+        _row(0, 150.0, stock=True),
+        _row(1, 150.0, stock=None),
+        _row(2, 150.0, stock=False),
+        _row(3, 150.0, stock=True),
+    ]
+
+    changes = stock_changes(rows)
+
+    assert [(c.kind, c.day.day, c.previous_day.day) for c in changes] == [
+        ("out", 3, 1),
+        ("back", 4, 3),
+    ]
+
+
+# ------------------------------------------------------------------- first sightings
+
+
+def test_first_sightings_should_skip_the_warm_up_and_flag_an_unknown_newer_generation() -> None:
+    predator_27 = "adidas/predator/27/adult-flagship/fg/adult/unknown/unknown/unknown"
+    rows = [
+        _row(0, 150.0),
+        _row(1, 280.0, url="p26", key=SUPERFLY_11),
+        _row(20, 280.0, url="p27", key=predator_27),
+    ]
+
+    [sighting] = first_sightings(rows, BOOTS)
+
+    assert (sighting.line, sighting.generation, sighting.day) == (
+        "predator",
+        "27",
+        START + timedelta(days=20),
+    )
+    assert sighting.newer_than_catalogue and sighting.status == "unknown"
+
+
+def test_first_sightings_should_ignore_a_generation_seen_in_older_rollups() -> None:
+    rows = [_row(0, 150.0, url="x", key=SUPERFLY_11), _row(20, 150.0)]
+
+    assert (
+        first_sightings(rows, BOOTS, seen_before=frozenset({("nike", "mercurial superfly", "10")}))
+        == []
+    )
+
+
+# ----------------------------------------------------------------------- sale windows
+
+
+def test_black_friday_should_be_the_day_after_the_fourth_thursday() -> None:
+    assert black_friday(2026) == date(2026, 11, 27)
+    assert black_friday(2027) == date(2027, 11, 26)
+    window = black_friday_window(2026)
+    assert (window.start, window.end, window.baseline_end) == (
+        date(2026, 11, 27),
+        date(2026, 11, 28),
+        date(2026, 11, 20),
+    )
+
+
+def test_compare_window_should_sort_listings_into_same_new_low_and_cheaper_before() -> None:
+    window = SaleWindow("sale", date(2026, 9, 20), date(2026, 9, 21), date(2026, 9, 15))
+    before = [100.0] * 12
+
+    def listing(url: str, sale: float, history: list[float] = before) -> list[DailyPrice]:
+        return _series(history, url=url) + [_row(date(2026, 9, 20), sale, url=url)]
+
+    rows = (
+        listing("same", 101.0)
+        + listing("new", 90.0)
+        + listing("dearer", 110.0)
+        + listing("young", 50.0, history=[100.0] * 9)  # nine days of history: not compared
+        + _series(before, url="gone")  # sold out before the sale: not in the sample
+    )
+
+    result = compare_window(rows, window)
+
+    assert (result.compared, result.same, result.new_low, result.cheaper_before) == (3, 1, 1, 1)
+    assert result.median_cheaper_pct == round(10 / 110 * 100, 1)
+
+
+# ----------------------------------------------------------------- generation effect
+
+
+def test_generation_effect_should_compare_the_newest_superseded_with_the_current() -> None:
+    superfly_9 = "nike/mercurial superfly/9/adult-flagship/fg/adult/unknown/unknown/unknown"
+    rows = (
+        _series([150.0] * 30, url="sf10")
+        + _series([300.0] * 30, url="sf11", key=SUPERFLY_11)
+        + _series([60.0] * 30, url="sf9", key=superfly_9)  # discontinued: never the comparison
+    )
+
+    [gap] = generation_effect(rows, BOOTS)
+
+    assert (gap.superseded, gap.superseded_median, gap.current, gap.current_median) == (
+        "Superfly 10",
+        150.0,
+        "Superfly 11",
+        300.0,
+    )
+    assert gap.gap_pct == 50.0
+    assert generation_effect(rows, BOOTS, min_count=31) == []
+
+
+# ------------------------------------------------------------------------------ weeks
+
+
+def test_weeks_should_cover_only_weeks_closed_by_the_given_day() -> None:
+    rows = _series([150.0] * 14)  # Tue 1 Sep to Mon 14 Sep 2026
+
+    closed = weeks(rows, BOOTS, through=date(2026, 9, 13))
+
+    assert [w.name for w in closed] == ["2026-W36", "2026-W37"]
+    assert [w.observed_days for w in closed] == [6, 7]
+
+
+# ----------------------------------------------------------------------------- lesson
+
+
+def _november(extra_after_month: bool = False) -> list[DailyPrice]:
+    """30 listings at €150 from 1 to 19 Nov, then €120 to the end of the month."""
+    first = date(2026, 11, 1)
+    rows = [
+        _row(first + timedelta(days=d), 150.0 if d < 19 else 120.0, url=f"l{i}")
+        for i in range(30)
+        for d in range(30)
+    ]
+    if extra_after_month:
+        rows += [_row(date(2026, 12, 2), 50.0, url=f"l{i}") for i in range(30)]
+    return rows
+
+
+def test_lesson_should_compare_black_friday_and_state_its_method() -> None:
+    rows = _november()
+
+    text = render_lesson("2026-11", rows, rollups(rows), BOOTS)
+
+    assert "## Black Friday 2026 against earlier lows" in text
+    assert "Of 30 listings with 10+ days of history before 20 Nov" in text
+    assert "## Method and caveats" in text
+    assert "Survivorship" in text and "±2%" in text and "per size" in text
+
+
+def test_lesson_should_not_change_when_later_data_arrives() -> None:
+    first = render_lesson("2026-11", _november(), rollups(_november()), BOOTS)
+
+    later = render_lesson("2026-11", _november(True), rollups(_november(True)), BOOTS)
+
+    assert later == first
+
+
+def test_lesson_should_compare_with_the_same_month_last_year_when_the_record_has_it() -> None:
+    this_year = _november()
+    last_year = [
+        DailyPrice(
+            day=r.day - timedelta(days=365),
+            url=r.url,
+            source=r.source,
+            key=r.key,
+            price=r.price + 30,
+            in_stock=None,
+        )
+        for r in this_year
+    ]
+
+    without = render_lesson("2026-11", this_year, rollups(this_year), BOOTS)
+    with_record = render_lesson("2026-11", this_year, rollups(last_year + this_year), BOOTS)
+
+    assert "Not in the record yet" in without
+    row = (
+        "| all brands · adult flagship · superseded generation "
+        "| €180 (n=900) | €150 (n=900) |"
+    )
+    assert row in with_record, with_record
