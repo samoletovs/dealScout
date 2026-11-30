@@ -167,6 +167,8 @@ def test_commas_between_words_still_separate_need_details(message):
         ("vajag zābakus 42. vai 43. izmērā", "zābakus 42. vai 43. izmērā"),
         ("need jumper size M or L for work", "jumper size M or L for work"),
         ("нужны бутсы размер 42 или 43 для футбола", "бутсы размер 42 или 43 для футбола"),
+        ("need sneakers size 10 or 10.5", "sneakers size 10 or 10.5"),
+        ("нужны кроссовки 9.5 или 10 размера", "кроссовки 9.5 или 10 размера"),
     ],
 )
 def test_a_choice_of_sizes_stays_in_the_need_instead_of_one_being_picked(message, item):
@@ -184,6 +186,7 @@ def test_a_choice_of_sizes_stays_in_the_need_instead_of_one_being_picked(message
         ("нужны ботинки до 45, 42 размера", "42", "ботинки", 45.0, ""),
         ("vajag kurpes izmērs 37, 31.12.", "37", "kurpes", None, "2026-12-31"),
         ("need jeans size W32 L34, 31.12.", "W32 L34", "jeans", None, "2026-12-31"),
+        ("need kids boots size 16, 15 Dec", "16", "kids boots", None, "2026-12-15"),
     ],
 )
 def test_a_price_or_date_beside_a_size_is_not_taken_for_a_second_size(message, size, item, max_price, deadline):

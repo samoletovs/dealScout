@@ -193,9 +193,13 @@ _ANY = (*_STRONG, (_NUMERIC_BARE, "numeric"))
 _NOT_AFTER = re.compile(r"[\w.,/]$")
 
 
-def date_at(folded: str, pos: int, today: date) -> tuple[date, int] | None:
-    """A date in any form starting exactly at ``pos`` (after a deadline word): (date, end)."""
-    for pattern, kind in _ANY:
+def date_at(folded: str, pos: int, today: date, *, strong: bool = False) -> tuple[date, int] | None:
+    """A date starting exactly at ``pos``: (date, end).
+
+    Any form after a deadline word; with ``strong``, only a form that cannot be anything else
+    (a year, a month name or 'dd.mm.'), so a half size like ``10.5`` is never read as 10 May.
+    """
+    for pattern, kind in _STRONG if strong else _ANY:
         match = pattern.match(folded, pos)
         if match:
             value = _read(match, kind, today)

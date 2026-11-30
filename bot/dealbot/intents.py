@@ -291,7 +291,7 @@ def _size(f: Folded) -> Intent | None:
 def _really_a_size(t: str, other: re.Match[str], start: int, today: date) -> bool:
     """A size-shaped neighbour that is a price ("до 45", "45 €"), a share or a date is not a size."""
     a, b = other.span(1)
-    if _PRICE_AFTER.match(t, b) or date_at(t, a, today):
+    if _PRICE_AFTER.match(t, b) or date_at(t, a, today, strong=True):
         return False
     return not any(lead.end(1) == b for lead in _PRICE_LEAD.finditer(t, start, b))
 
