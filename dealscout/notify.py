@@ -672,7 +672,7 @@ def _coverage_block(
         lines.append("| Source | Rows | Cheapest | Found |")
         lines.append("|---|---:|---:|---:|")
         for row in contributed:
-            price = f"€{row.cheapest:.0f}" if row.cheapest is not None else "—"
+            price = f"€{row.cheapest:.0f}" if row.cheapest is not None else "unknown"
             lines.append(f"| {row.label} | {row.count} | {price} | {row.found} |")
         lines.append("")
 
@@ -829,9 +829,16 @@ def render_shortlist(
     quotes = [
         import_quote(p, delivery_for(p.source, table), today) for p in [*confirmed, *unconfirmed]
     ]
-    customs = customs_note([q for q in quotes if q is not None])
+    quoted = [q for q in quotes if q is not None]
+    customs = customs_note(quoted)
     if customs:
         lines.append(customs + "\n")
+    if any(q.undetermined for q in quoted):
+        # The header promises "ranked by landed cost"; say why an €80 boot sits below €117.
+        lines.append(
+            "_Rows whose delivered price is unknown come after every row with one, in order "
+            "of what is certain, so an unknown cost never makes a boot look cheaper._\n"
+        )
 
     if market:
         lines.append(market.rstrip() + "\n")
