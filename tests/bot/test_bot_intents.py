@@ -204,6 +204,16 @@ def test_a_need_size_is_read_whole_and_only_from_its_own_words(message, size):
     assert parse(message, TODAY).need.size == size
 
 
+@pytest.mark.parametrize(
+    ("message", "size"),
+    [("need sneakers size 10.5.", "10.5"), ("vajag kedas izmērs 8.5.", "8.5"), ("need sneakers size 10 or 10.5.", "")],
+)
+def test_a_half_size_ending_a_sentence_is_not_read_again_as_a_date(message, size):
+    need = parse(message, TODAY).need
+
+    assert (need.size, need.deadline) == (size, "")
+
+
 @pytest.mark.parametrize("message", ["shoes 42 please", "/size shoes 42 jacket"])
 def test_words_after_a_size_are_never_saved_as_part_of_it(message):
     assert parse(message, TODAY).action != "size_set"

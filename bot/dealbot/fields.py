@@ -190,16 +190,17 @@ _STRONG = (
     (_DAY_MONTH, "day_month"), (_MONTH_DAY, "month_day"),
 )
 _ANY = (*_STRONG, (_NUMERIC_BARE, "numeric"))
+_NAMED = ((_DAY_MONTH, "day_month"), (_MONTH_DAY, "month_day"))
 _NOT_AFTER = re.compile(r"[\w.,/]$")
 
 
-def date_at(folded: str, pos: int, today: date, *, strong: bool = False) -> tuple[date, int] | None:
+def date_at(folded: str, pos: int, today: date, *, named: bool = False) -> tuple[date, int] | None:
     """A date starting exactly at ``pos``: (date, end).
 
-    Any form after a deadline word; with ``strong``, only a form that cannot be anything else
-    (a year, a month name or 'dd.mm.'), so a half size like ``10.5`` is never read as 10 May.
+    Any form after a deadline word. With ``named``, only a date that names its month ("15 Dec",
+    "15. decembrī"): numbers alone, even "10.5." at the end of a sentence, may be a half size.
     """
-    for pattern, kind in _STRONG if strong else _ANY:
+    for pattern, kind in _NAMED if named else _ANY:
         match = pattern.match(folded, pos)
         if match:
             value = _read(match, kind, today)
