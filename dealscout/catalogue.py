@@ -123,7 +123,14 @@ class BootTier:
         return self.tier != UNKNOWN
 
     def as_attrs(self) -> dict[str, str]:
-        """The catalogue's reading as engine attributes (omitting what it cannot say)."""
+        """The catalogue's reading as engine attributes (omitting what it cannot say).
+
+        An ``upcoming`` status is omitted too. It says the catalogue expects this boot but
+        has not verified it on sale, which is not a fact a hunt should gate on: a
+        ``require: generation_status: [current, superseded]`` written to hide clearance
+        stock would otherwise reject the newest boot of all. It reads exactly as a new
+        boot read before successors were listed, and the successor watch words it.
+        """
         attrs: dict[str, str] = {}
         if self.tier != UNKNOWN:
             attrs["tier"] = self.tier
@@ -133,7 +140,7 @@ class BootTier:
             attrs["generation"] = self.generation
         if self.rung:
             attrs["rung"] = self.rung
-        if self.status:
+        if self.status and self.status != UPCOMING:
             attrs["generation_status"] = self.status
         if self.year:
             attrs["generation_year"] = str(self.year)
@@ -300,13 +307,15 @@ class Catalogue:
         """The generation number a title states for this line, or "" if it states none.
 
         Read from immediately after the line's own name, so `copa pure 4` states 4 while
-        `predator elite` states nothing. Roman numerals are already digits by this point.
+        `predator elite` states nothing. Roman numerals are already digits by this point. A
+        number fused to the next word still counts: the old "adiPure 11Pro" states 11, so
+        the unnumbered upcoming adiPURE cannot claim it.
         """
         for pattern in patterns:
             match = _compiled_token(str(pattern)).search(normalised)
             if not match:
                 continue
-            stated = re.match(r"\s*(\d{1,2})\b", normalised[match.end() : match.end() + 5])
+            stated = re.match(r"\s*(\d{1,2})(?!\d)", normalised[match.end() : match.end() + 5])
             if stated:
                 return stated.group(1)
         return ""
@@ -476,7 +485,9 @@ class Catalogue:
         return frozenset(TIERS)
 
     def status_values(self) -> frozenset[str]:
-        return frozenset(STATUSES)
+        """Every status a hunt can require. ``upcoming`` never reaches a hunt's attributes
+        (see ``BootTier.as_attrs``), so requiring it is rejected rather than matching nothing."""
+        return frozenset(STATUSES) - {UPCOMING}
 
     def successor_matching(self, reading: BootTier) -> Successor | None:
         """The expected successor this reading *is*, or None.
