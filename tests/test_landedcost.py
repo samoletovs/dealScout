@@ -238,15 +238,9 @@ def test_an_unrecognised_route_is_an_error_not_a_silent_default():
 
 
 def test_the_shipped_customs_rules_are_sourced_and_dated():
+    # Every last_verified is present, a full day and not in the future. Its age is not
+    # tested: overdue data is a warning in the shortlist and the job summary instead.
     assert validate(load_yaml("customs.yaml"), date.today()) == []
-
-
-def test_the_shipped_customs_rules_are_not_overdue_for_a_check():
-    overdue = stale(load_yaml("customs.yaml"), date.today())
-
-    assert not overdue, (
-        "re-check these against their sources and bump last_verified:\n" + "\n".join(overdue)
-    )
 
 
 @pytest.mark.parametrize("field", ["source", "last_verified", "evidence"])
@@ -261,4 +255,4 @@ def test_a_rule_checked_too_long_ago_is_stale():
     data = load_yaml("customs.yaml")
     data["rules"]["vat"]["last_verified"] = date(2026, 1, 1)
 
-    assert any(line.startswith("customs.rules.vat:") for line in stale(data, date(2026, 11, 30)))
+    assert ("customs.rules.vat", date(2026, 1, 1)) in stale(data, date(2026, 11, 30))

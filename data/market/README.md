@@ -30,7 +30,11 @@ the linked page, not a full read.
 
 ## Refreshing
 
-Facts rot at different speeds, and the tests fail once an entry is older than its limit:
+Facts rot at different speeds. Once an entry is older than its file's limit, the
+shortlist email and the run's job summary name the file as due for re-verification, e.g.
+"data/market/channels.yaml, last verified 2026-08-27". The data is still used meanwhile.
+The tests never fail because a date passed: they check that every `last_verified` is
+present, a full date and not in the future.
 
 | File | Limit | Why |
 |---|---|---|
@@ -40,11 +44,11 @@ Facts rot at different speeds, and the tests fail once an entry is older than it
 
 To refresh an entry, open its source, correct the fact and bump `last_verified`. Never
 bump a date without re-checking. The first refresh is due by 2027-02-26, when the
-boot-shop channels (checked 2026-08-27) reach 183 days; the tests fail from the next day.
+boot-shop channels (checked 2026-08-27) reach 183 days; the warning starts the next day.
 The calendar follows on 2027-03-29.
 
 ```
-pytest tests/test_salecalendar.py tests/test_channels.py tests/test_landedcost.py
+pytest tests/test_salecalendar.py tests/test_channels.py tests/test_landedcost.py tests/test_marketdata.py
 ```
 
 ## Public data only

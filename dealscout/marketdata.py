@@ -17,13 +17,17 @@ module is where they are checked:
   day the file was edited, because re-typing a fact is not re-checking it.
 
 An entry missing any of them is rejected outright. An entry checked too long ago is
-*stale*: the test suite fails on it, and the email says so beside it rather than passing
-an old date off as a current one.
+*overdue*: it is still loaded and used, but the shortlist email and the job summary name
+its file as due for re-verification (:func:`overdue`), and a calendar line says when it
+was last checked rather than passing an old date off as a current one. The tests check
+that every date is present, well-formed and not in the future; they never fail because
+a calendar date passed.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -147,6 +151,54 @@ def load_yaml(name: str, data_dir: Path | None = None) -> dict:
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected a mapping at the top level")
     return data
+
+
+def stale_entries(
+    entries: Iterable[tuple[str, object]], today: date, max_age_days: int
+) -> list[tuple[str, date]]:
+    """``(where, last_verified)`` for each named entry not re-checked within ``max_age_days``."""
+    late: list[tuple[str, date]] = []
+    for where, entry in entries:
+        checked = parse_day(entry.get("last_verified")) if isinstance(entry, dict) else None
+        if checked is not None and (today - checked).days > max_age_days:
+            late.append((where, checked))
+    return late
+
+
+@dataclass(frozen=True)
+class Overdue:
+    """A market file with entries not re-checked within its limit, so due for re-verification.
+
+    Its data still loads and is still used: an old date is a reason to re-check the
+    sources, not to stop the run or fail the tests.
+    """
+
+    path: str  # as the repository names it, e.g. "data/market/channels.yaml"
+    last_verified: date  # the oldest overdue entry's
+    entries: int  # how many of the file's entries are overdue
+
+    def describe(self) -> str:
+        """E.g. ``data/market/channels.yaml, last verified 2026-08-27 (11 entries)``."""
+        many = f" ({self.entries} entries)" if self.entries > 1 else ""
+        return f"{self.path}, last verified {self.last_verified.isoformat()}{many}"
+
+
+def overdue(today: date, data_dir: Path | None = None) -> list[Overdue]:
+    """The market files due for re-verification on ``today``, each judged by its own limit."""
+    # Imported here because each of these modules builds on this one.
+    from . import channels, landedcost, salecalendar
+
+    found: list[Overdue] = []
+    for name, stale in (
+        (salecalendar.CALENDAR_FILE, salecalendar.stale),
+        (channels.CHANNELS_FILE, channels.stale),
+        (landedcost.CUSTOMS_FILE, landedcost.stale),
+    ):
+        late = stale(load_yaml(name, data_dir), today)
+        if late:
+            oldest = min(day for _, day in late)
+            found.append(Overdue(f"data/market/{name}", oldest, len(late)))
+    return found
 
 
 def amount(value: object) -> float | None:

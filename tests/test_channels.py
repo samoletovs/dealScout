@@ -23,15 +23,9 @@ def _row(channel_id: str) -> tuple[dict, dict]:
 
 
 def test_the_shipped_channel_map_is_sourced_and_dated():
+    # Every last_verified is present, a full day and not in the future. Its age is not
+    # tested: overdue data is a warning in the shortlist and the job summary instead.
     assert channels.validate(load_yaml("channels.yaml"), date.today()) == []
-
-
-def test_the_shipped_channel_map_is_not_overdue_for_a_check():
-    overdue = channels.stale(load_yaml("channels.yaml"), date.today())
-
-    assert not overdue, (
-        "re-check these against their sources and bump last_verified:\n" + "\n".join(overdue)
-    )
 
 
 def test_no_configured_boots_source_is_moved_out_of_the_eu():

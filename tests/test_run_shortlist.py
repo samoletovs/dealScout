@@ -7,6 +7,7 @@ import asyncio
 import pytest
 
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 import dealscout.run_shortlist as run_shortlist
@@ -351,6 +352,8 @@ def _stub_run(monkeypatch, tmp_path, boots, send_email):
     monkeypatch.setattr(run_shortlist, "append_dir", lambda _obs, _dir: None)
     monkeypatch.setattr(run_shortlist, "rewrite_dir", lambda _hist, _dir: None)
     monkeypatch.setattr(run_shortlist, "send_email", send_email)
+    # Market data age depends on today's date; a test that wants it overdue says so.
+    monkeypatch.setattr(run_shortlist.marketdata, "overdue", lambda _today, _dir=None: [])
 
     async def _no_feedback():
         return []
@@ -489,3 +492,39 @@ def test_the_emailed_shortlist_carries_the_market_calendar_for_the_hunts_categor
 
     assert asyncio.run(run_shortlist.main([])) == 0
     assert "MARKET CLOCK for football_boots" in sent[0]
+
+
+def test_overdue_market_data_is_warned_in_the_job_summary_and_the_email(monkeypatch, tmp_path):
+    # Overdue market data never fails CI; it is said where the run's result is read.
+    boots = [_boot("adidas Predator Elite FG", "https://shop.example/a")]
+    sent: list[str] = []
+
+    async def _capture(_subject, body):
+        sent.append(body)
+        return True
+
+    _stub_run(monkeypatch, tmp_path, boots, send_email=_capture)
+    due = [run_shortlist.marketdata.Overdue("data/market/channels.yaml", date(2026, 8, 27), 11)]
+    monkeypatch.setattr(run_shortlist.marketdata, "overdue", lambda _today, _dir=None: due)
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+    assert asyncio.run(run_shortlist.main([])) == 0
+    line = "data/market/channels.yaml, last verified 2026-08-27 (11 entries)"
+    assert "Market data due for re-verification" in summary.read_text(encoding="utf-8")
+    assert line in summary.read_text(encoding="utf-8")
+    assert f"Market data due for re-verification: {line}" in sent[0]
+
+
+def test_current_market_data_adds_nothing_to_the_job_summary(monkeypatch, tmp_path):
+    boots = [_boot("adidas Predator Elite FG", "https://shop.example/a")]
+
+    async def _sends(_subject, _body):
+        return True
+
+    _stub_run(monkeypatch, tmp_path, boots, send_email=_sends)
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+    assert asyncio.run(run_shortlist.main([])) == 0
+    assert "re-verification" not in (summary.read_text(encoding="utf-8") if summary.exists() else "")

@@ -9,6 +9,7 @@ from datetime import date
 
 import dealscout.notify as notify
 from dealscout import channels
+from dealscout.marketdata import Overdue
 from dealscout.models import Hunt, Product, SizeOffer, Verdict
 from dealscout.notify import (
     feedback_base_url,
@@ -675,3 +676,20 @@ def test_the_market_calendar_block_is_printed_when_given():
     body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE, market=block)
 
     assert block in body
+
+
+def test_market_data_due_for_re_verification_is_said_in_the_shortlist():
+    due = [Overdue("data/market/channels.yaml", date(2026, 8, 27), 11)]
+
+    body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE, market_due=due)
+
+    assert (
+        "Market data due for re-verification: data/market/channels.yaml, "
+        "last verified 2026-08-27 (11 entries)"
+    ) in body
+
+
+def test_a_shortlist_on_current_market_data_carries_no_re_verification_warning():
+    body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE, market_due=[])
+
+    assert "re-verification" not in body
