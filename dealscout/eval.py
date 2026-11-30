@@ -26,6 +26,12 @@ and a genuine markdown can land a boot in the same band. A case may assert
 and carry ``observed`` — the listing's price history as the log would hold it — so both a
 fake and a genuine discount are pinned, not just where they rank.
 
+**And the band is not the timing.** A hunt case may also carry a ``market:`` block (the
+day, the boot's ladder, a seen successor, sale windows in the calendar's own shape, a
+deadline) and assert ``expected.recommendation``: the buy/wait/watch action and the codes of
+the reasons that decided it, in order (:mod:`dealscout.recommend`). Every branch of the
+recommender has a case, so a rule change shows up here as well as in the unit tests.
+
 Run it::
 
     python -m dealscout.eval                 # print + write the scorecard
@@ -45,12 +51,29 @@ from typing import Any
 
 import yaml
 
+from . import catalogue as catalogue_module
+from . import salecalendar
 from .config import load_config
 from .discount import VERDICTS, read_discount
-from .hunt import judge_hunt, priced_for, resolve_attrs
+from .hunt import judge_hunt, priced_for, product_identity, resolve_attrs
 from .judge import judge
+from .ladder import RUNG_PERCENTILES, Ladder, LadderClass, Rung, classes_of
+from .marketlog import LISTING, SIZE
 from .models import Hunt, PriorPrice, Product, SizeOffer
 from .pricehistory import DEFAULT_MIN_OBSERVATIONS, DEFAULT_MIN_SPAN_DAYS, PriceMemory
+from .recommend import (
+    ACTIONS,
+    ORDER,
+    Budget,
+    Recommendation,
+    Signals,
+    StockDepth,
+    SuccessorNews,
+    read_ladder,
+    recommend,
+    relevant_windows,
+)
+from .salecalendar import Entry
 from .spec import extract_attrs, merge_vocab
 
 logging.basicConfig(
@@ -67,6 +90,25 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_GOLDEN = _REPO_ROOT / "evals" / "golden.yaml"
 DEFAULT_CONFIG = _REPO_ROOT / "config.example.yaml"
 _PRODUCT_FIELDS = {f.name for f in fields(Product)}
+
+
+@dataclass(frozen=True)
+class MarketCase:
+    """The market around a case, for the recommender: what the log, ladder and calendar say.
+
+    ``ladder`` and ``superseded`` give the rungs of the boot's own class and of that class
+    once superseded, as ``{p10, p25, p50, observations, days}``. ``successor`` is a seen
+    successor, ``{name, replaces, seen}``. ``calendar`` holds sale windows in
+    ``data/market/calendar.yaml``'s own shape. ``country`` is where the shop ships from.
+    """
+
+    today: date
+    ladder: dict | None = None
+    superseded: dict | None = None
+    successor: dict | None = None
+    calendar: tuple[Entry, ...] = ()
+    deadline: date | None = None
+    country: str = ""
 
 
 @dataclass(frozen=True)
@@ -88,6 +130,9 @@ class GoldenCase:
     expected_attrs: dict[str, str] = field(default_factory=dict)
     expected_discount: str = ""  # "" = not pinned
     observed: PriceMemory | None = None
+    market: MarketCase | None = None
+    # (action, codes of the leading reasons in order); None = not pinned
+    expected_recommendation: tuple[str, tuple[str, ...]] | None = None
 
     @property
     def expected_is_deal(self) -> bool:
@@ -108,6 +153,32 @@ class CaseResult:
     reasons: tuple[str, ...]
     predicted_attrs: dict[str, str] = field(default_factory=dict)
     predicted_discount: str = ""
+    recommendation: Recommendation | None = None
+
+    @property
+    def recommendation_ok(self) -> bool | None:
+        """True/False when the case pinned a recommendation, None when it pinned none.
+
+        The action must match, and the pinned codes must be exactly the reasons that decided
+        it, in order: a right action reached for another reason is a miss.
+        """
+        pinned = self.case.expected_recommendation
+        if pinned is None:
+            return None
+        got = self.recommendation
+        if got is None:
+            return False
+        action, codes = pinned
+        decided = tuple(r.code for r in got.reasons[: got.decided_by])
+        return got.action == action and decided == codes
+
+    @property
+    def recommendation_read(self) -> str:
+        """What the recommender said, for a scorecard row."""
+        got = self.recommendation
+        if got is None:
+            return "(none)"
+        return f"{got.action} [{', '.join(r.code for r in got.reasons[: got.decided_by])}]"
 
     @property
     def band_ok(self) -> bool:
@@ -254,6 +325,22 @@ class EvalResult:
         """Cases whose discount was read differently from what they pinned."""
         return [r for r in self.results if r.discount_ok is False]
 
+    @property
+    def recommendation_checked(self) -> int:
+        """How many cases pinned a buy/wait/watch recommendation."""
+        return sum(r.recommendation_ok is not None for r in self.results)
+
+    @property
+    def recommendation_accuracy(self) -> float | None:
+        """Share of recommendation-pinning cases advised as pinned; None when none pin."""
+        return _safe_ratio(
+            sum(r.recommendation_ok is True for r in self.results), self.recommendation_checked
+        )
+
+    def recommendation_misses(self) -> list[CaseResult]:
+        """Cases the recommender advised differently from what they pinned."""
+        return [r for r in self.results if r.recommendation_ok is False]
+
     def by_kind(self) -> dict[str, dict[str, Any]]:
         """Per-judge counts and band accuracy, so a blend can't hide which judge moved."""
         stats: dict[str, dict[str, Any]] = {}
@@ -361,11 +448,16 @@ def _observed(raw: object, case_id: str) -> PriceMemory | None:
     days = float(raw["days"])
     count = int(raw.get("observations") or max(1, round(days * 2)))
     enough = count >= DEFAULT_MIN_OBSERVATIONS and days >= DEFAULT_MIN_SPAN_DAYS
+    usual = float(raw["usual"])
+    # `held: true` says the listing showed nothing but its usual price the whole time.
+    held = bool(raw.get("held")) and enough
     listing = PriceMemory(
         observations=count,
         span_days=days,
         enough_history=enough,
-        median=float(raw["usual"]) if enough else None,
+        median=usual if enough else None,
+        low=usual if held else None,
+        high=usual if held else None,
     )
     return PriceMemory(observations=count, span_days=days, enough_history=False, listing=listing)
 
@@ -390,6 +482,66 @@ def _expected_attrs(raw: object, case_id: str) -> dict[str, str]:
     return {str(k): UNSET if v is None else str(v) for k, v in raw.items()}
 
 
+_LADDER_KEYS = ("p10", "p25", "p50", "observations", "days")
+
+
+def _day(raw: object, case_id: str, name: str) -> date:
+    if isinstance(raw, date):
+        return raw
+    try:
+        return date.fromisoformat(str(raw))
+    except ValueError as exc:
+        raise ValueError(f"golden case {case_id!r}: {name} must be a date, got {raw!r}") from exc
+
+
+def _market(raw: object, case_id: str) -> MarketCase | None:
+    """A case's ``market:`` block: the day, ladders, a successor, sale windows, a deadline."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or "today" not in raw:
+        raise ValueError(f"golden case {case_id!r}: market needs at least `today`")
+    for name in ("ladder", "superseded"):
+        spec = raw.get(name)
+        if spec is not None and (not isinstance(spec, dict) or set(_LADDER_KEYS) - set(spec)):
+            raise ValueError(f"golden case {case_id!r}: market.{name} needs {', '.join(_LADDER_KEYS)}")
+    successor = raw.get("successor")
+    if successor is not None and (
+        not isinstance(successor, dict) or {"name", "replaces", "seen"} - set(successor)
+    ):
+        raise ValueError(f"golden case {case_id!r}: market.successor needs name, replaces and seen")
+    try:
+        calendar = salecalendar.entries({"entries": raw["calendar"]}) if raw.get("calendar") else ()
+    except ValueError as exc:
+        raise ValueError(f"golden case {case_id!r}: market.calendar: {exc}") from exc
+    return MarketCase(
+        today=_day(raw["today"], case_id, "market.today"),
+        ladder=raw.get("ladder"),
+        superseded=raw.get("superseded"),
+        successor=successor,
+        calendar=calendar,
+        deadline=_day(raw["deadline"], case_id, "market.deadline") if raw.get("deadline") else None,
+        country=str(raw.get("country") or ""),
+    )
+
+
+def _expected_recommendation(raw: object, case_id: str) -> tuple[str, tuple[str, ...]] | None:
+    """``expected.recommendation``: ``{action, reasons}``, the reasons as leading codes in order."""
+    if raw is None:
+        return None
+    action = str(raw.get("action") or "") if isinstance(raw, dict) else ""
+    if action not in ACTIONS:
+        raise ValueError(
+            f"golden case {case_id!r}: expected.recommendation.action must be one of {ACTIONS}"
+        )
+    codes = tuple(str(code) for code in raw.get("reasons") or ())
+    unknown = [code for code in codes if code not in ORDER]
+    if unknown:
+        raise ValueError(
+            f"golden case {case_id!r}: unknown reason code(s) {unknown}; use {', '.join(ORDER)}"
+        )
+    return action, codes
+
+
 def load_golden(path: Path = DEFAULT_GOLDEN) -> list[GoldenCase]:
     """Load and validate the golden set. Raises ValueError on a malformed file."""
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
@@ -409,6 +561,12 @@ def load_golden(path: Path = DEFAULT_GOLDEN) -> list[GoldenCase]:
                 f"golden case {case_id!r}: expected.discount must be one of {VERDICTS}, "
                 f"got {discount!r}"
             )
+        market = _market(entry.get("market"), case_id)
+        recommendation = _expected_recommendation(expected.get("recommendation"), case_id)
+        if recommendation is not None and (market is None or not entry.get("hunt")):
+            raise ValueError(
+                f"golden case {case_id!r}: expected.recommendation needs a hunt and a market block"
+            )
         cases.append(
             GoldenCase(
                 id=case_id,
@@ -419,6 +577,8 @@ def load_golden(path: Path = DEFAULT_GOLDEN) -> list[GoldenCase]:
                 expected_attrs=_expected_attrs(expected.get("attrs"), case_id),
                 expected_discount=discount,
                 observed=_observed(entry.get("observed"), case_id),
+                market=market,
+                expected_recommendation=recommendation,
             )
         )
     if not cases:
@@ -442,6 +602,7 @@ def evaluate(cases: list[GoldenCase], config: dict[str, Any]) -> EvalResult:
     vocab = merge_vocab(config.get("vocab"))
     results: list[CaseResult] = []
     for case in cases:
+        advice: Recommendation | None = None
         if case.hunt_id:
             hunt = hunts.get(case.hunt_id)
             if hunt is None:
@@ -453,6 +614,8 @@ def evaluate(cases: list[GoldenCase], config: dict[str, Any]) -> EvalResult:
             verdict = judge_hunt(product, hunt, vocab, case.observed)
             attrs = resolve_attrs(product, hunt, vocab)
             discount = read_discount(priced_for(product, hunt), case.observed).verdict
+            if case.market is not None:
+                advice = _recommend_case(case, case.market, product, hunt, vocab, attrs)
         else:
             verdict = judge(case.product, config)
             attrs = extract_attrs(case.product.title, case.product.category, vocab)
@@ -465,9 +628,87 @@ def evaluate(cases: list[GoldenCase], config: dict[str, Any]) -> EvalResult:
                 reasons=verdict.reasons,
                 predicted_attrs=attrs,
                 predicted_discount=discount,
+                recommendation=advice,
             )
         )
     return EvalResult(results)
+
+
+def _golden_ladder(spec: dict, cls: LadderClass, basis: str) -> Ladder:
+    """A ladder with exactly the rungs a case states, on the price's own basis."""
+    count, days = int(spec["observations"]), int(spec["days"])
+    unit = "listing" if basis == LISTING else "own-size"
+    rungs = tuple(
+        Rung(name, p, float(spec[f"p{p}"]), f"p{p} of {count:,} daily {unit} prices over {days} days")
+        for name, p in RUNG_PERCENTILES
+    )
+    return Ladder(
+        cls=cls,
+        observations=count,
+        span_days=days,
+        first_day=None,
+        last_day=None,
+        shops=2,
+        models=2,
+        months=(),
+        enough_data=True,
+        rungs=rungs,
+        basis=basis,
+    )
+
+
+def _recommend_case(
+    case: GoldenCase,
+    market: MarketCase,
+    product: Product,
+    hunt: Hunt,
+    vocab: dict,
+    attrs: dict[str, str],
+) -> Recommendation:
+    """The recommender's answer for a case, from the market its block describes.
+
+    Signals are gathered the way ``dealscout.ask`` gathers them; only the ladders, the
+    successor and the calendar come from the case rather than from the price log.
+    """
+    priced = priced_for(product, hunt)
+    key, _ = product_identity(priced, hunt, vocab)
+    known = catalogue_module.load(hunt.category)
+    basis = SIZE if priced.priced_size else LISTING
+    books: dict[str, dict[LadderClass, Ladder]] = {basis: {}}
+    classes = classes_of(key, known)
+    if classes:
+        for spec, status in ((market.ladder, ""), (market.superseded, "superseded")):
+            if spec is not None:
+                cls = replace(classes[0], status=status) if status else classes[0]
+                books[basis][cls] = _golden_ladder(spec, cls, basis)
+    news = None
+    if market.successor is not None and attrs.get("generation_status") == "current":
+        raw = market.successor
+        news = SuccessorNews(
+            name=str(raw["name"]),
+            replaces=str(raw["replaces"]),
+            seen=_day(raw["seen"], case.id, "market.successor.seen"),
+        )
+    price = priced.price
+    signals = Signals(
+        price=price,
+        today=market.today,
+        category=hunt.category,
+        price_basis=basis,
+        budget=Budget.from_hunt(hunt),
+        ladder=read_ladder(price, basis, books, key, known),
+        superseded=(
+            read_ladder(price, basis, books, key, known, status="superseded") if news else None
+        ),
+        successor=news,
+        discount=read_discount(priced, case.observed),
+        memory=case.observed,
+        windows=relevant_windows(market.calendar, market.today, hunt.category, market.country),
+        stock=StockDepth.of(priced, hunt.sizes_for(priced.brand, priced.title)),
+        deadline=market.deadline,
+        country=market.country,
+    )
+    return recommend(signals)
 
 
 def _pct(value: float | None) -> str:
@@ -490,6 +731,9 @@ def format_scorecard(result: EvalResult) -> str:
         "",
         f"**Discounts pinned:** {result.discount_checked}/{result.total} case(s)  ·  "
         f"**Discount accuracy:** {_pct(result.discount_accuracy)}",
+        "",
+        f"**Recommendations pinned:** {result.recommendation_checked}/{result.total} case(s)  ·  "
+        f"**Recommendation accuracy:** {_pct(result.recommendation_accuracy)}",
         "",
         "## By judge",
         "| judge | cases | correct | band accuracy |",
@@ -559,12 +803,30 @@ def format_scorecard(result: EvalResult) -> str:
     else:
         lines.append("None — every pinned discount was read as pinned.")
 
+    recommendation_misses = result.recommendation_misses()
+    lines += ["", f"## Recommendation misses ({len(recommendation_misses)})"]
+    if recommendation_misses:
+        lines += [
+            "| id | expected | advised | line |",
+            "|----|----------|---------|------|",
+        ]
+        for m in recommendation_misses:
+            action, codes = m.case.expected_recommendation or ("", ())
+            line = m.recommendation.line() if m.recommendation else ""
+            lines.append(
+                f"| {m.case.id} | {action} [{', '.join(codes)}] | {m.recommendation_read} | "
+                f"{line.replace('|', '&#124;')} |"
+            )
+    else:
+        lines.append("None — every pinned recommendation was advised as pinned.")
+
     lines += [
         "",
         "_Scored against config.example.yaml. Grow evals/golden.yaml from real sale "
         "emails — especially cases the judge gets wrong. Pin `expected.attrs` on any case "
-        "that could reach the right band for the wrong reason, and `expected.discount` on "
-        "any whose \"was\" price is worth doubting._",
+        "that could reach the right band for the wrong reason, `expected.discount` on "
+        "any whose \"was\" price is worth doubting, and `expected.recommendation` (with a "
+        "`market:` block) on any whose timing advice matters._",
         "",
     ]
     return "\n".join(lines)
@@ -598,6 +860,12 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="fail if pinned-discount accuracy is below this (also fails when no case pins any)",
     )
+    parser.add_argument(
+        "--min-recommendation-accuracy",
+        type=float,
+        default=None,
+        help="fail if pinned buy/wait/watch accuracy is below this (also fails when no case pins any)",
+    )
     args = parser.parse_args(argv)
 
     cases = load_golden(args.golden)
@@ -610,11 +878,12 @@ def main(argv: list[str] | None = None) -> int:
     args.out.write_text(scorecard, encoding="utf-8")
     logger.info(
         "eval: %d cases (%d hunt), accuracy=%s, deal precision=%s, recall=%s, "
-        "attrs=%s over %d, discounts=%s over %d, misses=%d",
+        "attrs=%s over %d, discounts=%s over %d, recommendations=%s over %d, misses=%d",
         result.total, result.by_kind()["hunt"]["cases"], _pct(result.accuracy),
         _pct(result.deal_precision), _pct(result.deal_recall),
         _pct(result.attr_accuracy), result.attr_checked,
-        _pct(result.discount_accuracy), result.discount_checked, len(result.misses()),
+        _pct(result.discount_accuracy), result.discount_checked,
+        _pct(result.recommendation_accuracy), result.recommendation_checked, len(result.misses()),
     )
 
     step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -628,6 +897,7 @@ def main(argv: list[str] | None = None) -> int:
         ("deal recall", result.deal_recall, args.min_deal_recall),
         ("attribute accuracy", result.attr_accuracy, args.min_attr_accuracy),
         ("discount accuracy", result.discount_accuracy, args.min_discount_accuracy),
+        ("recommendation accuracy", result.recommendation_accuracy, args.min_recommendation_accuracy),
     ]
     # Overall accuracy is a weighted average, so a judge with few cases can regress badly
     # while the blend stays above the floor: with 15 wardrobe and 7 hunt cases, losing two

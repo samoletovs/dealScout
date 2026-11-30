@@ -31,6 +31,11 @@ on:
       # and the honest-discount reading the golden set pins (`discount.py`).
       - "dealscout/variants.py"
       - "dealscout/discount.py"
+      # The buy/wait/watch cases score the recommender, which reads ladders and sale
+      # windows in their own modules' shapes.
+      - "dealscout/recommend.py"
+      - "dealscout/ladder.py"
+      - "dealscout/salecalendar.py"
   pull_request:
     paths:
       - "dealscout/judge.py"
@@ -43,6 +48,9 @@ on:
       - "data/**"
       - "dealscout/variants.py"
       - "dealscout/discount.py"
+      - "dealscout/recommend.py"
+      - "dealscout/ladder.py"
+      - "dealscout/salecalendar.py"
 
 permissions:
   contents: read
@@ -62,6 +70,7 @@ jobs:
         # still pass, because the blended figure is dominated by the wardrobe cases:
         # measured at 91% with two of seven hunt cases failing outright.
         # --min-discount-accuracy gates the pinned fake/genuine discount readings.
+        # --min-recommendation-accuracy gates the pinned buy/wait/watch advice.
         run: >-
           python -m dealscout.eval
           --min-accuracy 0.90
@@ -69,3 +78,4 @@ jobs:
           --min-attr-accuracy 0.90
           --min-kind-accuracy 0.90
           --min-discount-accuracy 0.90
+          --min-recommendation-accuracy 0.90
