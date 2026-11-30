@@ -19,7 +19,7 @@ from dealscout.journal import (
     stock_changes,
     weeks,
 )
-from dealscout.marketlog import DailyPrice, rollups
+from dealscout.marketlog import LISTING, SIZE, DailyPrice, rollups
 
 BOOTS = catalogue.load("football_boots")
 SHOP = "prodirectsport.ie"
@@ -36,9 +36,12 @@ def _row(
     key: str = SUPERFLY_10,
     shop: str = SHOP,
     stock: bool | None = None,
+    basis: str = LISTING,
 ) -> DailyPrice:
     when = day if isinstance(day, date) else START + timedelta(days=day)
-    return DailyPrice(day=when, url=url, source=shop, key=key, price=price, in_stock=stock)
+    return DailyPrice(
+        day=when, url=url, source=shop, key=key, price=price, in_stock=stock, basis=basis
+    )
 
 
 def _series(prices: list[float], **kwargs) -> list[DailyPrice]:
@@ -70,6 +73,63 @@ def test_a_wave_should_need_both_a_share_of_listings_and_a_count() -> None:
     assert shop_days(market(10, 100))[0].wave
     assert not shop_days(market(10, 101))[0].wave  # under 10% of what the shop listed
     assert not shop_days(market(9, 20))[0].wave  # 45%, but only nine listings
+
+
+def test_a_partial_read_should_be_measured_against_the_listings_a_shop_usually_shows() -> None:
+    # A shop that shows 200 listings is read at 30 one day, 12 of them cut: 40% of the
+    # read, 6% of the shop. Pro:Direct, 11 Oct 2026: 18 cuts in a read of 116 of ~413.
+    rows = []
+    for i in range(200):
+        prices = [100.0] * 7 + ([80.0 if i < 12 else 100.0] if i < 30 else [])
+        rows += _series(prices, url=f"u{i}")
+
+    [day] = shop_days(rows)
+
+    assert (day.listed, day.usual, day.cuts, day.wave) == (30, 200, 12, False)
+
+
+def test_a_day_with_half_as_many_raises_as_cuts_should_be_a_repricing_not_a_wave() -> None:
+    # Pro:Direct, 2 Sep 2026: 62 cuts and 34 raises on one day.
+    def market(raised: int) -> list[DailyPrice]:
+        rows = []
+        for i in range(100):
+            after = 80.0 if i < 20 else 120.0 if i < 20 + raised else 100.0
+            rows += _series([100.0, after], url=f"u{i}")
+        return rows
+
+    assert shop_days(market(10))[0].wave  # 20 cuts, 10 raises
+    assert not shop_days(market(11))[0].wave  # 20 cuts, 11 raises
+
+
+def test_cuts_first_seen_after_a_missed_read_should_name_the_previous_read() -> None:
+    rows = [_row(d, 100.0 if d < 3 else 80.0, url=f"u{i}") for i in range(10) for d in (0, 1, 3)]
+
+    [day] = shop_days(rows)
+    text = render_lesson("2026-09", rows, rollups(rows), BOOTS)
+
+    assert (day.day, day.since, day.wave) == (date(2026, 9, 4), date(2026, 9, 2), True)
+    assert "| 4 Sep (since 2 Sep) | prodirectsport.ie | 10 |" in text
+
+
+# ------------------------------------------------------------------------- price basis
+
+
+def test_a_shop_starting_to_price_sizes_should_not_read_as_a_price_change() -> None:
+    # A listing price is the cheapest size; a size's own price is dearer, never a raise.
+    started = _series([100.0] * 12) + [_row(d, 130.0, basis=SIZE) for d in range(12, 15)]
+    # And the other way: a listing price under an earlier own-size low is no new low.
+    stopped = [_row(d, 130.0, basis=SIZE) for d in range(12)] + [_row(12, 100.0)]
+
+    assert shop_days(started) == [] and new_lows(started) == []
+    assert new_lows(stopped) == []
+
+
+def test_stock_should_flip_across_a_change_of_price_basis() -> None:
+    rows = [_row(0, 100.0, stock=True), _row(1, 130.0, stock=False, basis=SIZE)]
+
+    [change] = stock_changes(rows)
+
+    assert (change.kind, change.day) == ("out", date(2026, 9, 2))
 
 
 # --------------------------------------------------------------------------- new lows
@@ -108,7 +168,7 @@ def test_prior_history_should_count_a_day_seen_at_several_shops_once() -> None:
 
     prior = prior_from_rollups(old, START)
 
-    assert prior[SUPERFLY_10] == (150.0, 2)
+    assert prior[(SUPERFLY_10, LISTING)] == (150.0, 2)
     assert new_lows(_series([120.0]), prior=prior) == []  # two days of history, not ten
 
 
@@ -219,6 +279,18 @@ def test_generation_effect_should_compare_the_newest_superseded_with_the_current
     assert generation_effect(rows, BOOTS, min_count=31) == []
 
 
+def test_generation_effect_should_pool_only_listing_prices() -> None:
+    rows = (
+        _series([150.0] * 30, url="sf10")
+        + _series([300.0] * 30, url="sf11", key=SUPERFLY_11)
+        + [_row(d, 400.0, url="sf11-own", key=SUPERFLY_11, basis=SIZE) for d in range(40)]
+    )
+
+    [gap] = generation_effect(rows, BOOTS)
+
+    assert (gap.current_median, gap.current_count) == (300.0, 30)
+
+
 # ------------------------------------------------------------------------------ weeks
 
 
@@ -255,7 +327,7 @@ def test_lesson_should_compare_black_friday_and_state_its_method() -> None:
     assert "## Black Friday 2026 against earlier lows" in text
     assert "Of 30 listings with 10+ days of history before 20 Nov" in text
     assert "## Method and caveats" in text
-    assert "Survivorship" in text and "±2%" in text and "per size" in text
+    assert "Survivorship" in text and "±2%" in text and "cheapest size" in text
 
 
 def test_lesson_should_not_change_when_later_data_arrives() -> None:

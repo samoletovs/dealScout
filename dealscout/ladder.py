@@ -10,18 +10,21 @@ the shops we watch actually charged:
 * **normal**: at or below the median. A typical sale price, nothing more.
 * anything above the median is **high**.
 
-Every rung cites its evidence, e.g. "p10 of 1,156 observations over 94 days". Below a
-minimum count, day span or number of distinct boots, the answer is **not enough data**,
-never a guess and never a silent fall-back to a broader class. The caller decides whether a
-broader ladder is acceptable, and says so.
+Every rung cites its evidence, e.g. "p10 of 1,156 daily listing prices over 94 days".
+Below a minimum count, day span or number of distinct boots, the answer is **not enough
+data**, never a guess and never a silent fall-back to a broader class. The caller decides
+whether a broader ladder is acceptable, and says so.
 
 What the ladder is not:
 
 * **Not a budget.** A household's ceilings (``price.never_above`` in config) still decide.
   The ladder says where a price sits in the market. The config says what this family pays.
-* **Not per size yet.** The log records listing-level prices, the lowest a listing showed
-  that day, so a ladder price may belong to a size nobody here wears. :data:`BASIS` says
-  so on every ladder, until per-size prices (roadmap 0.5) feed it.
+* **Not two kinds of price at once.** A ladder is built on one price basis
+  (:data:`~dealscout.marketlog.BASES`). The default, ``listing``, is the lowest price a
+  listing showed that day, which for a shop that prices sizes separately is its cheapest
+  size and may belong to a size nobody here wears. ``size`` is the own price of a size
+  the logging hunt asked for (roadmap 0.5). Pooling them would let one kind pass for the
+  other, so :attr:`Ladder.basis_note` says on every ladder which one it is.
 
 It is pure. It reads :class:`~dealscout.marketlog.Rollup` histograms, which merge exactly
 across months, shops and boot identities, and it touches no file except through
@@ -38,7 +41,15 @@ from pathlib import Path
 
 from . import catalogue as catalogue_module
 from .catalogue import ADULT_FLAGSHIP, JUNIOR_FLAGSHIP, TAKEDOWN, Catalogue
-from .marketlog import UNKNOWN, Rollup, generation_status, key_attrs, load_rollups
+from .marketlog import (
+    LISTING,
+    SIZE,
+    UNKNOWN,
+    Rollup,
+    generation_status,
+    key_attrs,
+    load_rollups,
+)
 
 CANT_MISS = "cant-miss"
 GOOD = "good"
@@ -65,11 +76,20 @@ MIN_MODELS = 2
 MIN_SHOPS = 2
 DEFAULT_MONTHS = 6
 
-BASIS = (
-    "listing price: the lowest price a listing showed that day, one price per listing per "
-    "day, pooled across shops and colourways. Not yet the price of a given size: per-size "
-    "prices arrive with roadmap 0.5."
-)
+#: What each price basis means, printed with every ladder built on it.
+BASIS_NOTES: dict[str, str] = {
+    LISTING: (
+        "listing price: the lowest price a listing showed that day, one price per listing "
+        "per day, pooled across shops and colourways. Where a shop prices sizes separately "
+        "this is its cheapest size, which may be a size nobody here wears."
+    ),
+    SIZE: (
+        "own-size price: the price of a size the logging hunt asked for, read with that "
+        "size's own stock (roadmap 0.5), one price per listing per day. Which sizes is not "
+        "published."
+    ),
+}
+_BASIS_WORDS = {LISTING: "listing", SIZE: "own-size"}
 
 _CENT = 0.005
 _TIER_WORDS = {ADULT_FLAGSHIP: "adult flagship", JUNIOR_FLAGSHIP: "junior flagship"}
@@ -163,7 +183,7 @@ class Ladder:
     """
 
     cls: LadderClass
-    observations: int
+    observations: int  # daily prices: one per listing per day
     span_days: int
     first_day: date | None
     last_day: date | None
@@ -173,7 +193,12 @@ class Ladder:
     enough_data: bool
     reason: str = ""
     rungs: tuple[Rung, ...] = ()
-    basis: str = BASIS
+    basis: str = LISTING
+
+    @property
+    def basis_note(self) -> str:
+        """What this ladder's prices are, in words."""
+        return BASIS_NOTES.get(self.basis, self.basis)
 
     def rung(self, name: str) -> Rung | None:
         """The named rung, or None when the ladder has no rungs."""
@@ -237,24 +262,26 @@ def build(
     catalogue: Catalogue | None,
     *,
     months: Iterable[str] | None = None,
+    basis: str = LISTING,
     min_observations: int = MIN_OBSERVATIONS,
     min_span_days: int = MIN_SPAN_DAYS,
     min_models: int = MIN_MODELS,
     min_shops: int = MIN_SHOPS,
 ) -> dict[LadderClass, Ladder]:
-    """A ladder for every class the rollups reach, restricted to ``months`` if given.
+    """A ladder for every class the rollups reach, on one price ``basis``.
 
-    Each rollup feeds all four of its classes (see :func:`classes_of`).
+    Restricted to ``months`` if given. Rollups on any other basis are left out, never
+    pooled in. Each rollup feeds all four of its classes (see :func:`classes_of`).
     """
     wanted = frozenset(months) if months is not None else None
     grouped: dict[LadderClass, list[Rollup]] = {}
     for row in rows:
-        if wanted is not None and row.month not in wanted:
+        if row.basis != basis or (wanted is not None and row.month not in wanted):
             continue
         for cls in classes_of(row.key, catalogue):
             grouped.setdefault(cls, []).append(row)
     return {
-        cls: _ladder(cls, members, min_observations, min_span_days, min_models, min_shops)
+        cls: _ladder(cls, members, basis, min_observations, min_span_days, min_models, min_shops)
         for cls, members in sorted(grouped.items())
     }
 
@@ -262,6 +289,7 @@ def build(
 def _ladder(
     cls: LadderClass,
     rows: Sequence[Rollup],
+    basis: str,
     min_observations: int,
     min_span_days: int,
     min_models: int,
@@ -284,11 +312,12 @@ def _ladder(
         models=models,
         months=tuple(sorted({row.month for row in rows})),
         enough_data=False,
+        basis=basis,
     )
 
     shortfalls = []
     if observations < min_observations:
-        shortfalls.append(f"{observations:,} observations (needs {min_observations:,})")
+        shortfalls.append(f"{observations:,} daily prices (needs {min_observations:,})")
     if span_days < min_span_days:
         shortfalls.append(f"{span_days} days of data (needs {min_span_days})")
     if models < min_models:
@@ -298,12 +327,13 @@ def _ladder(
     if shortfalls:
         return replace(base, reason="not enough data: " + "; ".join(shortfalls))
 
+    unit = f"daily {_BASIS_WORDS.get(basis, basis)} prices"
     rungs = tuple(
         Rung(
             name=name,
             percentile=p,
             ceiling=percentile(histogram, p),
-            evidence=f"p{p} of {observations:,} observations over {span_days} days",
+            evidence=f"p{p} of {observations:,} {unit} over {span_days} days",
         )
         for name, p in RUNG_PERCENTILES
     )
@@ -345,18 +375,20 @@ def load_book(
     *,
     as_of: str | None = None,
     months: int = DEFAULT_MONTHS,
+    basis: str = LISTING,
 ) -> dict[LadderClass, Ladder]:
     """The ladder book from the journal's stored rollups, over the trailing ``months``.
 
-    ``as_of`` defaults to the newest month the rollups hold. ``catalogue`` defaults to the
-    football-boot catalogue, which is the only category the log observes today.
+    One price ``basis`` per book. ``as_of`` defaults to the newest month the rollups hold.
+    ``catalogue`` defaults to the football-boot catalogue, which is the only category the
+    log observes today.
     """
     rows = load_rollups(journal_dir / "rollups")
     if not rows:
         return {}
     catalogue = catalogue if catalogue is not None else catalogue_module.load("football_boots")
     as_of = as_of or max(row.month for row in rows)
-    return build(rows, catalogue, months=trailing_months(as_of, months))
+    return build(rows, catalogue, months=trailing_months(as_of, months), basis=basis)
 
 
 def _eur(value: float) -> str:

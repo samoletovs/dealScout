@@ -24,7 +24,7 @@ from dealscout.ladder import (
     percentile,
     trailing_months,
 )
-from dealscout.marketlog import Rollup, write_rollups
+from dealscout.marketlog import LISTING, SIZE, Rollup, write_rollups
 
 BOOTS = catalogue.load("football_boots")
 SUPERFLY_10 = "nike/mercurial superfly/10/adult-flagship/fg/adult/unknown/unknown/unknown"
@@ -43,9 +43,11 @@ def _rollup(
     month: str = "2026-10",
     first: date = date(2026, 10, 1),
     last: date = date(2026, 10, 31),
+    basis: str = LISTING,
 ) -> Rollup:
     values = sorted(prices)
     return Rollup(
+        basis=basis,
         month=month,
         key=key,
         shop=shop,
@@ -86,7 +88,21 @@ def test_rungs_should_sit_at_p10_p25_p50_and_cite_their_evidence() -> None:
         (GOOD, 120.0),
         (NORMAL, 140.0),
     ]
-    assert ladder.rung(CANT_MISS).evidence == "p10 of 100 observations over 30 days"
+    assert ladder.rung(CANT_MISS).evidence == "p10 of 100 daily listing prices over 30 days"
+
+
+def test_a_ladder_should_be_built_on_one_price_basis_only() -> None:
+    own_size = [
+        _rollup(SUPERFLY_10, {200.0: 50}, basis=SIZE),
+        _rollup(VAPOR_16, {220.0: 50}, shop="unisportstore.com", basis=SIZE),
+    ]
+
+    listing = build(_superseded_market() + own_size, BOOTS)[NIKE_SUPERSEDED]
+    sized = build(_superseded_market() + own_size, BOOTS, basis=SIZE)[NIKE_SUPERSEDED]
+
+    assert [r.ceiling for r in listing.rungs] == [90.0, 120.0, 140.0]
+    assert listing.basis_note.startswith("listing price")
+    assert sized.rung(CANT_MISS).evidence == "p10 of 100 daily own-size prices over 30 days"
 
 
 @pytest.mark.parametrize(
@@ -104,7 +120,7 @@ def test_place_should_name_the_cheapest_rung_a_price_reaches(price: float, rung:
     [
         (
             [_rollup(SUPERFLY_10, {90.0: 20}), _rollup(VAPOR_16, {150.0: 20}, shop="b")],
-            "40 observations (needs 50)",
+            "40 daily prices (needs 50)",
         ),
         (
             [

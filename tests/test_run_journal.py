@@ -58,6 +58,7 @@ def _observations(first: date, days: int, *, size: str = "") -> list[Observation
                     in_stock=(d + i) % 5 != 0,
                     boot_key=KEY,
                     size=size,
+                    size_priced=bool(size) and i == 0,
                 )
             )
     return rows
@@ -197,7 +198,8 @@ def test_the_journal_should_never_publish_the_sizes_a_hunt_asked_for(
         p.read_text(encoding="utf-8") for p in (data_branch / "journal").rglob("*") if p.is_file()
     ]
 
-    assert written and not any("44.5" in text or '"size"' in text for text in written)
+    assert written and not any("44.5" in text or '"size":' in text for text in written)
+    assert any('"basis": "size"' in text for text in written)  # own-size prices were journalled
 
 
 def test_closed_months_should_end_with_the_last_month_that_has_ended() -> None:

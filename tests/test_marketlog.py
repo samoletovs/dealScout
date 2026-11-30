@@ -12,7 +12,10 @@ import pytest
 from dealscout import catalogue
 from dealscout.marketlog import (
     COMMIT_MARKER,
+    LISTING,
+    SIZE,
     HistoryUnavailable,
+    Rollup,
     daily_minima,
     generation_status,
     harvest,
@@ -40,6 +43,7 @@ def _obs(
     in_stock: bool | None = None,
     month: int = 11,
     size: str = "",
+    size_priced: bool = False,
 ) -> Observation:
     return Observation(
         url=url,
@@ -49,6 +53,7 @@ def _obs(
         in_stock=in_stock,
         boot_key=key,
         size=size,
+        size_priced=size_priced,
     )
 
 
@@ -243,6 +248,25 @@ def test_rollups_should_summarise_identity_shop_and_month_in_daily_prices() -> N
     assert (row.count, row.days, row.listings) == (3, 2, 2)
     assert (row.low, row.median, row.high) == (140.0, 140.0, 160.0)
     assert row.prices == ((140.0, 2), (160.0, 1))
+
+
+def test_a_listing_price_and_a_sizes_own_price_should_stay_apart_in_the_record() -> None:
+    # The listing's cheapest size and the wanted size's own price are different
+    # measurements of one listing on one day: neither may become the other's daily minimum.
+    daily = daily_minima([_obs(1, 120.0), _obs(1, 150.0, hour=17, size="44.5", size_priced=True)])
+
+    rows = rollups(daily)
+
+    assert [(d.basis, d.price) for d in daily] == [(LISTING, 120.0), (SIZE, 150.0)]
+    assert [(r.basis, r.low) for r in rows] == [(LISTING, 120.0), (SIZE, 150.0)]
+
+
+def test_a_rollup_stored_before_prices_had_a_basis_should_read_as_a_listing_price() -> None:
+    [row] = rollups(daily_minima([_obs(1, 120.0)]))
+    stored = json.loads(row.to_json())
+    del stored["basis"]
+
+    assert Rollup.from_dict(stored) == row
 
 
 def test_write_rollups_should_never_replace_a_month_with_less_data(tmp_path: Path) -> None:
