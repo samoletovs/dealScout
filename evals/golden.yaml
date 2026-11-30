@@ -1118,7 +1118,8 @@ cases:
   - id: rec-a-deadline-overrides-the-clearance-wait
     note: >-
       The successor case, needed for Christmas: a clearance with no date cannot be waited
-      for by then.
+      for by then. The deadline only takes the wait away; the good rung is what makes it a
+      buy (a dear price would be watched).
     hunt: boots-junior
     product:
       title: "adidas Kids Predator 26 Elite FG"
@@ -1140,7 +1141,7 @@ cases:
       successor: { name: "Predator 27", replaces: "Predator 26", seen: 2026-12-03 }
     expected:
       band: good
-      recommendation: { action: buy, reasons: [deadline, successor] }
+      recommendation: { action: buy, reasons: [deadline, ladder] }
 
   - id: rec-a-dated-sale-ahead-is-waited-for
     note: >-
