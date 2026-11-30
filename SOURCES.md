@@ -304,8 +304,10 @@ does not lend this product its low when a link to its own page comes before its 
 when it is printed outside that block. A struck-through or old-marked amount counts as the
 box's own only when the marked element prints it itself and it is above the price. A line
 of words alone (a VAT note) does not end the block. Three layouts remain blind spots. Two
-can still lend a same-priced product's low: one printed *above* the price box, and one
-inside the price block with no link before its price. The third, a link between two
+can still lend another product's low. One is a same-priced product printed *above* the
+price box. The other is a product printed inside the price block itself, close under this
+product's price, when every amount it prints could be the box's own: this price with no
+link before it, or only struck amounts above this price. The third, a link between two
 printings of the price (a sticky bar above the box, an add-to-cart button before a "Total"
 line), hides the box's low: no reading, never a wrong one.
 Feeds carry no such field in the payloads read today (Shopify `products.json`, sportland's

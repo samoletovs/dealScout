@@ -36,10 +36,12 @@ This module finds it in a page's visible text and nothing else. The rules:
   this one its low when a link to its own page comes before its price, or when it is
   printed outside the low's price block. A price printed twice within one box (Shopify's
   Dawn theme prints a hidden regular price before the sale price) is still one box. Three
-  blind spots remain. A same-priced product printed *above* the price box, or inside the
-  price block with no link before its price, could still lend its low. A link between two
-  printings of the price (a sticky bar above the box, an add-to-cart button before a
-  "Total" line) makes the box's low unreadable, which costs a reading but never invents one.
+  blind spots remain. Two can still lend another product's low: a same-priced product
+  printed *above* the price box, and a product inside the price block whose every amount
+  could be the box's own (this price with no link before it, or only struck amounts above
+  this price). A link between two printings of the price (a sticky bar above the box, an
+  add-to-cart button before a "Total" line) makes the box's low unreadable, which costs a
+  reading but never invents one.
 * **Two lows claiming the same price is no answer.** The page is ambiguous, so it reads as
   nothing.
 
