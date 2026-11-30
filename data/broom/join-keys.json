@@ -1,7 +1,7 @@
 {
   "_note": "Derived from data/football_boots.yaml — never edit by hand. Published so a consumer in another repository can verify it only names boots this classifier knows, and does not restate year/status/launch_rrp_eur, which the catalogue owns. If this disagrees with the catalogue, the catalogue is right.",
   "last_verified": "2026-11",
-  "generated_from": "sha256:0a55020e727b2dd3f6007dbc5c6ccdb697031039b7d21e605fdcfa3a9006a361",
+  "generated_from": "sha256:4e5cfc20425fa4be1ca7061dfb81f23addd8063bef84314907ad8bf81db0f1a6",
   "generations": [
     {
       "brand": "adidas",

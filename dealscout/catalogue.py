@@ -217,6 +217,11 @@ class Catalogue:
     #: order at the end of :meth:`normalise`. Defaulted so a hand-built Catalogue — and
     #: every catalogue that needs no repairs — stays valid without naming them.
     title_rewrites: tuple[tuple[str, str], ...] = ()
+    #: Names that contain a junior marker but are not an audience ("vini jr"), removed
+    #: before the markers are read.
+    junior_false_friends: tuple[str, ...] = ()
+    #: Words that rule out inferring a junior boot from its RRP (indoor, turf, "adult").
+    rrp_inference_blockers: tuple[str, ...] = ()
     #: Expected successors of current generations, already checked against this catalogue
     #: by :func:`build`. Empty for a catalogue that expects none.
     successors: tuple[Successor, ...] = ()
@@ -253,7 +258,17 @@ class Catalogue:
         return re.sub(r"\s+", " ", text).strip()
 
     def is_junior(self, normalised: str) -> bool:
-        return any(_compiled_token(m).search(normalised) for m in self.junior_markers)
+        """Whether a normalised title says the boot is for a child.
+
+        Names that merely contain a marker ("vini jr", "kids of immigrants") are taken out
+        first, so a signature line or a collaboration cannot make an adult boot junior.
+        """
+        text = self._strip(normalised, self.junior_false_friends)
+        return any(_compiled_token(m).search(text) for m in self.junior_markers)
+
+    def says_junior(self, title: str) -> bool:
+        """:meth:`is_junior` for a raw title, for readers that do not normalise one."""
+        return self.is_junior(self.normalise(title))
 
     # -- lookup ----------------------------------------------------------------------
 
@@ -388,7 +403,11 @@ class Catalogue:
         bands = spec.get("rrp_bands") or {}
         tier = self._tier_from(flagship_at, takedown_at, self.is_junior(normalised))
         note = str(generation.get("note") or "") if generation else ""
-        if tier == ADULT_FLAGSHIP and self._priced_as_junior(rrp, bands):
+        if (
+            tier == ADULT_FLAGSHIP
+            and self._priced_as_junior(rrp, bands)
+            and not any(_compiled_token(w).search(normalised) for w in self.rrp_inference_blockers)
+        ):
             tier = JUNIOR_FLAGSHIP
             note = "junior inferred from RRP — the title carries no junior marker"
 
@@ -543,6 +562,8 @@ def build(data: dict[str, Any]) -> Catalogue:
             str(k).lower(): str(v) for k, v in (data.get("roman_numerals") or {}).items()
         },
         title_rewrites=tuple(rewrites),
+        junior_false_friends=_as_tuple(data.get("junior_false_friends")),
+        rrp_inference_blockers=_as_tuple(data.get("rrp_inference_blockers")),
     )
     return replace(catalogue, successors=_successors(catalogue))
 

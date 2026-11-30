@@ -60,7 +60,34 @@ source: >-
 # as though it were a €280 adult one.
 junior_markers:
   [kids, kid, junior, juniors, jr, j, youth, youths, "(gs)", "(ps)", "(td)",
-   children, childrens, child, boys, girls, infant, infants]
+   children, childrens, child, boys, girls, infant, infants,
+   preschool, preschoolers, toddler, toddlers]
+# The last four are Nike's "(PS)" and "(TD)" spelled out, the way Voetbalshop writes them.
+# Its toddler boots were keyed with no audience at all, and one preschool boot read as
+# junior only because its name contained "Vinicius Jr" (see below).
+
+# Names that contain a junior marker and say nothing about who the boot is for. Each is
+# removed before the markers above are read. Without this, "Jr" in "Vini Jr" (Vinícius
+# Júnior's signature line) and "Kids" in "Kids of Immigrants" (a Nike collaboration) made
+# adult Elites at €270-280 into junior flagships. Measured in the price log on 2026-11-30:
+# adult listings at Pro:Direct, Fútbol Emotion and Voetbalshop were keyed as junior. A
+# junior boot from the same line keeps its own marker ("Nike Kids … x Vini Jr", "Nike Jr.
+# … Vini Jr."), so it stays junior. Accented spellings are listed as written, because
+# normalising turns "Júnior" into "j nior", and the stray "j" would read as adidas's junior
+# suffix. "Neymar Jr" is not in the log yet; it is the same kind of name.
+junior_false_friends:
+  [vini jr, vinicius jr, vinícius jr, vinicius junior, vinícius júnior, neymar jr,
+   kids of immigrants]
+
+# Words that rule out reading a junior boot from its RRP (`_priced_as_junior`). The
+# `rrp_bands` below were measured on outdoor boots, and an indoor or turf "Elite" is a
+# cheaper construction whose ADULT RRP sits inside the outdoor junior band. Pro:Direct's
+# Diadora Brasil Sala Elite Indoor and New Balance 442 v3 Elite Turf, both sold as adult
+# boots, were logged as junior flagships that way. A shop that writes "adult" or "mens"
+# outright rules it out too: an explicit statement beats the least trustworthy number on
+# the page. This is the same rule that lets a junior marker beat an adult-looking price.
+rrp_inference_blockers:
+  [adult, adults, mens, men, womens, women, senior, indoor, sala, futsal, ic, turf, tf]
 
 # --- Retailer title rewrites, applied at the end of normalisation ---------------------
 #

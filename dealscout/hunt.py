@@ -209,6 +209,10 @@ def attrs_from_title(
         derived.update(reading.as_attrs())
         if reading.brand:
             derived.setdefault("brand", reading.brand)
+        # The vocabulary reads "jr" in "Vini Jr" as an audience. The catalogue knows the
+        # names that only look like one, so a junior `fit` it cannot confirm is dropped.
+        if derived.get("fit") == "junior" and not known.says_junior(title):
+            derived.pop("fit")
     return derived
 
 

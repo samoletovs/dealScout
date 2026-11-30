@@ -734,3 +734,55 @@ def test_a_number_fused_to_a_word_should_still_count_as_stated():
     reading = classify("adidas adiPure 11Pro FG", CATEGORY)
 
     assert (reading.generation, reading.status) == ("", "")
+
+
+# ------------------------------------------- names that only look like an audience (S6a)
+#
+# Found by running the journal over the whole price log: adult signature and collaboration
+# Elites at €270-280 were keyed as junior flagships, so the junior Vapor 17 Elite FG and
+# Tiempo Elite FG identities held nothing but adult boots.
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Nike Air Zoom Mercurial Vapor XVII Elite x Vini Jr Firm Ground",  # Pro:Direct
+        "Nike Air Zoom Mercurial Vapor 17 Elite FG Vini Jr.",  # Fútbol Emotion
+        "Nike Mercurial Vapor 17 Vinicius Jr Elite Gras Football Boots (FG)",  # Voetbalshop
+        "Nike Mercurial Vapor 17 Elite FG Vinícius Júnior",  # accents leave a stray "j"
+        "Nike Tiempo Maestro x Kids of Immigrants Elite FG",
+        "Puma Future Ultimate Neymar Jr FG/AG",
+    ],
+)
+def test_a_name_containing_a_junior_marker_should_not_make_an_adult_boot_junior(title):
+    assert _tier(title) == ADULT_FLAGSHIP
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Nike Kids Air Zoom Mercurial Vapor XVI Elite x Vini Jr FG",
+        "Nike Jr. Mercurial Vapor 16 Elite FG Vini Jr.",
+        "NIKE JR MERCURIAL VAPOR 16 ELITE FG",
+        "Kids' Superfly 10 Elite Firm Ground Football Boots",
+        "Nike Mercurial Superfly 10 Elite FG (GS)",
+        "jr mercurial vapor 16 elite fg black chrome",  # a jr- handle read back from a slug
+        "adidas Predator Elite FG J",  # adidas's own junior suffix, the bare "j"
+    ],
+)
+def test_the_real_junior_forms_should_still_read_junior(title):
+    assert _tier(title) == JUNIOR_FLAGSHIP
+
+
+@pytest.mark.parametrize(
+    ("title", "rrp"),
+    [
+        # Both sold as adult boots at Pro:Direct, and keyed junior from their RRP alone:
+        # the bands were measured on outdoor boots, and indoor and turf shoes cost less.
+        ("Diadora Brasil Sala Elite Indoor - Milano Red/White/Black", 130.0),
+        ("New Balance 442 v3 Elite Turf - NB 103", 110.0),
+        ("adidas Predator Elite FG - Adult Boots", 130.0),
+    ],
+)
+def test_a_price_should_not_make_an_indoor_turf_or_stated_adult_boot_junior(title, rrp):
+    assert _tier(title, rrp=rrp) == ADULT_FLAGSHIP
