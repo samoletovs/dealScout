@@ -169,8 +169,8 @@ async def run(
             prior=prior,
             seen_before=seen,
         )
-        write_atomic(path, text)
-        outcome.lessons.append(month)
+        if write_atomic(path, text):
+            outcome.lessons.append(month)
     write_atomic(journal_dir / "README.md", JOURNAL_README)
     write_atomic(journal_dir / ".gitignore", JOURNAL_GITIGNORE)
 

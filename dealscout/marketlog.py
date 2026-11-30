@@ -617,7 +617,7 @@ def load_rollups_file(path: Path) -> list[Rollup]:
 
 @dataclass(frozen=True)
 class RollupWrite:
-    """Which months were written, and which were kept because the new data was thinner."""
+    """Which months changed on disk, and which were kept because the new data was thinner."""
 
     written: tuple[str, ...] = ()
     kept: tuple[str, ...] = ()
@@ -662,8 +662,8 @@ def write_rollups(directory: Path, rows: Sequence[Rollup], *, rebuild: bool = Fa
         body = "".join(
             r.to_json() + "\n" for r in sorted(month_rows, key=lambda r: (r.key, r.shop))
         )
-        write_atomic(path, body)
-        written.append(month)
+        if write_atomic(path, body):
+            written.append(month)
     return RollupWrite(tuple(written), tuple(kept))
 
 
@@ -678,11 +678,14 @@ def _covers(fresh: Rollup | None, stored: Rollup) -> bool:
     )
 
 
-def write_atomic(path: Path, text: str) -> None:
-    """Write a file so that a crash leaves the old version or the new one, never half."""
+def write_atomic(path: Path, text: str) -> bool:
+    """Write a file so that a crash leaves the old version or the new one, never half.
+
+    Returns False, and touches nothing, when the file already holds exactly ``text``.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() and path.read_text(encoding="utf-8") == text:
-        return
+        return False
     handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as stream:
@@ -691,3 +694,4 @@ def write_atomic(path: Path, text: str) -> None:
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
+    return True
