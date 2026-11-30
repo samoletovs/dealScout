@@ -22,6 +22,7 @@ from dealscout.models import Change, Hunt, Product, Verdict
 from dealscout.notify import render_hunt_report, render_shortlist, tier_phrase
 from dealscout.pricehistory import parse_boot_key
 from dealscout.scout import title_confirms, title_plausible
+from dealscout.spec import merge_vocab
 
 BOOTS = {
     "id": "boots-junior",
@@ -323,3 +324,19 @@ def test_an_adult_signature_elite_should_not_pool_with_junior_boots_in_the_price
     key, _ = product_identity(boot, _hunt())
 
     assert parse_boot_key(key)["audience"] == "adult"
+
+
+def test_an_accented_signature_name_should_not_give_an_adult_takedown_a_junior_fit():
+    attrs = attrs_from_title("Nike Mercurial Vapor 16 Academy Vinícius Júnior FG", "football_boots")
+
+    assert "fit" not in attrs
+
+
+def test_a_config_s_own_junior_word_should_survive_the_false_friend_check():
+    # A private config may replace the vocabulary (merge_vocab). Its words must still count,
+    # alongside a false friend in the same title.
+    vocab = merge_vocab({"football_boots": {"fit": {"junior": ["jr", "bērnu"]}}})
+
+    attrs = attrs_from_title("adidas Predator Club Vini Jr bērnu futbola apavi", "football_boots", vocab)
+
+    assert attrs["fit"] == "junior"

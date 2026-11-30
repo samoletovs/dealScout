@@ -116,8 +116,8 @@ DEFAULT_VOCAB: dict[str, dict[str, dict[str, list[str]]]] = {
             "tiempo emerald": ["emerald"],
         },
         "fit": {
-            # "jr" also matches a name ("Vini Jr"). For football boots the catalogue's
-            # `junior_false_friends` vetoes that reading (hunt.attrs_from_title).
+            # "jr" also matches a name ("Vini Jr"). For football boots a junior reading must
+            # survive without the catalogue's `junior_false_friends` (hunt.attrs_from_title).
             "junior": [
                 "jr",
                 "junior",
