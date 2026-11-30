@@ -152,6 +152,8 @@ class SaleEvent:
     categories: tuple[str, ...]
     url: str
     source: str = ""  # sender address / domain
+    phase: str = "unknown"  # early | main | late | unknown (newsletters.sale_phase)
+    phase_evidence: str = ""  # the words that decided the phase, as the email put them
 
 
 def _tuple(value: object) -> tuple[str, ...]:

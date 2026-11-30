@@ -1,0 +1,398 @@
+# The sale calendar: EU and Latvian sale windows, with typical depth and a source for each.
+#
+# Read by dealscout/salecalendar.py. The shortlist email prints the next six weeks from
+# here, one line per window, each linking its source. Fields:
+#
+#   when        exactly one of
+#                 rule:   a window computed each year (see RULES in salecalendar.py),
+#                         with days: its length;
+#                 annual: {start: "MM-DD", end: "MM-DD" | null}, the same every year;
+#                         null means only the start is recorded;
+#                 dates:  [{start: YYYY-MM-DD, end: YYYY-MM-DD | null}], one-off windows.
+#   label       shown instead of computed dates when those are approximate
+#   depth       pct: [low, high] percent off, or unknown; says: the phrase a reader sees
+#   categories  all, football_boots, menswear: which emails the entry belongs in
+#
+# Depth: no EU retailer publishes markdown depth by phase. Where an end-of-season sale has
+# no figure of its own, the entry uses the practical ladder from the research ("first cut
+# −20…30%, second cut −40…50% two or three weeks later", docs/market/01 §3) and says
+# "usual ladder", so it never reads as a measurement of that market. Otherwise depth is
+# unknown.
+#
+# Every entry carries source, evidence and last_verified (see README.md). Research date
+# 2026-11-29; page fetches were blocked during it, so "V" means a dated excerpt. Sale dates
+# rot every season: re-check quarterly. The tests fail once an entry is 120 days old.
+
+entries:
+  # --- Statutory and traditional end-of-season sales ---------------------------------
+  - id: fr-soldes-winter
+    name: "France: winter soldes"
+    market: FR
+    categories: [all]
+    when: {rule: france-winter-soldes, days: 28}
+    depth: {pct: [20, 50], says: "usual ladder: −20…30% first, −40…50% later"}
+    note: >-
+      Statutory, four weeks. Starts the second Wednesday of January, or the first when
+      the second falls after the 12th. Online follows the same dates; ventes privées open
+      7–14 days earlier. Sandro and A.P.C. start their sales with it.
+    evidence: V
+    source:
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#5-buying-clock-menswear
+    last_verified: 2026-11-29
+
+  - id: fr-soldes-summer
+    name: "France: summer soldes"
+    market: FR
+    categories: [all]
+    when: {rule: france-summer-soldes, days: 28}
+    depth: {pct: [20, 50], says: "usual ladder: −20…30% first, −40…50% later"}
+    note: >-
+      Statutory, four weeks. Starts the last Wednesday of June, or the penultimate when the
+      last falls after the 28th. Ventes privées open 7–14 days earlier.
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+    last_verified: 2026-11-29
+
+  - id: it-saldi-winter-2027
+    name: "Italy: winter saldi"
+    market: IT
+    categories: [all]
+    when: {dates: [{start: 2027-01-05, end: 2027-03-05}]}
+    label: "from 5 Jan"
+    depth: {pct: [20, 50], says: "usual ladder: −20…30% first, −40…50% later"}
+    note: >-
+      Regional, up to 60 days; Lombardy runs to 5 Mar. Some regions ban promotions before
+      the sale.
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+    last_verified: 2026-11-29
+
+  - id: it-saldi-summer
+    name: "Italy: summer saldi"
+    market: IT
+    categories: [all]
+    when: {annual: {start: "07-01", end: null}}
+    label: "from early July"
+    depth: {pct: [20, 50], says: "usual ladder: −20…30% first, −40…50% later"}
+    note: "Each region sets its own start, up to 60 days."
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+    last_verified: 2026-11-29
+
+  - id: es-rebajas-winter
+    name: "Spain: winter rebajas"
+    market: ES
+    categories: [all]
+    when: {annual: {start: "01-07", end: "02-28"}}
+    label: "from about 7 Jan"
+    depth: {pct: [20, 50], says: "usual ladder: −20…30% first, −40…50% later"}
+    note: "Free timing; traditionally about 7 Jan. El Corte Inglés ran 7 Jan – 28 Feb 2026."
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+    last_verified: 2026-11-29
+
+  - id: es-rebajas-summer
+    name: "Spain: summer rebajas"
+    market: ES
+    categories: [all]
+    when: {annual: {start: "07-01", end: null}}
+    label: "from about 1 Jul"
+    depth: {pct: [20, 50], says: "usual ladder: −20…30% first, −40…50% later"}
+    note: "Free timing; traditionally about 1 Jul."
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+    last_verified: 2026-11-29
+
+  - id: be-soldes-winter
+    name: "Belgium: winter sales (rules in flux)"
+    market: BE
+    categories: [all]
+    when: {annual: {start: "01-02", end: "01-31"}}
+    label: "nominally 2–31 Jan"
+    depth: {pct: [20, 50], says: "usual ladder: −20…30% first, −40…50% later"}
+    note: "Nominal dates; a 2026 court ruling put the Belgian sale system in flux."
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+    last_verified: 2026-11-29
+
+  - id: be-soldes-summer
+    name: "Belgium: summer sales (rules in flux)"
+    market: BE
+    categories: [all]
+    when: {annual: {start: "07-01", end: "07-31"}}
+    label: "nominally 1–31 Jul"
+    depth: {pct: [20, 50], says: "usual ladder: −20…30% first, −40…50% later"}
+    note: "Nominal dates; a 2026 court ruling put the Belgian sale system in flux."
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+    last_verified: 2026-11-29
+
+  - id: nordic-mellandagsrea
+    name: "Nordics: mellandagsrea"
+    market: Nordics
+    categories: [all]
+    when: {annual: {start: "12-26", end: null}}
+    depth: {pct: unknown, says: "depth not recorded"}
+    note: >-
+      Sales from 26 December. In Sweden, stepwise cuts must quote the price before the
+      first cut.
+    evidence: B
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+    last_verified: 2026-11-29
+
+  - id: lv-winter-clearance
+    name: "Latvia: winter clearance (working assumption)"
+    market: LV
+    categories: [all]
+    when: {annual: {start: "12-21", end: "01-31"}}
+    label: "late Dec – Jan"
+    depth: {pct: unknown, says: "depth not recorded"}
+    note: >-
+      Latvia has no statutory sale calendar and the exact dates are unverified.
+      Stradivarius LV already showed a winter-sale page on 29 Nov 2026. Shops must show
+      the lowest price of the previous 30 days.
+    evidence: I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#5-price-comparison-and-local-sale-timing
+    last_verified: 2026-11-29
+
+  - id: lv-summer-clearance
+    name: "Latvia: summer clearance (working assumption)"
+    market: LV
+    categories: [all]
+    when: {annual: {start: "06-25", end: "07-31"}}
+    label: "late Jun – Jul, after Jāņi"
+    depth: {pct: unknown, says: "depth not recorded"}
+    note: "Latvia has no statutory sale calendar and the exact dates are unverified."
+    evidence: I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#5-price-comparison-and-local-sale-timing
+    last_verified: 2026-11-29
+
+  # --- Global events -----------------------------------------------------------------
+  - id: black-friday
+    name: "Black Friday"
+    market: EU
+    categories: [all]
+    when: {rule: black-friday, days: 1}
+    depth: {pct: [8, 25.5], says: "average saving 8–25.5% (DE, SE, NO)"}
+    note: >-
+      A deadline, not the low. In our boot log 68% of boots were already at their earlier
+      low and 21% set a new one; buy only at or below your own recorded low. Date rule:
+      the day after the fourth Thursday of November.
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#4-when-prices-are-actually-lowest
+    last_verified: 2026-11-29
+
+  - id: cyber-monday
+    name: "Cyber Monday"
+    market: EU
+    categories: [all]
+    when: {rule: cyber-monday, days: 1}
+    depth: {pct: unknown, says: "depth not recorded"}
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+    last_verified: 2026-11-29
+
+  - id: singles-day
+    name: "Singles' Day"
+    market: global
+    categories: [all]
+    when: {annual: {start: "11-11", end: "11-11"}}
+    depth: {pct: unknown, says: "depth not recorded"}
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+    last_verified: 2026-11-29
+
+  - id: prime-day-2026
+    name: "Amazon Prime Day"
+    market: EU
+    categories: [all]
+    when: {dates: [{start: 2026-06-23, end: 2026-06-26}]}
+    depth: {pct: unknown, says: "depth not recorded"}
+    note: >-
+      Latvia is absent from Prime's country lists, so a Latvian account probably can't
+      use it. The 2027 date was not announced at research time.
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+    last_verified: 2026-11-29
+
+  - id: prime-big-deal-days-2026
+    name: "Amazon Prime Big Deal Days"
+    market: EU
+    categories: [all]
+    when: {dates: [{start: 2026-10-06, end: 2026-10-07}]}
+    depth: {pct: unknown, says: "depth not recorded"}
+    note: "Latvia is absent from Prime's country lists."
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+    last_verified: 2026-11-29
+
+  # --- Football boots: the buying calendar, Dec 2026 → Nov 2027 (docs/market/03 §5) ---
+  - id: boots-black-friday-plateau-2026
+    name: "Boots: Nike −50% on Elite past launch; adidas.de sale"
+    market: EU
+    categories: [football_boots]
+    when: {dates: [{start: 2026-11-29, end: 2026-12-03}]}
+    depth: {pct: [50, 50], says: "Nike −50%; Pro:Direct members ≥ −50%"}
+    note: >-
+      Superfly 10, Phantom 6 and Tiempo Maestro at −50% on Nike's EU sites; the adidas.de
+      sale runs to 3 Dec. Buy only at the good rung or better, in the exact size and plate.
+      Don't wait for a further cut on boots already at the plateau.
+    evidence: V
+    source:
+      - https://www.nike.com/be/en/w/black-friday-football-1gdj0z2phlm
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/03-football-boots.md#5-when-to-buy--boot-calendar-dec-2026--nov-2027
+    last_verified: 2026-11-29
+
+  - id: boots-predator27-adipure
+    name: "Boots: Predator 27 and adiPURE due; January sales"
+    market: EU
+    categories: [football_boots]
+    when: {dates: [{start: 2026-12-01, end: 2027-02-28}]}
+    label: "Dec – Feb"
+    depth: {pct: unknown, says: "alert at ≤ €145 adult / ≤ €75 junior Elite"}
+    note: >-
+      Leaked dates slip. Watch Predator 26 and Copa Pure 4 Elite as they become
+      superseded.
+    evidence: L
+    source:
+      - https://www.footyheadlines.com/2026/02/exclusive-next-gen-adidas-predator-2027.html
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/03-football-boots.md#5-when-to-buy--boot-calendar-dec-2026--nov-2027
+    last_verified: 2026-11-29
+
+  - id: boots-outdoor-season-2027
+    name: "Boots: Latvian outdoor season starts"
+    market: LV
+    categories: [football_boots]
+    when: {dates: [{start: 2027-03-01, end: 2027-04-30}]}
+    label: "Mar – Apr"
+    depth: {pct: unknown, says: "buy the outdoor pair before April; never RRP"}
+    evidence: I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/03-football-boots.md#5-when-to-buy--boot-calendar-dec-2026--nov-2027
+    last_verified: 2026-11-29
+
+  - id: boots-phantom6-clearance-2027
+    name: "Boots: Hypervenom 4 due, Phantom 6 starts to clear"
+    market: EU
+    categories: [football_boots]
+    when: {dates: [{start: 2027-05-01, end: 2027-06-30}]}
+    label: "May – Jun"
+    depth: {pct: unknown, says: "deepest floors 2–3 months after supersession"}
+    note: "Leaked for early May 2027. Club season ends."
+    evidence: L
+    source:
+      - https://www.footyheadlines.com/2214853695/exclusive-reborn-nike-hypervenom-boots-called-nike-hypervenom-2027-hypervenom-4-high-cut-low-cut-launch-early-may-2027.html
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/03-football-boots.md#5-when-to-buy--boot-calendar-dec-2026--nov-2027
+    last_verified: 2026-11-29
+
+  - id: boots-summer-clearance-2027
+    name: "Boots: summer clearance, the main can't-miss window"
+    market: EU
+    categories: [football_boots]
+    when: {dates: [{start: 2027-07-01, end: 2027-09-30}]}
+    label: "Jul – Sep"
+    depth: {pct: [55, 65], says: "can't-miss rung: −55…65%, superseded only"}
+    note: >-
+      The Aug 2026 Baltic floors fell in this window (Phantom GX 2 Elite €99, Superfly 10
+      Elite SG-Pro €96). Apply the size runway rule.
+    evidence: Own
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/03-football-boots.md#5-when-to-buy--boot-calendar-dec-2026--nov-2027
+    last_verified: 2026-11-29
+
+  - id: boots-autumn-buildup-2027
+    name: "Boots: autumn markdown build-up"
+    market: EU
+    categories: [football_boots]
+    when: {dates: [{start: 2027-10-01, end: 2027-11-30}]}
+    label: "Oct – Nov"
+    depth: {pct: unknown, says: "≥10% below first price: 19–29% Oct, ~51% BF"}
+    note: >-
+      Pro:Direct cut 218 prices on 12 Nov 2026, two weeks before Black Friday; adidas
+      opened its Black Friday on 29 Oct 2026. Compare against this year's log before
+      trusting a banner.
+    evidence: Own/S
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/03-football-boots.md#5-when-to-buy--boot-calendar-dec-2026--nov-2027
+    last_verified: 2026-11-29
+
+  # --- Menswear: the buying clock (docs/market/04 §5) ---------------------------------
+  - id: mens-pvh-extra10-2026
+    name: "Menswear: PVH EXTRA10 and BOSS up to 30%, ending"
+    market: EU
+    categories: [menswear]
+    when: {dates: [{start: 2026-11-29, end: 2026-11-30}]}
+    depth: {pct: [30, 50], says: "TH/CK up to 50% + EXTRA10; BOSS up to 30%"}
+    note: "Also the Marc O'Polo outlet promotion."
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#5-buying-clock-menswear
+    last_verified: 2026-11-29
+
+  - id: mens-member-events-2026
+    name: "Menswear: member events"
+    market: EU
+    categories: [menswear]
+    when: {dates: [{start: 2026-12-01, end: 2026-12-24}]}
+    depth: {pct: unknown, says: "depth not recorded"}
+    note: "Benetton's Christmas delivery cut-off is 8 Dec."
+    evidence: I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#5-buying-clock-menswear
+    last_verified: 2026-11-29
+
+  - id: mens-boxing-day-january-2026
+    name: "Menswear: Boxing Day and January sales"
+    market: EU
+    categories: [menswear]
+    when: {dates: [{start: 2026-12-26, end: 2027-01-07}]}
+    depth: {pct: [20, 50], says: "Paul Smith to −50%; otherwise the usual ladder"}
+    note: >-
+      The season's deep window: Inditex member pre-sale (evening), Paul Smith Boxing Day,
+      PVH, BOSS and Lacoste January sales.
+    evidence: V/I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#5-buying-clock-menswear
+    last_verified: 2026-11-29
+
+  - id: mens-last-markdowns-2027
+    name: "Menswear: last markdowns"
+    market: EU
+    categories: [menswear]
+    when: {dates: [{start: 2027-01-15, end: 2027-02-28}]}
+    label: "mid-Jan – Feb"
+    depth: {pct: [40, 50], says: "usual ladder: second cut −40…50%"}
+    note: "Cucinelli end-of-season pages. Wait for 'extra % off' banners."
+    evidence: I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#5-buying-clock-menswear
+    last_verified: 2026-11-29
+
+  - id: mens-summer-sales-2027
+    name: "Menswear: summer sales"
+    market: EU
+    categories: [menswear]
+    when: {dates: [{start: 2027-06-15, end: 2027-08-31}]}
+    label: "mid-Jun – Aug"
+    depth: {pct: [20, 50], says: "usual ladder: −20…30% first, −40…50% later"}
+    note: "COS and ARKET from mid-June; French soldes from 23 Jun; Inditex about 24 Jun."
+    evidence: V/S
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#5-buying-clock-menswear
+    last_verified: 2026-11-29
+
+  - id: mens-danish-archive-spring
+    name: "Menswear: Danish archive sales (NN07, Norse Projects)"
+    market: DK
+    categories: [menswear]
+    when: {annual: {start: "05-01", end: "05-31"}}
+    label: "May"
+    depth: {pct: unknown, says: "'up to 70%', a ceiling"}
+    evidence: S
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/05-shopper-to-business.md#4-direct-from-brand-channels-that-work-for-individuals
+    last_verified: 2026-11-29
+
+  - id: mens-danish-archive-autumn
+    name: "Menswear: Danish archive sales (NN07, Norse Projects)"
+    market: DK
+    categories: [menswear]
+    when: {annual: {start: "09-01", end: "11-30"}}
+    label: "Sep – Nov"
+    depth: {pct: unknown, says: "'up to 70%', a ceiling"}
+    note: "In 2026: NN.07 Copenhagen 11–14 Sep, Aarhus 29 Oct – 1 Nov."
+    evidence: S
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/05-shopper-to-business.md#4-direct-from-brand-channels-that-work-for-individuals
+    last_verified: 2026-11-29

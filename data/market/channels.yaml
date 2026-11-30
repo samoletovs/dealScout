@@ -1,0 +1,940 @@
+# Where unsold stock goes, and how each channel reaches a buyer in Rīga.
+#
+# One entry per channel. Read by dealscout/channels.py, which the boots shortlist uses to
+# tell a shop inside the EU from one outside it (dealscout/landedcost.py), and which the
+# private wardrobe runs can use for the same. Fields:
+#
+#   stages       where on the waterfall it sells (docs/market/01 §1): full-price, promo,
+#                season-sale, outlet, off-price, flash-sale, archive, stock-lot,
+#                second-hand, donation
+#   ships_to_lv  "yes" | "no" | "in-person" | "unknown", with ships_note for a condition
+#   delivery     cost to Latvia (a number, or unknown), free_over, note
+#   returns      cost (0 = free, a number, or unknown), days, note
+#   customs      zone: EU | non-EU | unknown; ships_from; and, outside the EU, route
+#                (ioss | postal | courier | ddp | unknown) and price_vat (VAT in the shown
+#                price that a delivery to Latvia does not pay)
+#   trust        what to know before sending money there
+#   data_access  how its data can be read without breaking golden rule 4
+#
+# "unknown" is a value. A missing fact stays unknown here rather than being filled with a
+# plausible number, because the shortlist ranks on these figures.
+#
+# `hosts` names only a domain that is one storefront. A global domain that serves several
+# markets from country paths (nike.com/be, nike.com/us) is left out when the entry says
+# EU, because a host cannot tell the EU storefront from the US one and a wrong "EU" would
+# hide the customs. Where the zone is unknown anyway, the host stays: "unknown" is honest
+# on every path.
+#
+# Every entry carries source, evidence and last_verified (see README.md). Boot-shop facts
+# come from SOURCES.md and the example config, last verified 2026-08-27. The rest come
+# from the market research of 2026-11-29, during which page fetches were blocked, so "V"
+# means a dated excerpt of the linked page.
+
+channels:
+  # --- Football-boot specialists dealScout reads (SOURCES.md, Tier 1) -------------------
+  - id: prodirect
+    name: "Pro:Direct (IE)"
+    hosts: [prodirectsport.ie]
+    categories: [football_boots]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: 7}
+    returns: {cost: unknown}
+    customs: {zone: EU, ships_from: CZ}
+    trust: "4.0/5 on 175k+ reviews; the deepest boot catalogue"
+    data_access: "Shopify /products.json, one request per collection; exact EU sizes"
+    evidence: Own
+    source:
+      - https://github.com/samoletovs/dealScout/blob/main/SOURCES.md#tier-1--monitored
+      - https://github.com/samoletovs/dealScout/blob/main/config.example.yaml
+    last_verified: 2026-08-27
+
+  - id: 11teamsports
+    name: "11teamsports (DE)"
+    hosts: [11teamsports.com]
+    categories: [football_boots]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: 9.90, note: "DHL, 2–5 days"}
+    returns: {cost: unknown, note: "returns praised in reviews"}
+    customs: {zone: EU, ships_from: DE}
+    trust: "4.6/5 on 12k+ reviews; the best-trusted shop in the segment"
+    data_access: "Shopware 6; one ld+json Product block per size, so per-size stock is exact"
+    evidence: Own
+    source:
+      - https://github.com/samoletovs/dealScout/blob/main/SOURCES.md#tier-1--monitored
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#71-inside-the-eu
+    last_verified: 2026-08-27
+
+  - id: komanda
+    name: "komanda.lv (Rīga)"
+    hosts: [komanda.lv]
+    categories: [football_boots]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, note: "collect and try on at Duntes iela 7, Rīga"}
+    returns: {cost: unknown}
+    customs: {zone: EU, ships_from: LV}
+    trust: "official adidas Baltic dealer; sells at RRP, so judge it on absolute price"
+    data_access: "Shopify /products.json"
+    evidence: Own
+    source: https://github.com/samoletovs/dealScout/blob/main/SOURCES.md#tier-1--monitored
+    last_verified: 2026-08-27
+
+  - id: teamsport-lv
+    name: "teamsport.lv (Rīga)"
+    hosts: [teamsport.lv]
+    categories: [football_boots]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: 5, free_over: 50, note: "or collect in Rīga"}
+    returns: {cost: unknown}
+    customs: {zone: EU, ships_from: LV}
+    trust: "official Nike distributor since 1998; its €330–350 'was' prices are its own claim"
+    data_access: "Magento 2 listing tiles, then the product page's jsonConfig swatch for exact per-size stock"
+    evidence: Own
+    source:
+      - https://github.com/samoletovs/dealScout/blob/main/SOURCES.md#tier-1--monitored
+      - https://github.com/samoletovs/dealScout/blob/main/config.example.yaml
+    last_verified: 2026-08-27
+
+  - id: sportland
+    name: "Sportland (Rīga)"
+    hosts: [sportland.lv]
+    categories: [football_boots]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: 3, free_over: 50, note: "~80 Baltic stores to try on in"}
+    returns: {cost: unknown}
+    customs: {zone: EU, ships_from: LV}
+    trust: "official Nike Baltic distributor with Frasers Group backing; 'was' prices are its own claim"
+    data_access: "its own GraphQL API, discovered via the sitemap; no sizes, so verify on click"
+    evidence: Own
+    source:
+      - https://github.com/samoletovs/dealScout/blob/main/SOURCES.md#tier-1--monitored
+      - https://github.com/samoletovs/dealScout/blob/main/config.example.yaml
+    last_verified: 2026-08-27
+
+  - id: futbola-apavi
+    name: "futbola-apavi.lv"
+    hosts: [futbola-apavi.lv]
+    categories: [football_boots]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: 4}
+    returns: {cost: unknown}
+    customs: {zone: EU, ships_from: LV}
+    trust: "small specialist, unrated; same operator as viskasfutbolui.lt and putsad.ee"
+    data_access: "OpenCart; rendered size boxes"
+    evidence: Own
+    source:
+      - https://github.com/samoletovs/dealScout/blob/main/SOURCES.md#tier-1--monitored
+      - https://github.com/samoletovs/dealScout/blob/main/config.example.yaml
+    last_verified: 2026-08-27
+
+  - id: voetbalshop
+    name: "Voetbalshop (NL)"
+    hosts: [voetbalshop.nl]
+    categories: [football_boots]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: 24.99, note: "its 'Other - Europe' rate, the dearest here"}
+    returns: {cost: unknown}
+    customs: {zone: EU, ships_from: NL}
+    trust: "large Dutch specialist carrying the full flagship range"
+    data_access: "Magento 2 listing tiles with a size swatch: exact per-size stock without a request per product"
+    evidence: Own
+    source: https://github.com/samoletovs/dealScout/blob/main/SOURCES.md#tier-1--monitored
+    last_verified: 2026-08-27
+
+  - id: futbolemotion
+    name: "Fútbol Emotion (ES)"
+    hosts: [futbolemotion.com]
+    categories: [football_boots]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, note: "quoted per order at checkout"}
+    returns: {cost: unknown}
+    customs: {zone: EU, ships_from: ES}
+    trust: "4.0/5, replies to 96% of negative reviews; publishes no 'was' price"
+    data_access: "ld+json on the listing; no sizes, so verify on click"
+    evidence: Own
+    source: https://github.com/samoletovs/dealScout/blob/main/SOURCES.md#tier-1--monitored
+    last_verified: 2026-08-27
+
+  - id: sportsdirect-lv
+    name: "Sports Direct (LV)"
+    hosts: [sportsdirect.lv]
+    categories: [football_boots]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "Frasers Group; its 'was' prices are not RRPs (Which? found no retailer charging 58 of 160)"
+    data_access: "category-page anchors, read with an honest self-identifying User-Agent; no sizes"
+    evidence: Own
+    source: https://github.com/samoletovs/dealScout/blob/main/SOURCES.md#tier-1--monitored
+    last_verified: 2026-08-27
+
+  - id: unisport
+    name: "Unisport (DK)"
+    hosts: [unisportstore.com]
+    categories: [football_boots]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: 7}
+    returns: {cost: unknown}
+    customs: {zone: EU, ships_from: DK}
+    trust: "3.7/5; now an R-GOL subsidiary"
+    data_access: "blocked (HTTP 405 on every request); the clean route is an Awin or TradeDoubler affiliate feed"
+    evidence: Own
+    source: https://github.com/samoletovs/dealScout/blob/main/SOURCES.md#blocked--cannot-be-monitored-from-ci
+    last_verified: 2026-08-27
+
+  - id: r-gol
+    name: "R-GOL (PL)"
+    hosts: [r-gol.com]
+    categories: [football_boots]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: 5.99, free_over: 119}
+    returns: {cost: unknown}
+    customs: {zone: EU, ships_from: PL}
+    trust: "avoid: 1.6/5, orders cancelled after payment and delayed refunds"
+    data_access: "stock is published per physical shop, so online availability cannot be read"
+    evidence: Own
+    source: https://github.com/samoletovs/dealScout/blob/main/SOURCES.md#excluded-by-choice
+    last_verified: 2026-08-27
+
+  - id: nike-eu
+    name: "Nike.com EU country sites"
+    hosts: []
+    categories: [football_boots]
+    stages: [full-price, season-sale]
+    ships_to_lv: "unknown"
+    ships_note: "delivery to Latvia unverified; geo-blocking rules allow buying 'like a local'"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "the brand itself; −50% on Elite boots past their launch window on Black Friday 2026"
+    data_access: "not read"
+    evidence: V
+    source:
+      - https://www.nike.com/be/en/w/black-friday-football-1gdj0z2phlm
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/03-football-boots.md#8-where-the-genuine-deals-come-from
+    last_verified: 2026-11-29
+
+  - id: adidas-adiclub
+    name: "adidas.com + adiClub"
+    hosts: []
+    categories: [football_boots]
+    stages: [full-price, season-sale]
+    ships_to_lv: "unknown"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "the brand itself; members' pre-sale ran 16–19 Nov 2026; extra codes apply in the cart, so price logs miss them"
+    data_access: "not read; member e-mails are the signal"
+    evidence: S
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/03-football-boots.md#8-where-the-genuine-deals-come-from
+    last_verified: 2026-11-29
+
+  - id: sportland-outlet
+    name: "Sportland Outlet (Rīga, Vilnius, Kaunas, Pärnu, online)"
+    hosts: [outlet.sportland.com]
+    categories: [football_boots]
+    stages: [outlet]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, note: "Rīga stores: Augusts (Andreja Saharova 30), Olimpia (Āzenes 5)"}
+    returns: {cost: unknown}
+    customs: {zone: EU, ships_from: LV}
+    trust: "last-season sportswear at −50–60% against its own inflated 'was' (Vapor 16 Elite €139.99 on 17 Nov 2026)"
+    data_access: "not read"
+    evidence: V
+    source:
+      - https://outlet.sportland.com/shops
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/05-shopper-to-business.md#4-direct-from-brand-channels-that-work-for-individuals
+    last_verified: 2026-11-29
+
+  # --- Fashion and general online shops serving Latvia ----------------------------------
+  - id: zalando-lv
+    name: "Zalando LV"
+    hosts: [zalando.lv]
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, free_over: 24.90}
+    returns: {cost: 0, days: 30}
+    customs: {zone: EU}
+    trust: "full LV market since 29 Jul 2021; prints a 'median price', not the legal 30-day low; fined PLN 30.9m in Poland (Jan 2026)"
+    data_access: "prefer an affiliate feed or alerts; read only your own watch-list pages"
+    evidence: V
+    source:
+      - https://corporate.zalando.com/en/zalando-launches-croatia-estonia-latvia-and-expands-partner-program
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#7-signals-the-agent-can-monitor-safely
+    last_verified: 2026-11-29
+
+  - id: lounge-lv
+    name: "Lounge by Zalando (LV)"
+    hosts: []
+    categories: [menswear]
+    stages: [flash-sale]
+    ships_to_lv: "yes"
+    ships_note: "only to the country you registered in, so it needs a Latvian account"
+    delivery: {cost: 3.99, note: "handling per order, via Omniva"}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "'up to −75%' is measured against RRP, a ceiling rather than a typical cut"
+    data_access: "login-walled; campaign e-mails via the newsletter inbox"
+    evidence: V
+    source:
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#2-who-sells-what-in-latvia
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#6-top-10-channels-from-riga-for-this-brand-list
+    last_verified: 2026-11-29
+
+  - id: about-you-lv
+    name: "About You LV"
+    hosts: []
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    ships_note: "each country shop ships domestically only, so use the LV shop"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "a German court enjoined its '−32%' claims (Mar 2026)"
+    data_access: "stable brand-filter URLs; prefer alerts or a feed"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#2-who-sells-what-in-latvia
+    last_verified: 2026-11-29
+
+  - id: boozt
+    name: "Boozt / Booztlet"
+    hosts: []
+    categories: [menswear]
+    stages: [full-price, season-sale, flash-sale]
+    ships_to_lv: "yes"
+    ships_note: "the delivery address must match your residence"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "NN07 and Scotch & Soda deals"
+    data_access: "affiliate feed on Tradedoubler"
+    evidence: V
+    source:
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#2-who-sells-what-in-latvia
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#7-signals-the-agent-can-monitor-safely
+    last_verified: 2026-11-29
+
+  - id: modivo-lv
+    name: "Modivo.lv"
+    hosts: [modivo.lv]
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, free_over: 25, note: "free over €25 when prepaid"}
+    returns: {cost: unknown, days: 30}
+    customs: {zone: EU}
+    trust: "Black Friday banners of −60/−65%; the 30-day price is often missing"
+    data_access: "not read"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#2-who-sells-what-in-latvia
+    last_verified: 2026-11-29
+
+  - id: 220-lv
+    name: "220.lv"
+    hosts: [220.lv]
+    categories: [all]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "a marketplace (Pigu / PHH): check who the seller is"
+    data_access: "403 on every category page"
+    evidence: V
+    source:
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#2-who-sells-what-in-latvia
+      - https://github.com/samoletovs/dealScout/blob/main/SOURCES.md#excluded-by-choice
+    last_verified: 2026-11-29
+
+  - id: answear
+    name: "Answear"
+    hosts: []
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "no"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "does not serve Latvia"
+    data_access: "not read"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#2-who-sells-what-in-latvia
+    last_verified: 2026-11-29
+
+  - id: decathlon-lv
+    name: "Decathlon LV"
+    hosts: [decathlon.lv]
+    categories: [all]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, note: "stores at Spice and Ulbroka"}
+    returns: {cost: unknown, days: 30, note: "365 days with the loyalty card"}
+    customs: {zone: EU}
+    trust: "prints the 30-day lowest price on discount tiles; no Nike on the LV site"
+    data_access: "not a boots source: Kipsta own-brand plus League/Club tiers only"
+    evidence: V
+    source:
+      - https://www.decathlon.lv/
+      - https://github.com/samoletovs/dealScout/blob/main/SOURCES.md#excluded-by-choice
+    last_verified: 2026-11-29
+
+  - id: stockmann-riga
+    name: "Stockmann Rīga"
+    hosts: []
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "in-person"
+    delivery: {cost: unknown, note: "department store in Rīga"}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "still trading (€36.9m turnover in 2025); PS Paul Smith at −40% on 29 Nov 2026"
+    data_access: "in person only"
+    evidence: V
+    source:
+      - https://www.firmas.lv/en/news/view/news69e64d83d0057+universalveikala-stockmann-apgrozijums-pern-pieaudzis-par-2-8
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#1-bottom-line
+    last_verified: 2026-11-29
+
+  # --- Brand webshops with stated terms for Latvia -----------------------------------
+  - id: boss-web
+    name: "BOSS webshop"
+    hosts: []
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, free_over: 99}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "Black Friday only 'up to 30%'; HUGO is a separate, trend-led line"
+    data_access: "newsletter; brand sale pages"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: massimo-dutti-web
+    name: "Massimo Dutti webshop"
+    hosts: []
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, free_over: 99}
+    returns: {cost: unknown, days: 30}
+    customs: {zone: EU}
+    trust: "Feel-member pre-sale e-mail at 20:00 the evening before the sale (seen in Spain)"
+    data_access: "newsletter; brand sale pages"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: tommy-lv
+    name: "Tommy Hilfiger LV webshop"
+    hosts: [lv.tommy.com]
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, free_over: 100}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "prints the 30-day lowest price; Tommy Jeans and Sport are flag-logo diffusion lines"
+    data_access: "newsletter; brand sale pages"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: calvin-klein-lv
+    name: "Calvin Klein LV webshop"
+    hosts: [calvinklein.lv]
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, free_over: 75}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "prints the 30-day lowest price; CK Jeans is a diffusion line"
+    data_access: "newsletter; brand sale pages"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: benetton-lv
+    name: "Benetton LV webshop"
+    hosts: [lv.benetton.com]
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, free_over: 100}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "prices in EUR; pure merino crews are a good fibre buy"
+    data_access: "newsletter; brand sale pages"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: ralph-lauren-eu
+    name: "Ralph Lauren EU webshop"
+    hosts: [ralphlauren.eu]
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "no Latvian stores; Big Pony and RLX are separate lines"
+    data_access: "newsletter; brand sale pages"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: marc-o-polo-web
+    name: "Marc O'Polo webshop"
+    hosts: []
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: 8.95}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "outlets give members +10% on reduced stock"
+    data_access: "newsletter; brand sale pages"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: arket-web
+    name: "ARKET"
+    hosts: []
+    categories: [menswear]
+    stages: [full-price, season-sale, archive]
+    ships_to_lv: "yes"
+    delivery: {cost: 7, note: "store at Audēju 16, Rīga"}
+    returns: {cost: unknown, note: "sale items: 14-day returns only"}
+    customs: {zone: EU}
+    trust: "member pre-access in Dec–Jan"
+    data_access: "newsletter; brand sale pages"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: emporio-armani-lv
+    name: "Armani LV webshop"
+    hosts: []
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, free_over: 150}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "avoid A|X and EA7 (logo, sport)"
+    data_access: "newsletter; brand sale pages"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: loro-piana-lv
+    name: "Loro Piana LV storefront"
+    hosts: []
+    categories: [menswear]
+    stages: [full-price]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown}
+    returns: {cost: unknown, days: 30}
+    customs: {zone: EU}
+    trust: "no public sales: outlets (Fidenza) or pre-owned"
+    data_access: "not worth a sale alert; watch outlets and pre-owned instead"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  # --- Outlets and off-price (waterfall stages 4–5) -----------------------------------
+  - id: via-jurmala
+    name: "Via Jurmala Outlet Village (Piņķi)"
+    hosts: []
+    categories: [all]
+    stages: [outlet]
+    ships_to_lv: "in-person"
+    delivery: {cost: unknown, note: "Jaunā iela 12, Piņķi; you need a car"}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "the only in-country outlet for BOSS, Tommy Hilfiger, Calvin Klein, Zegna, Armani and more; depth not published"
+    data_access: "in person; a store list is not stock"
+    evidence: V
+    source: https://viajurmala.com/veikali/
+    last_verified: 2026-11-29
+
+  - id: outlet-park-vilnius
+    name: "Outlet Park Vilnius"
+    hosts: []
+    categories: [all]
+    stages: [outlet]
+    ships_to_lv: "in-person"
+    delivery: {cost: unknown, note: "a trip to Vilnius"}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "claims 30–70% below normal shops; Nike, adidas, Puma, Levi's, Tommy Hilfiger, Calvin Klein"
+    data_access: "in person"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#3-outlets-reachable-from-riga
+    last_verified: 2026-11-29
+
+  - id: factory-warszawa-ursus
+    name: "Factory Warszawa Ursus"
+    hosts: []
+    categories: [all]
+    stages: [outlet]
+    ships_to_lv: "in-person"
+    delivery: {cost: unknown, note: "a trip to Warsaw"}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "'up to −70%'; Black Days: adidas to −50%, Nike and CK to −40%"
+    data_access: "in person"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#3-outlets-reachable-from-riga
+    last_verified: 2026-11-29
+
+  - id: designer-outlet-berlin
+    name: "Designer Outlet Berlin (Wustermark)"
+    hosts: []
+    categories: [all]
+    stages: [outlet]
+    ships_to_lv: "in-person"
+    delivery: {cost: unknown, note: "a trip to Berlin"}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "'always 30–70%' below RRP, with stackable extras"
+    data_access: "in person"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#3-outlets-reachable-from-riga
+    last_verified: 2026-11-29
+
+  - id: tk-maxx
+    name: "TK Maxx"
+    hosts: []
+    categories: [all]
+    stages: [off-price]
+    ships_to_lv: "no"
+    ships_note: "673 European stores, none in the Baltics; the German webshop does not ship abroad"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "20–60% below full-price shops on a 31% gross margin: thin margins, not miracle prices"
+    data_access: "a travel channel (Poland, Germany)"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#5-where-unsold-goods-go--stage-by-stage
+    last_verified: 2026-11-29
+
+  # --- Archive and surplus shops (stage 7) --------------------------------------------
+  - id: apc-surplus
+    name: "A.P.C. Surplus"
+    hosts: [apcstore.com]
+    categories: [menswear]
+    stages: [archive]
+    ships_to_lv: "yes"
+    delivery: {cost: 11, free_over: 250}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "a standing previous-season collection at a flat −50% (9/9 items checked on 29 Nov 2026)"
+    data_access: "brand sale page; check robots.txt before reading it"
+    evidence: P
+    source:
+      - https://www.apcstore.com/collections/surplus
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: asket-archive
+    name: "Asket Archive"
+    hosts: [asket.com]
+    categories: [menswear]
+    stages: [archive, second-hand]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, note: "duties paid"}
+    returns: {cost: unknown, note: "free EU exchanges"}
+    customs: {zone: EU}
+    trust: "no sales; −30…50% in the Archive once a garment is updated ('vX.Y – Archive')"
+    data_access: "brand archive page"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: sandro-archive
+    name: "Sandro Archive"
+    hosts: []
+    categories: [menswear]
+    stages: [archive, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, free_over: 200, note: "store at Spice, Rīga"}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "Archive Sale at −65/70%; retail sales are shallow (about 20%)"
+    data_access: "brand archive page"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  # --- Shops whose customs position is not known --------------------------------------
+  - id: sunspel-eu
+    name: "Sunspel EU site"
+    hosts: []
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, free_over: 150, note: "1–4 days"}
+    returns: {cost: unknown}
+    customs: {zone: unknown, route: ddp}
+    trust: "delivers to Latvia duties paid, so the checkout price is final"
+    data_access: "brand sale page"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: paul-smith-eu
+    name: "Paul Smith EU site"
+    hosts: [paulsmith.com]
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown}
+    returns: {cost: 0, note: "free returns to Latvia"}
+    customs: {zone: unknown}
+    trust: "dispatch origin unverified: if it ships from the UK, EU customs apply"
+    data_access: "brand sale page"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: luca-faloni
+    name: "Luca Faloni"
+    hosts: [lucafaloni.com]
+    categories: [menswear]
+    stages: [full-price]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: unknown}
+    trust: "'Never On Sale': full price with the 10% newsletter code, or pre-owned"
+    data_access: "not worth a sale alert"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#3-per-brand-playbook
+    last_verified: 2026-11-29
+
+  - id: luxury-etailers
+    name: "MR PORTER / Farfetch"
+    hosts: [mrporter.com, farfetch.com]
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "unknown"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: unknown}
+    trust: "extra −20% codes seen on Sunspel; delivery and customs to Latvia not checked"
+    data_access: "not read"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#6-top-10-channels-from-riga-for-this-brand-list
+    last_verified: 2026-11-29
+
+  - id: temu-shein
+    name: "Temu / Shein"
+    hosts: [temu.com, shein.com]
+    categories: [all]
+    stages: [full-price]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: unknown}
+    trust: "under EU enforcement: Temu fined €200m under the DSA (May 2026), Shein in formal DSA proceedings (Feb 2026)"
+    data_access: "not read"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#2-who-sells-what-in-latvia
+    last_verified: 2026-11-29
+
+  # --- Not reachable from Latvia right now --------------------------------------------
+  - id: ted-baker-eu
+    name: "Ted Baker EU"
+    hosts: [eu.tedbaker.com]
+    categories: [menswear]
+    stages: [full-price, season-sale]
+    ships_to_lv: "no"
+    ships_note: "EU shipping 'temporarily unavailable'; only Zalando LV works"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: unknown}
+    trust: "UK/EU operator in administration (Mar 2024); relaunched under Authentic Brands"
+    data_access: "not read"
+    evidence: V
+    source: https://eu.tedbaker.com/pages/shipping-returns
+    last_verified: 2026-11-29
+
+  - id: banana-republic
+    name: "Banana Republic"
+    hosts: []
+    categories: [menswear]
+    stages: [full-price]
+    ships_to_lv: "no"
+    ships_note: "no EU webshop or Baltic store found; its shipping statement excludes non-US addresses"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: non-EU, ships_from: US}
+    trust: "skip unless a European franchise store turns up"
+    data_access: "not read"
+    evidence: V/I
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#2-corporate-changes-that-affect-availability
+    last_verified: 2026-11-29
+
+  - id: the-outnet
+    name: "THE OUTNET"
+    hosts: [theoutnet.com]
+    categories: [menswear]
+    stages: [flash-sale]
+    ships_to_lv: "unknown"
+    ships_note: "sold to The O Group on 30 Apr 2026; re-check before relying on it"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: unknown}
+    trust: "the outlet e-commerce channel is under strain"
+    data_access: "not read"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#5-where-unsold-goods-go--stage-by-stage
+    last_verified: 2026-11-29
+
+  - id: yoox
+    name: "YOOX"
+    hosts: [yoox.com]
+    categories: [menswear]
+    stages: [flash-sale]
+    ships_to_lv: "unknown"
+    ships_note: "has a Latvian support page; status for Latvia not checked"
+    delivery: {cost: unknown}
+    returns: {cost: unknown}
+    customs: {zone: unknown}
+    trust: "not checked"
+    data_access: "not read"
+    evidence: V
+    source:
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#5-where-unsold-goods-go--stage-by-stage
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/04-menswear-brands.md#8-gaps
+    last_verified: 2026-11-29
+
+  # --- Second-hand and charity --------------------------------------------------------
+  - id: vinted
+    name: "Vinted"
+    hosts: [vinted.lv]
+    categories: [all]
+    stages: [second-hand]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, note: "buyer protection fee about 5% + €0.70"}
+    returns: {cost: unknown, note: "no consumer rights against a private seller"}
+    customs: {zone: EU}
+    trust: "best value for outgrown kids' boots and nearly-new menswear; verify the style code"
+    data_access: "no API, and scraping breaches its terms and the EU database right: use in-app saved-search alerts"
+    evidence: V
+    source:
+      - https://www.vinted.lv/help/3/342-buyer-protection-fee-on-vinted
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#4-second-hand-and-peer-to-peer
+    last_verified: 2026-11-29
+
+  - id: andele-mandele
+    name: "Andele Mandele (LV)"
+    hosts: []
+    categories: [all]
+    stages: [second-hand]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown}
+    returns: {cost: unknown, note: "no consumer rights against a private seller"}
+    customs: {zone: EU}
+    trust: "since 2015, 200k+ users, physical market days; fees not checked"
+    data_access: "no API; in-app saved-search alerts only"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#4-second-hand-and-peer-to-peer
+    last_verified: 2026-11-29
+
+  - id: sellpy
+    name: "Sellpy"
+    hosts: []
+    categories: [all]
+    stages: [second-hand]
+    ships_to_lv: "yes"
+    delivery: {cost: unknown, note: "4–7 days"}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "H&M-backed"
+    data_access: "not read"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#4-second-hand-and-peer-to-peer
+    last_verified: 2026-11-29
+
+  - id: humana-lv
+    name: "Humana LV"
+    hosts: []
+    categories: [all]
+    stages: [second-hand, donation]
+    ships_to_lv: "in-person"
+    delivery: {cost: unknown, note: "about 18 shops"}
+    returns: {cost: unknown}
+    customs: {zone: EU}
+    trust: "charity second-hand shops"
+    data_access: "in person"
+    evidence: V
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#4-second-hand-and-peer-to-peer
+    last_verified: 2026-11-29
+
+  # --- Routes rather than shops -------------------------------------------------------
+  - id: forwarder-de-lv
+    name: "Parcel forwarder, Germany → Latvia (YouSend, Ecoparcel)"
+    hosts: []
+    categories: [all]
+    stages: [full-price, season-sale]
+    ships_to_lv: "yes"
+    ships_note: "a German delivery address for shops that will not ship to Latvia"
+    delivery: {cost: unknown, note: "3 kg from about €14.47 ex-VAT"}
+    returns: {cost: unknown}
+    customs: {zone: EU, ships_from: DE}
+    trust: "legitimate under the geo-blocking rules"
+    data_access: "not read"
+    evidence: S
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#71-inside-the-eu
+    last_verified: 2026-11-29
+
+  - id: uk-webshop
+    name: "A UK webshop"
+    hosts: []
+    categories: [all]
+    stages: [full-price, season-sale]
+    ships_to_lv: "unknown"
+    delivery: {cost: unknown, note: "the worked example assumes €15"}
+    returns: {cost: unknown, note: "no EU consumer rights"}
+    customs: {zone: non-EU, ships_from: UK, route: unknown, price_vat: 0.20}
+    trust: "UK goods are rarely duty-free: Asia-made shoes do not qualify for the zero tariff"
+    data_access: "per shop"
+    evidence: V
+    source:
+      - https://commonslibrary.parliament.uk/research-briefings/cbp-10680/
+      - https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#72-from-the-uk-us-switzerland-norway-or-china
+    last_verified: 2026-11-29
+
+  - id: us-webshop
+    name: "A US webshop"
+    hosts: []
+    categories: [all]
+    stages: [full-price, season-sale]
+    ships_to_lv: "unknown"
+    delivery: {cost: unknown, note: "the worked example assumes €30"}
+    returns: {cost: unknown, note: "no EU consumer rights"}
+    customs: {zone: non-EU, ships_from: US, route: unknown, price_vat: 0}
+    trust: "to beat a €100 German shoe it must charge about €57 or less before tax"
+    data_access: "per shop"
+    evidence: calc
+    source: https://github.com/samoletovs/dealScout/blob/main/docs/market/02-latvia-and-cross-border.md#72-from-the-uk-us-switzerland-norway-or-china
+    last_verified: 2026-11-29
