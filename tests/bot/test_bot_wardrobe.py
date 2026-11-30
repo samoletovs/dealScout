@@ -308,3 +308,81 @@ def test_a_private_card_carries_the_wardrobe_feed_and_never_the_engine_origin(st
 
     card = store.card(OWNER, card_key("https://shop.example.com/products/merino-crew"))
     assert (card["feed"], card["kind"], card["origin"]) == ("wardrobe", "private", "private")
+
+
+# ── in the chat ─────────────────────────────────────────────────────
+def _chat_bot(store, telegram, settings, clock):
+    from dealbot.bot import Bot
+
+    def fetcher():
+        return GuardedFetcher(transport=_web(), resolver=public_resolver, sleep=no_sleep, max_requests=6)
+
+    return Bot(store, telegram, settings, now=clock, resolver=public_resolver, fetcher_factory=fetcher)
+
+
+def test_check_reads_a_page_live_and_says_what_it_found(store, telegram, settings, clock):
+    from botfakes import text
+
+    bot = _chat_bot(store, telegram, settings, clock)
+    run(bot.handle_update(text(OWNER, "/start")))
+
+    run(bot.handle_update(text(OWNER, f"/check {SHOP_SALE}")))
+
+    assert telegram.texts(OWNER)[-2] == "🔎 Checking shop.example.com…"
+    assert telegram.last(OWNER).splitlines() == [
+        "✅ Readable: shop.example.com",
+        "• read as: Shopify (products.json)",
+        "• 5 product(s) with prices, in EUR",
+        "• sizes listed for 5 of 5",
+        "• fabric stated for 4 of 5",
+        "• fabric on a product's own page: yes",
+        "• robots.txt allows it",
+        f"To watch it: watch {SHOP_SALE}",
+    ]
+
+
+def test_check_in_latvian_says_why_a_page_cannot_be_read(store, telegram, settings, clock):
+    from botfakes import text
+
+    bot = _chat_bot(store, telegram, settings, clock)
+    run(bot.handle_update(text(OWNER, "/start", language="lv")))
+
+    run(bot.handle_update(text(OWNER, f"pārbaudi {BLOCKED}", language="lv")))
+
+    assert telegram.last(OWNER) == "❌ Nav nolasāma: vietnes robots.txt neļauj automātisku lasīšanu."
+
+
+def test_adding_a_brand_offers_its_known_sale_page_and_a_tap_watches_it(store, telegram, settings, clock):
+    from botfakes import tap, text
+
+    bot = _chat_bot(store, telegram, settings, clock)
+    run(bot.handle_update(text(OWNER, "/start")))
+
+    run(bot.handle_update(text(OWNER, "add A.P.C., Ted Baker")))
+
+    offer = telegram.messages[-1]
+    assert "💡 A.P.C.: Surplus (about −50%, all year)\nhttps://www.apcstore.com/collections/surplus" in offer["text"]
+    assert "not opened live yet" in offer["text"]
+    assert "⚠️ Ted Baker: Its EU shipping is" in offer["text"]
+    [[button]] = offer["reply_markup"]["inline_keyboard"]
+    assert (button["text"], button["callback_data"]) == ("👀 Watch: A.P.C.", "w:apc:0")
+
+    run(bot.handle_update(tap(OWNER, button["callback_data"])))
+
+    assert [p.url for p in store.profile(OWNER).pages] == ["https://www.apcstore.com/collections/surplus"]
+    assert telegram.toasts[-1] == "👀 Watching"
+    assert telegram.last(OWNER).startswith("🔗 Watching page 1: https://www.apcstore.com/collections/surplus")
+
+
+def test_pages_shows_each_pages_last_read(store, telegram, settings, clock):
+    from botfakes import text
+
+    _household(store)
+    _run(store, telegram, clock, _web())
+    bot = _chat_bot(store, telegram, settings, clock)
+
+    run(bot.handle_update(text(WIFE, "/pages", language="ru")))
+
+    lines = telegram.last(WIFE).splitlines()
+    assert "   ✅ прочитана 30.11.2026 · товаров: 2" in lines
+    assert "   ⚠️ robots.txt сайта запрещает автоматическое чтение" in lines
