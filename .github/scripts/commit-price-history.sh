@@ -13,7 +13,8 @@
 #
 # Environment:
 #   PRICE_HISTORY_DIR  directory the price-history branch is checked out into (default:
-#                      price-history). The engine writes shards under $PRICE_HISTORY_DIR/prices.
+#                      price-history). The engine writes shards under $PRICE_HISTORY_DIR/prices,
+#                      and the market journal (journal.yml) under $PRICE_HISTORY_DIR/journal.
 set -euo pipefail
 
 DIR="${PRICE_HISTORY_DIR:-price-history}"
@@ -34,6 +35,11 @@ mkdir -p prices discovery
 git add prices
 if [ -f discovery/state.json ]; then
   git add discovery/state.json
+fi
+# Public market data only (rollups, weekly events, lessons): no household data. The
+# journal ships its own .gitignore, so a temporary left by a cancelled write is not staged.
+if [ -d journal ]; then
+  git add journal
 fi
 
 if git diff --cached --quiet; then

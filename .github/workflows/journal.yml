@@ -1,0 +1,81 @@
+name: dealScout market journal
+
+# Roadmap 2.1. Folds the price log into the market journal on the price-history branch:
+# monthly rollups that outlive the log's retention, weekly market events, and the monthly
+# "what the market did" lesson, which is emailed once its month has closed.
+#
+# Weekly, so the events are never more than a week old, and on the 1st, so the lesson
+# arrives when the month closes. A skipped or cancelled run loses nothing: the journal is
+# rebuilt from the branch's full git history, which still holds every observation that the
+# log's 200-points-per-boot cap has pruned from `prices/`.
+
+on:
+  schedule:
+    - cron: "30 7 * * 1" # Mondays 07:30 UTC: the week that just closed
+    - cron: "30 7 1 * *" # the 1st, 07:30 UTC: the month that just closed
+  workflow_dispatch:
+    inputs:
+      email:
+        description: "Email the lesson that is due, if any"
+        type: boolean
+        required: false
+        default: true
+      rebuild:
+        description: "Recompute closed weeks, lessons and rollups from the full history"
+        type: boolean
+        required: false
+        default: false
+
+# The same group as every other writer of the price-history branch, so runs never race.
+concurrency:
+  group: dealscout-data
+  cancel-in-progress: false
+
+jobs:
+  journal:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to push the journal to the price-history branch
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+
+      # FULL history, unlike hunt.yml and shortlist.yml. The working tree holds only what
+      # the 200-points-per-boot cap has kept: for the most-watched boots that is two or three
+      # weeks. The commits hold everything. A shallow checkout makes the run fail rather
+      # than journal a truncated record.
+      - name: Restore price history (full history)
+        uses: actions/checkout@v5
+        with:
+          ref: price-history
+          path: price-history
+          fetch-depth: 0
+
+      - name: Write the journal
+        run: |
+          python -m dealscout.run_journal --data price-history \
+            ${{ github.event.inputs.email == 'false' && '--no-email' || '' }} \
+            ${{ github.event.inputs.rebuild == 'true' && '--rebuild' || '' }}
+        env:
+          COURIER_URL: ${{ secrets.COURIER_URL }}
+          COURIER_KEY: ${{ secrets.COURIER_KEY }}
+          DEALSCOUT_EMAIL_TO: ${{ secrets.DEALSCOUT_EMAIL_TO }}
+
+      # Also when the email failed: the journal itself was written and must not be lost.
+      - name: Save the journal
+        if: always()
+        run: bash .github/scripts/commit-price-history.sh
+        env:
+          PRICE_HISTORY_DIR: price-history
+
+      - name: Upload the lesson
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: market-lesson
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 30
