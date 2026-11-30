@@ -394,3 +394,24 @@ def test_a_hunt_deadline_should_be_read_from_config_and_refused_when_malformed()
     assert Hunt.from_dict({"id": "boots", "deadline": "2027-03-01"}).deadline == date(2027, 3, 1)
     with pytest.raises(ValueError, match="deadline must be a date"):
         Hunt.from_dict({"id": "boots", "deadline": "spring"})
+
+
+def test_a_page_should_decode_by_the_charset_it_names_when_the_server_names_none():
+    page = '<html><head><meta charset="windows-1257"></head><body>Rīga</body></html>'
+
+    charset = ask_module._charset(None, page.encode("windows-1257"))
+
+    assert charset == "windows-1257"
+    assert ask_module._charset(None, b'<meta charset="no-such-codec">') == "utf-8"
+
+
+def test_a_refused_redirect_inside_a_fetch_should_keep_its_code(monkeypatch):
+    async def _refusing_follow(_url, _hop):
+        raise AskError("not-public", "that address is not a public shop")
+
+    monkeypatch.setattr(ask_module, "_follow", _refusing_follow)
+
+    with pytest.raises(AskError) as refused:
+        asyncio.run(ask_module._get(URL))
+
+    assert refused.value.code == "not-public"
