@@ -1,11 +1,12 @@
 """Tests for ``dealscout.ask``: one product page, the market data, an honest answer.
 
-No network: the collectors' ``fetch``/``robots_allows`` and the DNS lookup are stubbed, and
-the market data is a fixture ``price-history`` checkout written to a temporary directory.
+No network: ``ask``'s guarded page fetch and its DNS lookup are stubbed, and the market data
+is a fixture ``price-history`` checkout written to a temporary directory.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from datetime import UTC, date, datetime, timedelta
@@ -14,7 +15,6 @@ from pathlib import Path
 import pytest
 
 import dealscout.ask as ask_module
-import dealscout.collector as collector
 from dealscout.ask import AskError, Market, advise, ask, check_url, delivered_cost
 from dealscout.marketlog import LISTING, Rollup, write_rollups
 from dealscout.models import Hunt, Product
@@ -44,24 +44,18 @@ def _page(title: str, offers: list[tuple[str, float, bool]] | None = None, price
 
 @pytest.fixture
 def web(monkeypatch):
-    """Serve one page for any URL, allow robots, and resolve every host to a public address."""
-    served: dict[str, str] = {"page": _page("Nike Mercurial Superfly 10 Elite FG")}
-    asked: list[str] = []
+    """Serve one page for any URL, an empty robots.txt, and a public address for every host."""
+    served: dict = {"page": _page("Nike Mercurial Superfly 10 Elite FG"), "robots": "", "asked": []}
 
-    async def _fetch(url, *_a, **_k):
-        asked.append(url)
-        return served["page"]
-
-    async def _robots(_url, *_a, **_k):
-        return True
+    async def _get(url):
+        served["asked"].append(url)
+        return served["robots"] if url.endswith("/robots.txt") else served["page"]
 
     async def _resolve(_host):
         return ["93.184.216.34"]
 
-    monkeypatch.setattr(collector, "fetch", _fetch)
-    monkeypatch.setattr(collector, "robots_allows", _robots)
+    monkeypatch.setattr(ask_module, "_get", _get)
     monkeypatch.setattr(ask_module, "_resolve", _resolve)
-    served["asked"] = asked  # type: ignore[assignment]
     return served
 
 
@@ -139,19 +133,11 @@ def test_a_host_resolving_to_a_private_address_should_be_refused(web, monkeypatc
     ("setup", "code"),
     [("robots", "robots"), ("no-page", "fetch-failed"), ("no-product", "no-product")],
 )
-def test_a_page_that_cannot_be_read_should_say_why(web, monkeypatch, setup, code):
+def test_a_page_that_cannot_be_read_should_say_why(web, setup, code):
     if setup == "robots":
-
-        async def _disallow(_url, *_a, **_k):
-            return False
-
-        monkeypatch.setattr(collector, "robots_allows", _disallow)
+        web["robots"] = "User-agent: *\nDisallow: /\n"
     elif setup == "no-page":
-
-        async def _nothing(_url, *_a, **_k):
-            return None
-
-        monkeypatch.setattr(collector, "fetch", _nothing)
+        web["page"] = None
     else:
         web["page"] = "<html><body>Hello</body></html>"
 
@@ -164,6 +150,93 @@ def test_a_size_that_is_not_a_size_should_be_refused(web):
     result = ask(URL, size="large", data=None, today=TODAY)
 
     assert result.error == "bad-size"
+
+
+@pytest.mark.parametrize("host", ["foo..com", ".example.com", f"{'a' * 64}.com"])
+def test_a_host_name_that_cannot_exist_should_be_an_answer_not_an_exception(web, host):
+    result = ask(f"http://{host}/boot", data=None, today=TODAY)
+
+    assert (result.ok, result.error) == (False, "invalid-url")
+    assert web["asked"] == []
+
+
+# --- redirects: every hop is checked like the link itself -----------------------------------
+
+
+def _hops(answers: dict[str, tuple[int, str, str | None]]):
+    """A one-request fetcher that answers from a table and records what was requested."""
+    requested: list[str] = []
+
+    async def hop(url):
+        requested.append(url)
+        return answers[url]
+
+    return hop, requested
+
+
+def test_a_redirect_to_a_private_address_should_be_refused_before_it_is_requested(web):
+    hop, requested = _hops({URL: (302, "http://127.0.0.1:8080/secret", None)})
+
+    with pytest.raises(AskError) as refused:
+        asyncio.run(ask_module._follow(URL, hop))
+
+    assert refused.value.code == "not-public"
+    assert requested == [URL]
+
+
+def test_a_redirect_to_a_name_that_resolves_privately_should_be_refused(web, monkeypatch):
+    async def _resolve(host):
+        return ["10.0.0.5"] if host == "intranet.example.com" else ["93.184.216.34"]
+
+    monkeypatch.setattr(ask_module, "_resolve", _resolve)
+    hop, requested = _hops({URL: (301, "https://intranet.example.com/admin", None)})
+
+    with pytest.raises(AskError) as refused:
+        asyncio.run(ask_module._follow(URL, hop))
+
+    assert refused.value.code == "not-public"
+    assert requested == [URL]
+
+
+def test_a_relative_redirect_on_the_same_shop_should_be_followed(web):
+    moved = "https://www.unisportstore.com/new-home/"
+    hop, requested = _hops({URL: (301, "/new-home/", None), moved: (200, "", "<html>page</html>")})
+
+    body = asyncio.run(ask_module._follow(URL, hop))
+
+    assert body == "<html>page</html>"
+    assert requested == [URL, moved]
+
+
+def test_endless_redirects_should_stop(web):
+    hop, _ = _hops({URL: (302, URL, None)})
+
+    with pytest.raises(AskError) as refused:
+        asyncio.run(ask_module._follow(URL, hop))
+
+    assert refused.value.code == "fetch-failed"
+
+
+def test_the_connection_should_refuse_a_name_that_resolves_privately():
+    class _Inner:
+        async def resolve(self, host, port=0, family=0):
+            return [{"hostname": host, "host": "192.168.1.20", "port": port, "family": family,
+                     "proto": 0, "flags": 0}]
+
+    resolver = ask_module._PublicResolver.__new__(ask_module._PublicResolver)
+    resolver._inner = _Inner()
+
+    with pytest.raises(OSError, match="not public"):
+        asyncio.run(resolver.resolve("rebinding.example.com", 443))
+
+
+def test_an_unreadable_robots_file_should_mean_no_stated_rule(monkeypatch):
+    async def _refused(_url):
+        raise AskError("not-public", "redirected somewhere private")
+
+    monkeypatch.setattr(ask_module, "_get", _refused)
+
+    assert asyncio.run(ask_module._robots_allows(URL)) is True
 
 
 # --- answering from the market data --------------------------------------------------------

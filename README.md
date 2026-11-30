@@ -53,8 +53,8 @@ Paste a link and get buy now, wait, or watch, with the evidence behind it:
 ```bash
 # The public market data, once (refresh with: git -C ../price-history pull):
 git fetch origin price-history && git worktree add ../price-history price-history
-python -m dealscout.ask https://shop.example/boot --size 37.5 --data ../price-history
-python -m dealscout.ask https://shop.example/boot --size 37.5 --data ../price-history \
+python -m dealscout.ask https://shop.example/boot --size 42 --data ../price-history
+python -m dealscout.ask https://shop.example/boot --size 42 --data ../price-history \
     --deadline 2027-03-01 --json
 ```
 

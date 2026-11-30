@@ -275,12 +275,22 @@ def test_a_price_already_at_the_superseded_good_rung_should_be_bought_despite_th
     assert rec.reasons[0].code == "superseded"
 
 
-def test_a_deadline_inside_the_clearance_horizon_should_override_waiting_for_it():
+def test_a_deadline_inside_the_clearance_horizon_should_take_the_wait_away_and_buy_if_acceptable():
     rec = recommend(_successor_signals(200.0, deadline=TODAY + timedelta(days=30)))
 
     assert rec.action == BUY
-    assert _codes(rec)[:2] == ["deadline", "successor"]
+    assert _codes(rec)[: rec.decided_by] == ["deadline", "ladder"]
     assert rec.reasons[0].confidence == HIGH
+
+
+def test_a_deadline_that_rules_out_the_clearance_should_not_make_a_dear_price_a_buy():
+    # €255 is above the current ladder's median: without the successor it is watched, and
+    # a successor (prices about to fall) must not make the advice keener to buy.
+    rec = recommend(_successor_signals(255.0, deadline=TODAY + timedelta(days=30)))
+
+    assert rec.action == WATCH
+    assert rec.alert_at == 210.0
+    assert _codes(rec)[: rec.decided_by] == ["ladder", "deadline"]
 
 
 def test_a_scarce_wanted_size_at_an_acceptable_price_should_not_wait_for_a_clearance():
@@ -301,15 +311,34 @@ def test_a_scarce_wanted_size_should_be_named_as_the_risk_of_waiting():
 # --- deadlines ---------------------------------------------------------------------------
 
 
-def test_a_deadline_before_the_sale_should_turn_waiting_into_buying():
+def test_a_deadline_before_the_sale_should_rule_out_waiting_for_it():
     rebajas = _entry("es-rebajas", date(2027, 1, 7), date(2027, 2, 28), market="ES")
     windows = relevant_windows([rebajas], TODAY, "football_boots", "ES")
 
     rec = recommend(_signals(135.0, windows=windows, deadline=date(2027, 1, 10)))
 
-    assert rec.action == BUY
-    assert rec.reasons[0].code == "deadline"
-    assert "starts too late" in rec.reasons[0].says
+    assert rec.action == WATCH
+    assert rec.alert_at == 120.0
+    assert rec.reasons[1].says == "needed by 10 Jan 2027: Es Rebajas starts too late"
+
+
+def test_a_deadline_that_has_passed_should_decide_nothing():
+    rec = recommend(_signals(170.0, deadline=TODAY - timedelta(days=90)))
+
+    assert rec.action == WATCH
+    deadline = next(r for r in rec.reasons if r.code == "deadline")
+    assert deadline.says == "needed by 2 Sep 2026, which has passed"
+    assert deadline.leans == ""
+
+
+def test_a_bare_ceiling_should_never_become_an_alert_above_todays_price():
+    rebajas = _entry("es-rebajas", date(2027, 1, 7), date(2027, 2, 28), market="ES")
+    windows = relevant_windows([rebajas], TODAY, "football_boots", "ES")
+
+    rec = recommend(_signals(120.0, UNCLASSIFIED, budget=Budget(never_above=150.0), windows=windows))
+
+    assert rec.action == WATCH
+    assert rec.alert_at is None
 
 
 def test_a_deadline_far_after_the_sale_should_leave_the_wait_alone():

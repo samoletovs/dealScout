@@ -1,8 +1,8 @@
 """``python -m dealscout.ask <url>``: one product page, an honest answer (roadmap 2.5).
 
 Give it the link to one public product page and, optionally, the size you want. It reads
-the page with the same collectors the hunts use, places the boot in the catalogue and on
-the price ladder, reads the public market data, and answers BUY, WAIT or WATCH with every
+the page with the same parsers the hunts use, places the boot in the catalogue and on the
+price ladder, reads the public market data, and answers BUY, WAIT or WATCH with every
 reason and its evidence (:mod:`dealscout.recommend`).
 
     python -m dealscout.ask https://shop.example/boot --size 37.5
@@ -16,8 +16,13 @@ otherwise. Without a checkout the answer still comes, with "not enough data" whe
 market would have spoken.
 
 **The API** for the household bot is :func:`ask` (or :func:`ask_async`), which returns an
-:class:`AskResult`; ``AskResult.to_dict()`` is the stable JSON shape (``schema`` 1). The bot
-adds its own SSRF guard; this module only accepts http(s) URLs on a public host.
+:class:`AskResult`; ``AskResult.to_dict()`` is the stable JSON shape (``schema`` 1).
+
+**Only public pages.** Unlike a hunt, which reads the watch list its owner wrote, ``ask``
+reads whatever link it is given. So it accepts only http(s) URLs on a public host, follows
+redirects by hand and checks every hop the same way, and makes its connections through a
+resolver that refuses an address that is not public, which also defeats DNS rebinding.
+The bot adds its own guard on top.
 
 **Privacy.** The size a person asks for is theirs. It is never logged, never written
 anywhere and never echoed in the result: the answer says whether "your size" is in stock
@@ -38,15 +43,20 @@ import json
 import logging
 import socket
 import sys
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, date, datetime, time
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
+from urllib.robotparser import RobotFileParser
+
+import aiohttp
+from aiohttp.abc import AbstractResolver, ResolveResult
+from aiohttp.resolver import DefaultResolver
 
 from . import catalogue as catalogue_module
-from . import channels, collector
-from .collector import enrich_from, read_product
+from . import channels
+from .collector import enrich_from, headers_for, read_product
 from .discount import read_discount
 from .hunt import priced_for, product_identity, resolve_attrs
 from .catalogue import Catalogue
@@ -70,7 +80,7 @@ from .recommend import (
 )
 from .salecalendar import Entry, Window
 from .salecalendar import load as load_calendar
-from .shortlist import Delivery, delivery_for, import_quote, shipping_charge
+from .shortlist import Delivery, delivery_for, delivery_table, import_quote, shipping_charge
 from .spec import normalise_size
 from .successors import SuccessorWatch
 
@@ -84,6 +94,9 @@ DEFAULT_DATA = Path("price-history")
 # reader uses.
 _PLAUSIBLE = (0.1, 10.0)
 _PRIVATE_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".intranet", ".home.arpa")
+_REDIRECTS = frozenset({301, 302, 303, 307, 308})
+MAX_REDIRECTS = 5
+FETCH_TIMEOUT = 20.0
 
 # Error codes in an AskResult. Input errors exit 2 on the command line, the rest exit 1.
 INVALID_URL, NOT_PUBLIC, BAD_SIZE = "invalid-url", "not-public", "bad-size"
@@ -349,13 +362,18 @@ class Advisor:
         watch: SuccessorWatch | None,
         today: date,
         table: Mapping[str, Delivery] | None = None,
+        config: dict | None = None,
         vocab: dict | None = None,
         journal_dir: Path | None = None,
     ) -> None:
         self._limits = limits
         self._watch = watch
         self._today = today
-        self._table = table or {}
+        # A run that has not read config's delivery terms for itself passes the config, and
+        # they are read on first use, inside the guard: a malformed entry costs the advice,
+        # never the email.
+        self._table = table
+        self._config = config or {}
         self._vocab = vocab
         # The workflows check the price-history branch out with the log in `prices/` and
         # the journal beside it, so the journal is found next to the log.
@@ -372,6 +390,8 @@ class Advisor:
         if not products:
             return {}
         try:
+            if self._table is None:
+                self._table = delivery_table(self._config)
             market = self._markets.get(hunt.category)
             if market is None:
                 market = self._markets[hunt.category] = Market.from_history(
@@ -543,6 +563,10 @@ def check_url(url: str) -> str:
         if not address.is_global:
             raise AskError(NOT_PUBLIC, "that address is not a public shop")
         return text
+    try:
+        host.encode("idna")
+    except UnicodeError as exc:
+        raise AskError(INVALID_URL, "that host name is not one that can exist") from exc
     if "." not in host or host == "localhost" or host.endswith(_PRIVATE_SUFFIXES):
         raise AskError(NOT_PUBLIC, "that host is not a public shop")
     return text
@@ -557,6 +581,8 @@ async def _resolve(host: str) -> list[str]:
 async def _check_resolves_public(host: str) -> None:
     try:
         addresses = await _resolve(host)
+    except (UnicodeError, ValueError) as exc:
+        raise AskError(INVALID_URL, "that host name is not one that can exist") from exc
     except OSError as exc:
         raise AskError(FETCH_FAILED, f"could not resolve {host}") from exc
     for raw in addresses:
@@ -566,6 +592,91 @@ async def _check_resolves_public(host: str) -> None:
             continue
         if not address.is_global:
             raise AskError(NOT_PUBLIC, "that host resolves to an address that is not public")
+
+
+class _PublicResolver(AbstractResolver):
+    """Resolves like aiohttp's default, but refuses a name that resolves to a non-public address.
+
+    Checked when the connection is made, so a name that answers differently the second
+    time it is asked (DNS rebinding) is still refused. Addresses written as IP literals
+    never reach a resolver; :func:`check_url` refuses those on every hop.
+    """
+
+    def __init__(self) -> None:
+        self._inner = DefaultResolver()
+
+    async def resolve(
+        self, host: str, port: int = 0, family: socket.AddressFamily = socket.AF_INET
+    ) -> list[ResolveResult]:
+        found = await self._inner.resolve(host, port, family)
+        for item in found:
+            if not ipaddress.ip_address(str(item["host"]).split("%", 1)[0]).is_global:
+                raise OSError(f"{host} resolves to an address that is not public")
+        return found
+
+    async def close(self) -> None:
+        await self._inner.close()
+
+
+Hop = Callable[[str], Awaitable[tuple[int, str, str | None]]]
+
+
+async def _follow(url: str, hop: Hop) -> str | None:
+    """The body at ``url``, following redirects only to links that pass the same guard.
+
+    ``hop`` makes one request without following redirects and returns ``(status,
+    Location, body)``. Every link, the first and each redirect, is checked by
+    :func:`check_url` and :func:`_check_resolves_public` before it is requested.
+    """
+    for _ in range(MAX_REDIRECTS + 1):
+        url = check_url(url)
+        await _check_resolves_public((urlsplit(url).hostname or "").strip("[]"))
+        status, location, body = await hop(url)
+        if status in _REDIRECTS:
+            if not location:
+                return None
+            url = urljoin(url, location)
+            continue
+        return body if status == 200 else None
+    raise AskError(FETCH_FAILED, "the page redirects too many times")
+
+
+async def _get(url: str) -> str | None:
+    """GET a page for ``ask``, or None when it does not answer 200. Raises :class:`AskError`.
+
+    Unlike the hunts' ``collector.fetch``, which reads only the watch list the owner wrote,
+    this reads whatever link it is given, so redirects are followed by hand and every hop
+    is checked, and the connection itself refuses a non-public address.
+    """
+    connector = aiohttp.TCPConnector(resolver=_PublicResolver())
+    timeout = aiohttp.ClientTimeout(total=FETCH_TIMEOUT)
+    async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
+
+        async def hop(link: str) -> tuple[int, str, str | None]:
+            async with session.get(link, headers=headers_for(link), allow_redirects=False) as resp:
+                if resp.status in _REDIRECTS:
+                    return resp.status, resp.headers.get("Location", ""), None
+                return resp.status, "", (await resp.text()) if resp.status == 200 else None
+
+        try:
+            return await _follow(url, hop)
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
+            logger.warning("ask: fetch failed at %s (%s)", urlsplit(url).hostname, type(exc).__name__)
+            return None
+
+
+async def _robots_allows(url: str) -> bool:
+    """The shop's robots.txt allows reading ``url``. Unreadable means no stated rule."""
+    parts = urlsplit(url)
+    try:
+        text = await _get(f"{parts.scheme}://{parts.netloc}/robots.txt")
+    except AskError:
+        text = None
+    if text is None:
+        return True
+    parser = RobotFileParser()
+    parser.parse(text.splitlines())
+    return parser.can_fetch("*", url)
 
 
 def _plausible_sizes(product: Product) -> Product:
@@ -605,9 +716,9 @@ async def ask_async(
         host = (urlsplit(url).hostname or "").strip("[]")
         await _check_resolves_public(host)
         logger.info("ask: reading a product page at %s", host)
-        if not await collector.robots_allows(url):
+        if not await _robots_allows(url):
             raise AskError(ROBOTS, "the shop's robots.txt asks for this page not to be read")
-        html = await collector.fetch(url)
+        html = await _get(url)
         if html is None:
             raise AskError(FETCH_FAILED, "the page could not be fetched")
         product = read_product(html, url, category)

@@ -25,7 +25,9 @@ chapter (``docs/market/03-football-boots.md``):
    price for weeks is not waited on for a sale. If the wanted size is one of the last few,
    waiting is a stock risk, and an acceptable price becomes a buy.
 4. **A deadline overrides WAIT**: a sale that starts too late to arrive in time, or a
-   clearance with no date, is not something to wait for.
+   clearance with no date, is not something to wait for. The other rules then decide, so
+   a deadline never makes a dear price a buy until the last two weeks, and one that has
+   passed decides nothing.
 5. **The household budget still decides.** A price over the ceiling is never a buy.
 
 Unknown stays unknown. A missing ladder, history, size list or delivery cost reads "not
@@ -200,7 +202,10 @@ class Budget:
         return ABOVE_GOOD
 
     def alert_for(self, band: str) -> float | None:
-        """The household's next threshold below a price in ``band``, or None."""
+        """The household's next threshold below a price in ``band``, or None.
+
+    A bare ceiling is a limit, not a price to wait for, so a price within it has none.
+    """
         if band == GOOD_OFFER:
             return self.must_buy
         if band == ABOVE_GOOD:
@@ -578,6 +583,11 @@ def recommend(s: Signals) -> Recommendation:
     band = s.budget.band(s.price) if s.budget is not None and s.budget.known else ""
     rung = s.ladder.rung if s.ladder is not None else NOT_ENOUGH_DATA
     alert = _alert(s, band)
+    deadline = _live_deadline(s)
+    # A deadline takes a wait off the table; it does not decide the price. Once it has,
+    # the remaining rules decide: an acceptable price is a buy, a deadline days away is a
+    # buy, and anything else is watched at the alert price.
+    ruled_out = False
 
     if s.stock.wanted is False:
         return _made(WATCH, facts, ["stock"])
@@ -595,12 +605,13 @@ def recommend(s: Signals) -> Recommendation:
         if superseded is not None and superseded.rung in (CANT_MISS, GOOD):
             # Already at the price the clearance usually brings: nothing to wait for.
             acceptable, why_ok = True, "superseded"
+        elif deadline is not None and _days_to(deadline, s.today) <= s.horizon_weeks * 7:
+            # The clearance has no date, so a deadline inside the horizon rules it out.
+            facts["deadline"] = _deadline_reason(s, "no time to wait for the clearance")
+            ruled_out = True
         else:
             good = superseded.ceiling(GOOD) if superseded is not None else None
-            wait_alert = _cap(good, s.budget) if good is not None else None
-            if s.deadline is not None and _days_to(s.deadline, s.today) <= s.horizon_weeks * 7:
-                facts["deadline"] = _deadline_reason(s, "no time to wait for the clearance")
-                return _made(BUY, facts, ["deadline", "successor"])
+            wait_alert = _below(_cap(good, s.budget), s.price)
             if s.stock.scarce and acceptable:
                 return _made(BUY, facts, ["stock", why_ok, "successor"])
             _at_risk(facts, s.stock)
@@ -613,7 +624,7 @@ def recommend(s: Signals) -> Recommendation:
             )
 
     if acceptable:
-        lead = [why_ok]
+        lead = ["deadline", why_ok] if ruled_out else [why_ok]
         if s.stock.scarce or (s.stock.asked and s.stock.wanted is None):
             lead.append("stock")
         if "black-friday" in facts:
@@ -623,39 +634,39 @@ def recommend(s: Signals) -> Recommendation:
     priced_by = "ladder" if rung != NOT_ENOUGH_DATA or band == "" else "budget"
     if band == GOOD_OFFER and rung == NOT_ENOUGH_DATA and s.stock.scarce:
         return _made(BUY, facts, ["budget", "stock"])
-    if s.deadline is not None and _days_to(s.deadline, s.today) <= DEADLINE_SOON_DAYS:
+    if deadline is not None and _days_to(deadline, s.today) <= DEADLINE_SOON_DAYS:
         facts["deadline"] = _deadline_reason(s, "no time to watch for a lower price")
         return _made(BUY, facts, ["deadline", priced_by])
 
     target = None if "held-price" in facts else _next_sale(s, alert)
     if target is not None:
-        when = f"{target.entry.name} ({target.when(s.today)})"
-        facts["next-sale"] = _sale_reason(target, s.today, target=True)
-        if s.deadline is not None and target.start + timedelta(days=DEADLINE_MARGIN_DAYS) > s.deadline:
+        if deadline is not None and target.start + timedelta(days=DEADLINE_MARGIN_DAYS) > deadline:
             facts["deadline"] = _deadline_reason(s, f"{target.entry.name} starts too late")
-            return _made(BUY, facts, ["deadline", "next-sale"])
-        _at_risk(facts, s.stock)
-        return _made(
-            WAIT,
-            facts,
-            [priced_by, "next-sale", *_risk(s)],
-            until=when,
-            until_date=target.start,
-            alert_at=alert,
-        )
-    upcoming = _upcoming_sale(s)
-    if upcoming is not None and "held-price" not in facts and alert is not None:
+            ruled_out = True
+        else:
+            facts["next-sale"] = _sale_reason(target, s.today, target=True)
+            _at_risk(facts, s.stock)
+            return _made(
+                WAIT,
+                facts,
+                [priced_by, "next-sale", *_risk(s)],
+                until=f"{target.entry.name} ({target.when(s.today)})",
+                until_date=target.start,
+                alert_at=alert,
+            )
+    elif _upcoming_sale(s) is not None and "held-price" not in facts and alert is not None:
         facts["next-sale"] = replace(
             facts["next-sale"],
             says=f"{facts['next-sale'].says}, not enough to reach {_eur(alert)}",
             leans=WATCH,
         )
-    return _made(
-        WATCH,
-        facts,
-        [priced_by, "held-price" if "held-price" in facts else "next-sale"],
-        alert_at=alert,
-    )
+    why_not_wait = "deadline" if ruled_out else "held-price" if "held-price" in facts else "next-sale"
+    return _made(WATCH, facts, [priced_by, why_not_wait], alert_at=alert)
+
+
+def _live_deadline(s: Signals) -> date | None:
+    """The deadline, unless it has passed: a stale deadline in config decides nothing."""
+    return s.deadline if s.deadline is not None and s.deadline >= s.today else None
 
 
 def _risk(s: Signals) -> list[str]:
@@ -696,8 +707,9 @@ def _made(
 def _alert(s: Signals, band: str) -> float | None:
     """The price to act at: the ladder's good rung, else the household's next threshold.
 
-    Capped at the household ceiling. None when neither is known: an alert price is never
-    computed from a percentage or a guess.
+    Capped at the household ceiling, and only ever below today's price. None when neither
+    is known: an alert price is never computed from a percentage or a guess, and the
+    ceiling alone is a limit, not a price worth waiting for.
     """
     if s.ladder is not None and s.ladder.enough:
         price = s.ladder.ceiling(GOOD)
@@ -705,13 +717,20 @@ def _alert(s: Signals, band: str) -> float | None:
         price = s.budget.alert_for(band)
     else:
         price = None
-    return _cap(price, s.budget)
+    return _below(_cap(price, s.budget), s.price)
 
 
 def _cap(price: float | None, budget: Budget | None) -> float | None:
+    """``price`` capped at the household ceiling; None stays None."""
+    if price is None:
+        return None
     ceiling = budget.never_above if budget is not None else None
-    found = [p for p in (price, ceiling) if p is not None]
-    return min(found) if found else None
+    return min(price, ceiling) if ceiling is not None else price
+
+
+def _below(alert: float | None, price: float) -> float | None:
+    """An alert at or above today's price would fire at once, so it is no alert."""
+    return alert if alert is not None and alert < price - _CENT else None
 
 
 def _days_to(day: date, today: date) -> int:

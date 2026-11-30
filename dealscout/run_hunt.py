@@ -51,7 +51,6 @@ from .pricehistory import (
     summarise_all,
 )
 from .scout import scout
-from .shortlist import delivery_table
 from .spec import merge_vocab
 from .successors import SuccessorWatch, successors_path
 
@@ -240,9 +239,7 @@ async def run(
     # later hunt (often the broad observe-only one) must re-word the reports of earlier
     # hunts too, or the email's alert would contradict the rows beneath it. The buy/wait
     # verdict on each row waits for the same reason: that sighting turns "buy" into "wait".
-    advisor = Advisor(
-        limits=limits, watch=watch, today=date.today(), table=delivery_table(config), vocab=vocab
-    )
+    advisor = Advisor(limits=limits, watch=watch, today=date.today(), config=config, vocab=vocab)
     for hunt, results, memory in reports:
         advice = advisor(hunt, [p for p, _, _ in results], memory, history)
         body = render_hunt_report(
