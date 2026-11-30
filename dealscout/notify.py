@@ -23,6 +23,7 @@ from .marketdata import Overdue
 from .models import Change, Feedback, Hunt, Product, Verdict
 from .monitor import canonical_url
 from .pricehistory import PriceMemory
+from .recommend import Recommendation
 from .shortlist import (
     Delivery,
     SourceCoverage,
@@ -394,6 +395,19 @@ def _spec_bits(attrs: dict, tier_said: bool) -> list[str]:
     return [attrs[a] for a in order if a in attrs]
 
 
+def advice_line(advice: Recommendation) -> str:
+    """The recommender's verdict for one row: the action, then the reasons that decided it."""
+    said = "; ".join(r.says for r in advice.reasons[: max(1, min(2, advice.decided_by))])
+    return f"🧭 **{advice.headline}**" + (f": {said}" if said else "")
+
+
+ADVICE_LEGEND = (
+    "🧭 is dealScout's timing advice (buy now, wait, or watch at a price), from the price "
+    "ladder, the sale calendar, the successor watch and stock in your size. Each reason "
+    "cites its evidence; `python -m dealscout.ask <link>` prints them all."
+)
+
+
 def _deal_line(
     product: Product,
     verdict: Verdict,
@@ -402,6 +416,7 @@ def _deal_line(
     base_url: str,
     memory: PriceMemory | None = None,
     price_note: str = "",
+    advice: Recommendation | None = None,
 ) -> str:
     """One deal as a markdown bullet: what it is, what it costs, why it's news."""
     bits: list[str] = []
@@ -438,6 +453,8 @@ def _deal_line(
         bits.append(f"[👍]({up}) [👎]({down})")
     line = f"- {' · '.join(bits)}"
 
+    if advice is not None:
+        line += f"\n  - {advice_line(advice)}"
     caveats = [r for r in verdict.reasons if r.startswith("verify on click")]
     if caveats:
         line += f"\n  - ⚠️ {caveats[0]}"
@@ -450,8 +467,13 @@ def render_hunt_report(
     feedback_base_url: str = "",
     vocab: dict | None = None,
     memory: dict[str, PriceMemory] | None = None,
+    advice: dict[str, Recommendation] | None = None,
 ) -> str:
-    """Render one hunt's findings, best first, grouped by band."""
+    """Render one hunt's findings, best first, grouped by band.
+
+    ``advice`` is the recommender's verdict per row, keyed by canonical URL
+    (``dealscout.ask.advise``).
+    """
     title = hunt.label or hunt.id
     lines = [f"# dealScout — {title}\n"]
     if hunt.notes:
@@ -462,6 +484,7 @@ def render_hunt_report(
         return "\n".join(lines)
 
     remembered = memory or {}
+    advised = advice or {}
     ranked = sorted(results, key=lambda r: -r[1].score)
     for band, heading in (("must-buy", "🟢 Buy now"), ("good", "🟡 Worth it")):
         group = [r for r in ranked if r[1].band == band]
@@ -479,10 +502,13 @@ def render_hunt_report(
                     feedback_base_url,
                     remembered.get(canonical_url(product.url)),
                     size_price_note(product, hunt, name_size=True),
+                    advised.get(canonical_url(product.url)),
                 )
             )
         lines.append("")
 
+    if advised:
+        lines.append(f"_{ADVICE_LEGEND}_\n")
     lines.append(
         "_You check out — dealScout never buys. Confirm size, soleplate and the "
         "retailer's delivery to your country on click._"
@@ -589,13 +615,15 @@ def _shortlist_row(
     base_url: str = "",
     memory: PriceMemory | None = None,
     today: date | None = None,
+    advice: Recommendation | None = None,
 ) -> str:
     """One shortlist entry in plain text: landed cost first, then only what he decides on.
 
     Two short lines, not five. Line one is the boot and its delivered price; line two is
     the reason to trust the deal, his son's size, and where from. Feedback stays as honest
     tappable URLs — plain text has no smaller way to say them — but the facts around them
-    no longer bury them.
+    no longer bury them. The recommender's verdict, when there is one, sits right under
+    the price it is about.
     """
     f = _row_facts(product, hunt, table, attrs, memory, today)
     head = f"**{rank}. [{f['title']}]({f['url']}) — {f['delivered']}**"
@@ -619,7 +647,10 @@ def _shortlist_row(
     if f["claim"]:
         deal.append(f["claim"])
 
-    lines = [f"- {head}", "  - " + " · ".join(what)]
+    lines = [f"- {head}"]
+    if advice is not None:
+        lines.append(f"  - {advice_line(advice)}")
+    lines.append("  - " + " · ".join(what))
     if deal:
         lines.append("  - " + " · ".join(deal))
     if base_url:
@@ -772,15 +803,18 @@ def render_shortlist(
     today: date | None = None,
     market: str = "",
     market_due: list[Overdue] | None = None,
+    advice: dict[str, Recommendation] | None = None,
 ) -> str:
     """The buy-now shortlist: what to buy, ranked by what it actually costs to receive.
 
     ``market`` is the pre-rendered "next 6 weeks" sale-calendar block
     (``salecalendar.next_weeks_block``); ``today`` dates any customs quote on the page.
     ``market_due`` names the market data files due for re-verification
-    (``marketdata.overdue``).
+    (``marketdata.overdue``). ``advice`` is the recommender's verdict per row, keyed by
+    canonical URL (``dealscout.ask.advise``).
     """
     remembered = memory or {}
+    advised = advice or {}
     lines = [f"# dealScout — {hunt.label or hunt.id}\n"]
     if hunt.sizes_by_brand:
         # Naming the fallback list here would misdescribe the search: adidas is only ever
@@ -813,6 +847,7 @@ def render_shortlist(
                     feedback_base_url,
                     remembered.get(canonical_url(product.url)),
                     today,
+                    advised.get(canonical_url(product.url)),
                 )
             )
     else:
@@ -835,6 +870,7 @@ def render_shortlist(
                     feedback_base_url,
                     remembered.get(canonical_url(product.url)),
                     today,
+                    advised.get(canonical_url(product.url)),
                 )
             )
     else:
@@ -851,6 +887,9 @@ def render_shortlist(
     year_note = year_legend(seen_attrs)
     if year_note:
         lines.append(f"_{year_note}._\n")
+
+    if advised:
+        lines.append(f"_{ADVICE_LEGEND}_\n")
 
     quotes = [
         import_quote(p, delivery_for(p.source, table), today) for p in [*confirmed, *unconfirmed]

@@ -335,6 +335,67 @@ def advise(
     return advice
 
 
+class Advisor:
+    """The emails' verdict per row: one market per category per run, built when first needed.
+
+    A run's email is the product; its advice is an addition. If building the market or a
+    recommendation fails, the run logs why and sends its email without the verdict lines.
+    """
+
+    def __init__(
+        self,
+        *,
+        limits: HistoryConfig,
+        watch: SuccessorWatch | None,
+        today: date,
+        table: Mapping[str, Delivery] | None = None,
+        vocab: dict | None = None,
+        journal_dir: Path | None = None,
+    ) -> None:
+        self._limits = limits
+        self._watch = watch
+        self._today = today
+        self._table = table or {}
+        self._vocab = vocab
+        # The workflows check the price-history branch out with the log in `prices/` and
+        # the journal beside it, so the journal is found next to the log.
+        self._journal = journal_dir if journal_dir is not None else limits.dir.parent / "journal"
+        self._markets: dict[str, Market] = {}
+
+    def __call__(
+        self,
+        hunt: Hunt,
+        products: Sequence[Product],
+        memory: Mapping[str, PriceMemory],
+        history: Mapping[str, Sequence[Observation]],
+    ) -> dict[str, Recommendation]:
+        if not products:
+            return {}
+        try:
+            market = self._markets.get(hunt.category)
+            if market is None:
+                market = self._markets[hunt.category] = Market.from_history(
+                    history,
+                    journal_dir=self._journal,
+                    watch=self._watch,
+                    today=self._today,
+                    category=hunt.category,
+                    limits=self._limits,
+                )
+            return advise(
+                products,
+                hunt=hunt,
+                market=market,
+                memory=memory,
+                today=self._today,
+                vocab=self._vocab,
+                table=self._table,
+            )
+        except Exception:  # noqa: BLE001 - the email must still go out
+            logger.exception("hunt %s: no buy/wait advice this run", hunt.id)
+            return {}
+
+
 # ------------------------------------------------------------------------- ask
 
 

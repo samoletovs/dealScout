@@ -377,6 +377,8 @@ def test_a_successor_first_seen_by_a_later_hunt_should_reword_every_report(monke
     assert "🆕" in body
     assert "superseded generation (2026) — successor Predator 27 seen" in body
     assert "current generation (2026)" not in body
+    # The same sighting turns the older boot's verdict from a buy into a wait (roadmap 2.4).
+    assert "🧭 **Wait until Predator 26 clears**: successor Predator 27 seen" in body
 
 
 def test_a_filter_hiding_clearance_stock_should_not_hide_the_newest_boot():

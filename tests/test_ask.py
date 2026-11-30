@@ -176,7 +176,7 @@ def test_a_boot_at_the_bottom_of_its_class_should_be_a_buy_from_the_price_log_la
     assert result.identity.boot_key == SF10
     assert result.data.ladder_source == "price log"
     assert result.recommendation.action == BUY
-    assert result.recommendation.reasons[0].says.startswith("can't-miss rung (p10 of 80 daily listing prices")
+    assert result.recommendation.reasons[0].says.startswith("can't-miss rung (p10 of 80 daily prices")
 
 
 def test_journal_rollups_should_be_preferred_to_the_price_log(tmp_path):

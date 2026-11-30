@@ -43,7 +43,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
-from .catalogue import Catalogue
+from .catalogue import ADULT_FLAGSHIP, JUNIOR_FLAGSHIP, TAKEDOWN, Catalogue
 from .discount import FAKE, MATERIAL_PCT, DiscountReading
 from .ladder import (
     CANT_MISS,
@@ -90,6 +90,7 @@ DEADLINE_SOON_DAYS = 14
 HELD_MIN_DAYS = 28
 
 _CENT = 0.005
+_BRANDS = {"adidas": "adidas", "new balance": "New Balance"}
 _NORDICS = frozenset({"DK", "SE", "NO", "FI", "IS"})
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -114,8 +115,7 @@ class Lesson:
 
 BLACK_FRIDAY = Lesson(
     "black-friday",
-    "Black Friday is a deadline, not a discount: in 2026, 68% of 556 boots were already "
-    "at their earlier low and 21% set a new one",
+    "Black Friday rarely beats this: in 2026, 68% of 556 boots were already at their earlier low",
     f"{_ROADMAP}#31-first-market-lessons-from-our-own-price-log",
     calendar_ids=frozenset({"black-friday", "cyber-monday"}),
 )
@@ -264,6 +264,9 @@ class LadderReading:
     basis: str = LISTING
     price_basis: str = LISTING
     reason: str = ""  # why there is no placement
+    cls: LadderClass | None = None
+    observations: int = 0  # daily prices behind the rungs
+    span_days: int = 0
 
     @property
     def enough(self) -> bool:
@@ -275,6 +278,28 @@ class LadderReading:
     def ceiling(self, name: str) -> float | None:
         rung = self.rung_named(name)
         return rung.ceiling if rung else None
+
+    def cite(self, name: str) -> str:
+        """A rung's evidence, short enough for an email line: "p10 of 2,240 daily prices over 92 days"."""
+        rung = self.rung_named(name)
+        if rung is None:
+            return ""
+        return f"p{rung.percentile} of {self.observations:,} daily prices over {self.span_days} days"
+
+    @property
+    def noun(self) -> str:
+        """The boots this ladder prices, in the plural: "Nike adult flagships"."""
+        if self.cls is None:
+            return "boots of its class"
+        brand = _BRANDS.get(self.cls.brand, self.cls.brand.title()) if self.cls.brand else ""
+        if self.cls.tier == TAKEDOWN:
+            rung = self.cls.rung if self.cls.rung and self.cls.rung != "unknown" else ""
+            kind = f"{rung.title()} takedowns" if rung else "takedowns"
+        else:
+            kind = {ADULT_FLAGSHIP: "adult flagships", JUNIOR_FLAGSHIP: "junior flagships"}.get(
+                self.cls.tier, "boots"
+            )
+        return " ".join(part for part in (brand, kind) if part)
 
     @property
     def basis_note(self) -> str:
@@ -329,11 +354,11 @@ def read_ladder(
     cls = replace(classes[0], status=status) if status else classes[0]
     own = (books.get(price_basis) or {}).get(cls)
     if own is not None and own.enough_data:
-        return _reading(own, price, price_basis)
+        return _checked(own, price, price_basis, catalogue)
     if price_basis == SIZE:
         listing = (books.get(LISTING) or {}).get(cls)
         if listing is not None and listing.enough_data:
-            return _reading(listing, price, SIZE)
+            return _checked(listing, price, SIZE, catalogue)
     words = "own-size" if price_basis == SIZE else "listing"
     reason = own.reason if own is not None else f"not enough data: no {words} prices for {cls.label} yet"
     return LadderReading(
@@ -342,7 +367,48 @@ def read_ladder(
         reason=reason,
         basis=price_basis,
         price_basis=price_basis,
+        cls=cls,
     )
+
+
+def _checked(ladder: Ladder, price: float, price_basis: str, catalogue: Catalogue | None) -> LadderReading:
+    """The reading, unless the ladder contradicts the catalogue's list prices for its tier.
+
+    A class whose usual (p50) price sits above the top of its tier's whole RRP band
+    cannot be what it says: boots on sale do not sell above their list price. It holds
+    boots logged under the wrong identity, such as adult "Vini Jr" Elites keyed as junior
+    before the catalogue learned that name, and is read as not enough data.
+    """
+    band = _rrp_band(catalogue, ladder.cls)
+    usual = ladder.rung(NORMAL)
+    if band is not None and usual is not None and usual.ceiling > band[1] + _CENT:
+        tier = {ADULT_FLAGSHIP: "an adult flagship", JUNIOR_FLAGSHIP: "a junior flagship"}.get(
+            ladder.cls.tier, "its tier"
+        )
+        return LadderReading(
+            label=ladder.cls.label,
+            rung=NOT_ENOUGH_DATA,
+            reason=(
+                f"not enough data: its usual price ({_eur(usual.ceiling)}) is above {tier}'s "
+                f"whole RRP band ({_eur(band[0])}–{_eur(band[1])}), so the class holds boots "
+                "logged under the wrong identity"
+            ),
+            basis=ladder.basis,
+            price_basis=price_basis,
+            cls=ladder.cls,
+            observations=ladder.observations,
+            span_days=ladder.span_days,
+        )
+    return _reading(ladder, price, price_basis)
+
+
+def _rrp_band(catalogue: Catalogue | None, cls: LadderClass) -> tuple[float, float] | None:
+    if catalogue is None or not cls.brand:
+        return None
+    band = ((catalogue.brands.get(cls.brand) or {}).get("rrp_bands") or {}).get(cls.tier)
+    if not isinstance(band, (list, tuple)) or len(band) != 2:
+        return None
+    return float(band[0]), float(band[1])
 
 
 def _reading(ladder: Ladder, price: float, price_basis: str) -> LadderReading:
@@ -354,6 +420,9 @@ def _reading(ladder: Ladder, price: float, price_basis: str) -> LadderReading:
         rungs=ladder.rungs,
         basis=ladder.basis,
         price_basis=price_basis,
+        cls=ladder.cls,
+        observations=ladder.observations,
+        span_days=ladder.span_days,
     )
 
 
@@ -460,8 +529,8 @@ class Recommendation:
         return "Watch"
 
     def line(self, reasons: int = 2) -> str:
-        """One line for an email row: the headline and the leading reasons."""
-        said = "; ".join(r.says for r in self.reasons[: max(1, reasons)])
+        """One line for an email row: the headline and the reasons that decided it."""
+        said = "; ".join(r.says for r in self.reasons[: max(1, min(reasons, self.decided_by))])
         return f"{self.headline}: {said}" if said else self.headline
 
     def to_dict(self) -> dict:
@@ -540,7 +609,7 @@ def recommend(s: Signals) -> Recommendation:
 
     if acceptable:
         lead = [why_ok]
-        if s.stock.scarce:
+        if s.stock.scarce or (s.stock.asked and s.stock.wanted is None):
             lead.append("stock")
         if "black-friday" in facts:
             lead.append("black-friday")
@@ -573,7 +642,7 @@ def recommend(s: Signals) -> Recommendation:
     if upcoming is not None and "held-price" not in facts and alert is not None:
         facts["next-sale"] = replace(
             facts["next-sale"],
-            says=f"{facts['next-sale'].says}; even its deepest usual cut leaves it above {_eur(alert)}",
+            says=f"{facts['next-sale'].says}, not enough to reach {_eur(alert)}",
             leans=WATCH,
         )
     return _made(
@@ -743,7 +812,7 @@ def _stock_reason(stock: StockDepth) -> Reason | None:
     if stock.wanted is None:
         return Reason(
             "stock",
-            "your size: not published by the shop, so check it on the page",
+            "your size: not published here, so check it on the page",
             NONE,
             "the page states no per-size stock",
         )
@@ -799,9 +868,9 @@ def _superseded_reasons(s: Signals) -> list[Reason]:
         assert low is not None and good is not None
         at_good = ladder.rung in (CANT_MISS, GOOD)
         says = (
-            f"already at the superseded good rung ({good.evidence})"
+            f"already where superseded {ladder.noun} clear (≤ {_eur(good.ceiling)}, p25)"
             if at_good
-            else f"superseded boots of its class cleared at ≤ {_eur(low.ceiling)} ({low.evidence})"
+            else f"superseded {ladder.noun} cleared at ≤ {_eur(low.ceiling)} (p10)"
         )
         note = f"; {ladder.basis_note}" if ladder.basis_note else ""
         return [
@@ -809,7 +878,8 @@ def _superseded_reasons(s: Signals) -> list[Reason]:
                 "superseded",
                 says,
                 MEDIUM,
-                f"{ladder.label}: good rung ≤ {_eur(good.ceiling)}; {ladder.placement}{note}",
+                f"{ladder.label}: {low.evidence} ≤ {_eur(low.ceiling)}, {good.evidence} "
+                f"≤ {_eur(good.ceiling)}; {ladder.placement}{note}",
                 leans=BUY if at_good else WAIT,
             )
         ]
@@ -830,7 +900,7 @@ _RUNG_SAYS = {
     CANT_MISS: ("can't-miss rung", BUY),
     GOOD: ("good rung", BUY),
     NORMAL: ("a normal sale price, not a deal", WATCH),
-    ABOVE_MEDIAN: ("above the usual price", WATCH),
+    ABOVE_MEDIAN: ("above the usual", WATCH),
 }
 
 
@@ -844,9 +914,9 @@ def _ladder_reason(ladder: LadderReading | None) -> Reason:
     cited = ladder.rung_named(ladder.rung) or ladder.rung_named(NORMAL)
     assert cited is not None
     if ladder.rung == ABOVE_MEDIAN:
-        says = f"{words} ({_eur(cited.ceiling)} is the {cited.evidence})"
+        says = f"{words} {_eur(cited.ceiling)} ({ladder.cite(cited.name)})"
     else:
-        says = f"{words} ({cited.evidence})"
+        says = f"{words} ({ladder.cite(cited.name)})"
     note = f"; {ladder.basis_note}" if ladder.basis_note else ""
     return Reason(
         "ladder", says, MEDIUM, f"{ladder.placement}; {ladder.label}{note}", leans=leans
@@ -921,9 +991,10 @@ def _no_sale_reason(s: Signals) -> Reason:
         return _sale_reason(upcoming, s.today)
     return Reason(
         "next-sale",
-        f"no sale with a recorded depth ahead for this shop in the next {s.horizon_weeks} weeks",
+        f"no dated sale ahead for this shop in {s.horizon_weeks} weeks",
         NONE,
-        "data/market/calendar.yaml, the windows for this category and the shop's market",
+        "data/market/calendar.yaml: no window with a recorded depth for this category and "
+        "the shop's market",
     )
 
 
@@ -932,15 +1003,26 @@ def _sale_reason(window: Window, today: date, *, target: bool = False) -> Reason
     entry = window.entry
     prov = entry.provenance
     where = f"{entry.name}, {window.when(today)}"
-    says = f"its usual depth: {entry.depth.says}" if target else f"next: {where}, {entry.depth.says}"
+    says = _usually(entry) if target else f"next: {where}, {_usually(entry)}"
     return Reason(
         "next-sale",
         says,
         _confidence(prov.evidence),
-        f"{where}; sale calendar ({prov.evidence_word}, last verified {prov.last_verified.isoformat()})",
+        f"{where}: {entry.depth.says}; sale calendar ({prov.evidence_word}, last verified "
+        f"{prov.last_verified.isoformat()})",
         prov.source,
         leans=WAIT if target else "",
     )
+
+
+def _usually(entry: Entry) -> str:
+    """A window's recorded depth as a short range: "usually −20…50%"."""
+    low, high = entry.depth.low, entry.depth.high
+    if high is None:
+        return entry.depth.says
+    if low is None or abs(high - low) < _CENT:
+        return f"usually −{high:g}%"
+    return f"usually −{low:g}…{high:g}%"
 
 
 def _sale_now_reason(s: Signals) -> Reason | None:
@@ -966,18 +1048,15 @@ def _sale_now_reason(s: Signals) -> Reason | None:
 
 def _black_friday_reason(s: Signals) -> Reason | None:
     last = s.today + timedelta(weeks=s.horizon_weeks)
-    ahead = any(
-        _excluded(w, s.category) and (w.end or w.start) >= s.today and w.start <= last
-        for w in s.windows
-    )
+    ahead = any(_excluded(w, s.category) and s.today < w.start <= last for w in s.windows)
     if not ahead:
         return None
     return Reason(
         "black-friday",
         BLACK_FRIDAY.says,
         LOW,
-        "a lesson from one season of our own log: the low usually came in October or "
-        "mid-November, and the log shows whether it already has",
+        "a lesson from one season of our own log: 21% of those boots set a new low; the low "
+        "usually came in October or mid-November, and the log shows whether it already has",
         BLACK_FRIDAY.source,
         leans=BUY,
     )

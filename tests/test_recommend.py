@@ -143,7 +143,8 @@ def test_a_price_at_the_cant_miss_rung_should_be_a_buy_citing_its_percentile():
 
     assert rec.action == BUY
     assert rec.reasons[0].code == "ladder"
-    assert rec.reasons[0].says == "can't-miss rung (p10 of 100 daily listing prices over 30 days)"
+    assert rec.reasons[0].says == "can't-miss rung (p10 of 100 daily prices over 30 days)"
+    assert "p10 of 100 daily listing prices over 30 days" in rec.reasons[0].evidence
     assert rec.reasons[0].confidence == MEDIUM
 
 
@@ -166,7 +167,7 @@ def test_a_good_rung_price_with_the_wanted_size_nearly_gone_should_lead_with_bot
     assert rec.action == BUY
     assert _codes(rec)[:2] == ["ladder", "stock"]
     assert rec.line() == (
-        "Buy now: good rung (p25 of 100 daily listing prices over 30 days); "
+        "Buy now: good rung (p25 of 100 daily prices over 30 days); "
         "only 2 of 9 sizes left, yours among them"
     )
 
@@ -216,7 +217,7 @@ def test_a_sale_too_shallow_to_reach_the_alert_price_should_be_watched_not_waite
     rec = recommend(_signals(170.0, windows=windows))
 
     assert rec.action == WATCH
-    assert "even its deepest usual cut leaves it above €120" in rec.reasons[1].says
+    assert rec.reasons[1].says == "next: Small Sale, 20 Dec, usually −5…10%, not enough to reach €120"
 
 
 def test_a_listing_that_has_held_its_price_should_be_watched_even_with_a_sale_ahead():
@@ -254,7 +255,7 @@ def test_a_seen_successor_should_mean_waiting_for_the_clearance_when_above_the_s
     assert rec.alert_at == 120.0
     assert rec.line() == (
         "Wait until Superfly 11 clears: successor Superfly 12 seen 3 Dec 2026; "
-        "superseded boots of its class cleared at ≤ €90 (p10 of 100 daily listing prices over 30 days)"
+        "superseded Nike adult flagships cleared at ≤ €90 (p10)"
     )
 
 
@@ -404,6 +405,34 @@ def test_a_size_price_should_fall_back_to_the_listing_ladder_and_say_so():
     assert reading.rung == "cant-miss"
     assert reading.basis == LISTING and reading.price_basis == SIZE
     assert "tends to understate a deal" in reading.basis_note
+
+
+def test_a_class_priced_above_its_whole_rrp_band_should_read_as_not_enough_data():
+    # Adult "Vini Jr" Elites at €280, keyed as junior before the catalogue knew the name.
+    junior = "nike/mercurial vapor/17/junior-flagship/fg/junior/unknown/unknown/unknown"
+    other = "nike/mercurial superfly/11/junior-flagship/fg/junior/unknown/unknown/unknown"
+    rows = [
+        _rollup(junior, {280.0: 40, 150.0: 10}, "prodirectsport.ie"),
+        _rollup(other, {280.0: 50}, "unisportstore.com"),
+    ]
+
+    reading = read_ladder(150.0, LISTING, {LISTING: build(rows, BOOTS)}, junior, BOOTS)
+
+    assert reading.rung == "not-enough-data"
+    assert reading.reason == (
+        "not enough data: its usual price (€280) is above a junior flagship's whole RRP band "
+        "(€110–€175), so the class holds boots logged under the wrong identity"
+    )
+
+
+def test_black_friday_already_past_should_not_be_cited():
+    cyber_monday = _entry("cyber-monday", TODAY, rule="cyber-monday", depth=None)
+    today = date(2026, 11, 30)  # Cyber Monday itself
+    windows = relevant_windows([cyber_monday], today, "football_boots", "IE")
+
+    rec = recommend(_signals(85.0, today=today, windows=windows))
+
+    assert "black-friday" not in _codes(rec)
 
 
 def test_a_listing_price_should_never_borrow_the_own_size_ladder():
