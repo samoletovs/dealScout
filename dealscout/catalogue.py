@@ -202,6 +202,13 @@ def _compiled_token(text: str) -> re.Pattern[str]:
     return _token(text)
 
 
+@functools.lru_cache(maxsize=64)
+def _raw_phrase(phrase: str) -> re.Pattern[str]:
+    """A phrase matched in a raw title: its words in order, any non-word run between them."""
+    body = r"[\W_]+".join(re.escape(word) for word in phrase.split())
+    return re.compile(rf"(?<!\w){body}(?!\w)", re.IGNORECASE)
+
+
 @dataclass(frozen=True)
 class Catalogue:
     """A loaded category catalogue. Pure: classification never touches the filesystem."""
@@ -266,9 +273,15 @@ class Catalogue:
         text = self._strip(normalised, self.junior_false_friends)
         return any(_compiled_token(m).search(text) for m in self.junior_markers)
 
-    def says_junior(self, title: str) -> bool:
-        """:meth:`is_junior` for a raw title, for readers that do not normalise one."""
-        return self.is_junior(self.normalise(title))
+    def without_false_friends(self, title: str) -> str:
+        """``title`` as the shop wrote it, minus the junior false friends.
+
+        For readers that match the raw title (the vocabulary). Matched on word characters,
+        so an accented spelling like "Vinícius Júnior" is removed as written.
+        """
+        for phrase in self.junior_false_friends:
+            title = _raw_phrase(phrase).sub(" ", title)
+        return title
 
     # -- lookup ----------------------------------------------------------------------
 
