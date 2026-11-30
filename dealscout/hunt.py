@@ -20,6 +20,7 @@ import logging
 from .judge import discount_pct
 from .models import Hunt, Product, Verdict
 from .spec import extract_attrs, merge_vocab, normalise_sizes
+from .variants import price_for_sizes
 from . import catalogue
 
 logger = logging.getLogger(__name__)
@@ -126,6 +127,22 @@ def attrs_from_title(
         if reading.brand:
             derived.setdefault("brand", reading.brand)
     return derived
+
+
+def priced_for(product: Product, hunt: Hunt) -> Product:
+    """``product`` priced for the size this hunt wants for its brand.
+
+    Where a shop prices each size separately, the price that decides a band, a ranking, a
+    price-log line or an email row must be the wanted size's own. Pairing the cheapest
+    variant's price with "EU 37.5 in stock" offered a boot at a price that belonged to an
+    adult EU 44. A shop that states one price for the listing is left as it is, and
+    ``priced_size`` stays empty so nothing presents that price as the size's.
+
+    The entrypoints apply this as soon as products are read and again after a product page
+    is re-read; ``judge_hunt`` applies it too, so no verdict can rest on another size's
+    price. It is idempotent, so applying it twice is harmless.
+    """
+    return price_for_sizes(product, hunt.sizes_for(product.brand, product.title))
 
 
 def resolve_attrs(product: Product, hunt: Hunt, vocab: dict | None = None) -> dict[str, str]:
@@ -239,6 +256,7 @@ def judge_hunt(
     product: Product, hunt: Hunt, vocab: dict | None = None
 ) -> Verdict:
     """Decide whether ``product`` satisfies ``hunt``."""
+    product = priced_for(product, hunt)
     reasons: list[str] = []
     title_low = product.title.lower()
 
@@ -325,6 +343,10 @@ def judge_hunt(
             unknowns.append("size")
         elif available:
             reasons.append(f"size {'/'.join(sorted(available))} in stock")
+            if not product.priced_size:
+                # Kept, as it always was: most shops print one price for every size. But it
+                # is the listing's price, so nothing downstream may call it the size's.
+                reasons.append("price is the listing's, not stated for that size")
         elif hunt.require_size_in_stock:
             return Verdict(
                 False, 0.0, (f"rejected: size {'/'.join(wanted_sizes)} not in stock",)

@@ -25,11 +25,30 @@ class WatchItem:
 
 
 @dataclass(frozen=True)
+class SizeOffer:
+    """One size's own offer: its price and its stock, read off the same variant.
+
+    A shop that prices every size separately (Shopify variants, one schema.org Offer per
+    size) can charge €55 for an adult EU 44 and €95 for the junior EU 37.5 of the same boot.
+    Pairing the cheapest of those prices with "EU 37.5 in stock" invents an offer the shop
+    never made, so a size's price is only ever read together with that size's stock.
+    """
+
+    size: str  # normalised EU size, e.g. "37.5"
+    price: float
+    available: bool
+    reference_price: float | None = None  # this size's own "was" price — the shop's claim
+
+
+@dataclass(frozen=True)
 class Product:
     """A snapshot of a product as seen on a page or feed."""
 
     title: str
     category: str
+    # What the listing costs. Once priced for a hunt this is the wanted size's own price
+    # (`priced_size` names the size); otherwise it is the listing's price, which for a shop
+    # that prices sizes separately is its cheapest size — and may belong to any of them.
     price: float
     reference_price: float | None  # normal/RRP, for discount calculation
     currency: str
@@ -53,6 +72,11 @@ class Product:
     # cache-buster), so a stored link is only trustworthy relative to when it was last seen.
     images: tuple[str, ...] = ()
     image_seen_at: str = ""  # ISO-8601 UTC, e.g. "2026-08-28T14:03:11Z"; "" = never captured
+    # Every size the shop priced individually, with that size's own stock. Empty when the
+    # shop states one price for the whole listing (most rendered pages): that price is then
+    # kept, but it is never presented as a particular size's price.
+    size_offers: tuple[SizeOffer, ...] = ()
+    priced_size: str = ""  # the size `price` belongs to; "" = the listing's price
 
 
 @dataclass(frozen=True)

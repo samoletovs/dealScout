@@ -7,10 +7,11 @@ import logging
 from dataclasses import replace
 
 import dealscout.notify as notify
-from dealscout.models import Hunt, Product, Verdict
+from dealscout.models import Hunt, Product, SizeOffer, Verdict
 from dealscout.notify import (
     feedback_base_url,
     markdown_to_html,
+    render_hunt_report,
     render_report,
     render_shortlist,
     tier_legend,
@@ -230,6 +231,32 @@ def test_render_shortlist_omits_the_breakdown_when_there_is_no_coverage():
     body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE)
 
     assert "Where these came from" not in body
+
+
+def test_a_listing_price_beside_a_confirmed_size_is_not_passed_off_as_that_size_price():
+    # Most shops print one price per page. It is kept, but "EU 37 in stock · €62" must not
+    # read as "EU 37 costs €62" unless the shop priced EU 37 itself.
+    listing = _boot("A Elite", 62.0, "komanda.lv")
+    sized = replace(
+        _boot("B Elite", 70.0, "prodirectsport.ie"),
+        size_offers=(SizeOffer("37", 70.0, True),),
+        priced_size="37",
+    )
+
+    body = render_shortlist(SHORTLIST_HUNT, [listing, sized], [], SHORTLIST_TABLE)
+    rows = body.split("\n- ")  # one block per row, its indented facts included
+
+    assert "price not confirmed for this size" in next(r for r in rows if "A Elite" in r)
+    assert "not confirmed" not in next(r for r in rows if "B Elite" in r)
+
+
+def test_the_hunt_report_names_the_size_a_listing_price_is_not_confirmed_for():
+    listing = _boot("A Elite", 62.0, "komanda.lv")
+    results = [(listing, Verdict(True, 50.0, (), "must-buy"), None)]
+
+    body = render_hunt_report(SHORTLIST_HUNT, results)
+
+    assert "price not confirmed for EU 37" in body
 
 
 def test_short_note_should_leave_a_normal_note_alone():

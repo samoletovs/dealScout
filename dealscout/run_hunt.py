@@ -22,7 +22,7 @@ from .collector import enrich_all
 from .config import load_config
 from .discovery import Discovery, write_status
 from .feedback import downvoted_urls
-from .hunt import judge_hunt, product_identity, validate_hunt
+from .hunt import judge_hunt, priced_for, product_identity, validate_hunt
 from .models import Change, Hunt, Product, Verdict
 from .monitor import (
     DEFAULT_FORGET_AFTER_DAYS,
@@ -95,6 +95,9 @@ async def run_hunt(
 ) -> tuple[list[Result], list[Product]]:
     """Run one hunt. Returns (results worth reporting, all candidates seen)."""
     candidates = [p for p in await scout(hunt, config, vocab=vocab) if p.url not in rejected]
+    # From here on a boot's price is the wanted size's own wherever the shop prices sizes
+    # separately, so the judge, the monitor, the price log and the email all read the same.
+    candidates = [priced_for(p, hunt) for p in candidates]
 
     scrape = config.get("scrape") or {}
     delay = float(scrape.get("delay_seconds", 1.0))
@@ -112,7 +115,7 @@ async def run_hunt(
     ][:limit]
     if to_confirm:
         logger.info("hunt %s: confirming %d shortlisted product(s)", hunt.id, len(to_confirm))
-        confirmed = {p.url: p for p in await enrich_all(to_confirm, delay)}
+        confirmed = {p.url: priced_for(p, hunt) for p in await enrich_all(to_confirm, delay)}
         candidates = [confirmed.get(p.url, p) for p in candidates]
 
     min_drop = float((config.get("monitor") or {}).get("min_drop_pct", DEFAULT_MIN_DROP_PCT))

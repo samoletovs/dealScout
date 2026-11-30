@@ -347,9 +347,11 @@ links therefore yields zero usable merchant leads, even if it contains many prod
    Start with Pro:Direct Ireland and komanda.lv's already-supported Shopify JSON, then
    the existing size readers for 11teamsports, teamsport.lv, voetbalshop.nl and
    futbola-apavi.lv. Preserve polite request budgets and monitor reader failures.
-   Validate the requested size's **own** price and availability together: the current
-   Shopify parser combines a minimum price across variants with an available-size set,
-   so those two facts alone do not prove that the requested size costs that minimum.
+   Validate the requested size's **own** price and availability together. *Done
+   2026-11-30 (roadmap 0.5):* Shopify, schema.org pages with one Offer per size and
+   variant rows that price each size now keep every size's own price beside its own
+   stock, and a hunt reads the wanted size's. A shop that prints one price for the whole
+   listing keeps it, and the email says it is not confirmed for the size.
    Use the catalogue's identity/tier and price history, not a retailer's claimed RRP,
    to avoid fictional discounts. Prioritize confirmed delivered cost to Latvia; an
    unknown shipping charge remains unknown. This builds on shipped readers, not a new

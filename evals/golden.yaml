@@ -783,3 +783,34 @@ cases:
     expected:
       band: good
       attrs: { tier: junior-flagship, soleplate: FG, silo: copa, generation: "3" }
+
+  # --- one price per size (roadmap 0.5) ----------------------------------------------
+  #
+  # Shopify (Pro:Direct, komanda.lv) and schema.org pages with one Offer per size price
+  # every size separately. The reader used to pair the CHEAPEST variant's price with the
+  # set of sizes in stock, so a boot could read "in stock in your size" at a price that
+  # belonged to an adult EU 44. A size's price is now read together with its own stock.
+
+  - id: boots-cheapest-variant-is-not-our-size
+    note: >-
+      The shop prices this boot per size: €55 for a size nobody asked for, €95 for the
+      wanted one. Read together, the wanted size's own €95 is a good offer — not the
+      must-buy that the listing's €55 made it look like.
+    hunt: boots-junior
+    product:
+      title: "Nike Jr. Mercurial Superfly 10 Elite AG"
+      category: football_boots
+      brand: Nike
+      price: 55                 # the listing's cheapest variant — not our size
+      reference_price: 130
+      currency: EUR
+      url: "https://example.com/nike-superfly-10-elite-ag-jr-per-size"
+      source: prodirectsport.ie
+      sizes: ["@wanted", "@unwanted"]
+      sizes_known: true
+      size_offers:
+        - { size: "@wanted", price: 95, available: true, reference_price: 130 }
+        - { size: "@unwanted", price: 55, available: true, reference_price: 130 }
+    expected:
+      band: good
+      attrs: { tier: junior-flagship, soleplate: AG }

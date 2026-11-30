@@ -106,6 +106,43 @@ def test_the_undelivered_error_should_name_how_much_was_lost():
     assert error.findings == 7
     assert "7" in str(error)
 
+
+def test_a_hunt_should_report_and_remember_the_wanted_size_own_price(monkeypatch):
+    """The monitor, the price log and the email all read what `run_hunt` returns, so the
+    price there must be the wanted size's own — not the shop's cheapest size's."""
+    import asyncio
+
+    from dealscout.models import Product, SizeOffer
+    from dealscout.spec import merge_vocab
+
+    boot = Product(
+        title="adidas Predator Elite FG",
+        category="football_boots",
+        price=45.0,  # the cheapest variant: an adult EU 44
+        reference_price=None,
+        currency="EUR",
+        url="https://shop.example/boot",
+        brand="adidas",
+        source="shop.example",
+        sizes=frozenset({"37.33", "44"}),
+        sizes_known=True,
+        size_offers=(SizeOffer("37.33", 95.0, True), SizeOffer("44", 45.0, True)),
+    )
+    hunt = run_hunt.Hunt(
+        id="boots", category="football_boots", sizes=("37.33",), must_buy=70.0, good_offer=100.0
+    )
+
+    async def _scout(*_a, **_kw):
+        return [boot]
+
+    monkeypatch.setattr(run_hunt, "scout", _scout)
+    config = {"scrape": {"delay_seconds": 0, "max_confirmations": 0}}
+
+    results, candidates = asyncio.run(run_hunt.run_hunt(hunt, config, {}, merge_vocab(None)))
+
+    assert [(p.price, v.band) for p, v, _ in results] == [(95.0, "good")]
+    assert [p.price for p in candidates] == [95.0]
+
 def test_observe_only_hunt_logs_but_never_emails(monkeypatch, tmp_path):
     """An observe-only hunt feeds the price log for the whole range but must never reach the
     digest. Without the guard in run(), its always-deal boot becomes a finding and forces a

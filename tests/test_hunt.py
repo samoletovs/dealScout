@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from dealscout.hunt import judge_hunt, product_identity, resolve_attrs
+import json
+
+import pytest
+
+from dealscout.collector import parse_shopify_products
+from dealscout.hunt import judge_hunt, priced_for, product_identity, resolve_attrs
 from dealscout.models import Hunt, Product
 
 OWNED_URL = (
@@ -235,6 +240,70 @@ def test_should_not_report_a_boot_priced_above_the_good_offer_band():
     assert verdict.is_deal is False
     assert verdict.band == "regular"
     assert "above target price" in verdict.reasons[-1]
+
+
+# --- a size's price is read together with that size's stock (roadmap 0.5) -------------
+
+
+def _shopify_boot(variants: list[dict]) -> Product:
+    """A Shopify boot as the real reader returns it: each variant priced on its own."""
+    payload = json.dumps(
+        {
+            "products": [
+                {
+                    "title": "Nike Jr. Mercurial Superfly 10 Elite AG",
+                    "handle": "superfly-10-elite-ag-jr",
+                    "vendor": "Nike",
+                    "variants": variants,
+                }
+            ]
+        }
+    )
+    [boot] = parse_shopify_products(payload, "https://prodirectsport.ie/c/products.json", "football_boots")
+    return boot
+
+
+@pytest.mark.parametrize(
+    "cheap",
+    [
+        # the €45 belongs to an adult size nobody asked for
+        {"title": "44", "price": "45.00", "compare_at_price": "280.00", "available": True},
+        # the €45 belongs to a wanted size, but that size is sold out
+        {"title": "37", "price": "45.00", "compare_at_price": "280.00", "available": False},
+    ],
+    ids=["unwanted-size", "sold-out-size"],
+)
+def test_should_judge_the_wanted_size_on_its_own_price_not_the_cheapest_variant(cheap):
+    boot = _shopify_boot(
+        [cheap, {"title": "37.5", "price": "95.00", "compare_at_price": "280.00", "available": True}]
+    )
+
+    verdict = judge_hunt(boot, _hunt())
+
+    # €95 is what EU 37.5 costs: worth it, not a "grab instantly" at someone else's €45.
+    assert verdict.band == "good"
+    assert any("€95 → good" in r for r in verdict.reasons)
+
+
+def test_priced_for_should_name_the_size_whose_price_it_now_carries():
+    boot = _shopify_boot(
+        [
+            {"title": "44", "price": "45.00", "available": True},
+            {"title": "37.5", "price": "95.00", "available": True},
+        ]
+    )
+
+    priced = priced_for(boot, _hunt())
+
+    assert (boot.price, priced.price, priced.priced_size) == (45.0, 95.0, "37.5")
+
+
+def test_a_listing_price_should_still_be_judged_but_never_passed_off_as_the_size_price():
+    # Most rendered pages print one price for every size. Keep judging it, as before.
+    verdict = judge_hunt(_product(price=65.0), _hunt())
+
+    assert verdict.band == "must-buy"
+    assert any("not stated for that size" in r for r in verdict.reasons)
 
 
 def test_collector_supplied_attributes_should_beat_a_guess_from_the_title():

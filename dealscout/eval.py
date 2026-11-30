@@ -42,7 +42,7 @@ import yaml
 from .config import load_config
 from .hunt import judge_hunt, resolve_attrs
 from .judge import judge
-from .models import Hunt, Product
+from .models import Hunt, Product, SizeOffer
 from .spec import extract_attrs, merge_vocab
 
 logging.basicConfig(
@@ -247,20 +247,29 @@ def resolve_sizes(product: Product, hunt: Hunt) -> Product:
 
     ``@unwanted`` is its opposite, for the one case that exists to prove a stated size we
     do not want is an answer rather than an uncertainty.
+
+    The sentinels resolve the same way inside ``size_offers``, so a case can say "the
+    wanted size costs €95 and an unwanted one €55" without pinning either size.
     """
     wanted = hunt.sizes_for(product.brand, product.title)
     if not wanted:
         return product
-    resolved: set[str] = set()
-    for size in product.sizes:
-        if size == WANTED_SIZE:
-            resolved.update(wanted)
-        elif size == UNWANTED_SIZE:
-            # Two whole sizes clear of anything wanted, so it cannot collide by accident.
-            resolved.update(str(float(s) + 2) for s in wanted if _numeric(s))
-        else:
-            resolved.add(size)
-    return replace(product, sizes=frozenset(resolved))
+    resolved = {real for size in product.sizes for real in _resolve_size(size, wanted)}
+    offers = tuple(
+        replace(offer, size=real)
+        for offer in product.size_offers
+        for real in _resolve_size(offer.size, wanted)
+    )
+    return replace(product, sizes=frozenset(resolved), size_offers=offers)
+
+
+def _resolve_size(size: str, wanted: tuple[str, ...]) -> list[str]:
+    if size == WANTED_SIZE:
+        return list(wanted)
+    if size == UNWANTED_SIZE:
+        # Two whole sizes clear of anything wanted, so it cannot collide by accident.
+        return [str(float(s) + 2) for s in wanted if _numeric(s)]
+    return [size]
 
 
 def _numeric(size: str) -> bool:
@@ -279,9 +288,19 @@ def _build_product(raw: dict[str, Any], case_id: str) -> Product:
     if "materials" in data and data["materials"] is None:
         data["materials"] = {}
     try:
+        if data.get("size_offers") is not None:
+            data["size_offers"] = tuple(_size_offer(offer) for offer in data["size_offers"])
         return Product(**data)
-    except TypeError as exc:
+    except (TypeError, ValueError) as exc:
         raise ValueError(f"golden case {case_id!r}: invalid product ({exc})") from exc
+
+
+def _size_offer(raw: dict[str, Any]) -> SizeOffer:
+    """One ``size_offers`` entry; the size is text even when YAML read ``37.5`` as a number."""
+    data = dict(raw)
+    if "size" in data:
+        data["size"] = str(data["size"])
+    return SizeOffer(**data)
 
 
 UNSET = "\x00unset"  # expected.attrs value meaning "the engine must not assert this"

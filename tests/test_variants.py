@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
+from dealscout.models import Product, SizeOffer
 from dealscout.variants import (
     SizeStock,
     extract_size_stock,
     find_variant_arrays,
     in_stock,
+    price_for_sizes,
     read_magento_swatch,
     read_select_options,
     read_size_boxes,
@@ -175,6 +179,47 @@ def test_should_read_only_the_sizes_that_are_actually_buyable():
 
 def test_should_read_the_rrp_the_listing_page_never_stated():
     assert read_variants(UNISPORT_ROWS).reference_price == 119.95
+
+
+def test_should_keep_each_row_price_beside_its_own_stock():
+    offers = {(o.size, o.price, o.available) for o in read_variants(UNISPORT_ROWS).offers}
+
+    assert offers == {("36", 44.95, True), ("37", 44.95, False), ("37.5", 44.95, True)}
+
+
+def _sized(*offers: SizeOffer) -> Product:
+    return Product(
+        title="adidas Predator Elite FG", category="football_boots",
+        price=min(o.price for o in offers), reference_price=None, currency="EUR",
+        url="https://shop.eu/p", size_offers=offers,
+        sizes=frozenset(o.size for o in offers if o.available), sizes_known=True,
+    )
+
+
+def test_price_for_sizes_should_leave_a_listing_priced_product_exactly_as_it_was():
+    # A page that prints one price for every size has nothing per size to read.
+    listing = replace(_sized(SizeOffer("37", 60.0, True)), size_offers=())
+
+    assert price_for_sizes(listing, ["37"]) == listing
+
+
+def test_price_for_sizes_should_take_the_wanted_size_own_was_price_not_a_neighbour_s():
+    boot = _sized(SizeOffer("37", 90.0, True, None), SizeOffer("44", 60.0, True, 300.0))
+
+    priced = price_for_sizes(boot, ["37"])
+
+    assert (priced.price, priced.reference_price) == (90.0, None)
+
+
+def test_price_for_sizes_should_quote_a_sold_out_wanted_size_at_its_own_price():
+    # The size gate rejects it either way; what must not happen is a record saying the
+    # wanted size costs another size's €45.
+    boot = _sized(SizeOffer("37.5", 95.0, False), SizeOffer("44", 45.0, True))
+
+    priced = price_for_sizes(boot, ["37.5"])
+
+    assert (priced.price, priced.priced_size) == (95.0, "37.5")
+    assert price_for_sizes(priced, ["37.5"]) == priced  # idempotent
 
 
 def test_should_ignore_an_rrp_that_is_not_above_the_selling_price():

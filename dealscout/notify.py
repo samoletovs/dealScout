@@ -302,6 +302,28 @@ def price_memory_phrase(memory: PriceMemory | None) -> str:
     return ""
 
 
+def size_price_note(product: Product, hunt: Hunt, *, name_size: bool = False) -> str:
+    """Say whose price this is, when a size claim beside it could make it read wrongly.
+
+    "EU 37.5 in stock" beside "€62" reads as "EU 37.5 costs €62". That is only known where
+    the shop priced the size itself (``Product.priced_size``). A shop that prints one price
+    for the whole listing is still quoted — it is usually every size's price — but the row
+    must not pass it off as the size's. Silent when the row claims no size, or when the
+    price is the one confirmed size's own.
+
+    ``name_size`` spells the size out, for a row that does not already show it.
+    """
+    sizes = matched_sizes(product, hunt)
+    if not sizes:
+        return ""
+    if not product.priced_size:
+        target = f"EU {', '.join(sizes)}" if name_size else "this size"
+        return f"price not confirmed for {target}"
+    if len(sizes) > 1:
+        return f"€{product.price:.0f} is EU {product.priced_size}'s price"
+    return ""
+
+
 def _spec_bits(attrs: dict, tier_said: bool) -> list[str]:
     """The short spec list. `tier` is dropped when the tier phrase already carried it,
     so a boot does not read "adult flagship · adult-flagship". Categories with no
@@ -317,6 +339,7 @@ def _deal_line(
     attrs: dict,
     base_url: str,
     memory: PriceMemory | None = None,
+    price_note: str = "",
 ) -> str:
     """One deal as a markdown bullet: what it is, what it costs, why it's news."""
     bits: list[str] = []
@@ -325,6 +348,8 @@ def _deal_line(
     emoji = _BAND_EMOJI.get(verdict.band, "")
     label = f"{emoji} " if emoji else ""
     bits.append(f"{label}[{product.title} — €{product.price:.0f}]({product.url})")
+    if price_note:
+        bits.append(price_note)
 
     ref = product.reference_price
     if ref and ref > product.price:
@@ -389,6 +414,7 @@ def render_hunt_report(
                     attrs,
                     feedback_base_url,
                     remembered.get(canonical_url(product.url)),
+                    size_price_note(product, hunt, name_size=True),
                 )
             )
         lines.append("")
@@ -481,6 +507,7 @@ def _row_facts(
         "tier": tier_phrase(attrs, gloss=False),
         "size": size,
         "size_confirmed": size_confirmed,
+        "size_price": size_price_note(product, hunt),
         "where": where,
     }
 
@@ -511,6 +538,8 @@ def _shortlist_row(
         what.append(f["tier"])
     if f["size"]:
         what.append(f"**{f['size']}**" if f["size_confirmed"] else f["size"])
+    if f["size_price"]:
+        what.append(f["size_price"])
     what.append(f["where"])
 
     deal: list[str] = []
