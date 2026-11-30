@@ -53,6 +53,7 @@ from .ladder import (
 )
 from .ladder import build as build_ladder
 from .marketlog import (
+    BASES,
     LISTING,
     SIZE,
     UNKNOWN,
@@ -138,6 +139,37 @@ def _by_listing(daily: Iterable[DailyPrice]) -> dict[str, list[DailyPrice]]:
     return grouped
 
 
+def _moves(daily: Iterable[DailyPrice], tolerance: float) -> list[tuple[DailyPrice, float]]:
+    """Each day a listing's price moved, as ``(row, change)``; a cut's change is negative.
+
+    A listing counts at most once a day, and one move once, whatever its price basis. A
+    shop that publishes per-size prices only on its product pages gives a listing a
+    size's own price on the runs that re-read the page and its listing price on the
+    others, so the two series interleave. Each day's move is read on the listing price
+    when that series has an earlier read, otherwise on the own-size price, and always
+    against the same series' previous read. A series whose previous read is older than a
+    move already counted for the listing is catching up on that move, and adds nothing.
+    """
+    by_url: dict[str, dict[date, dict[str, DailyPrice]]] = {}
+    for row in daily:
+        by_url.setdefault(row.url, {}).setdefault(row.day, {})[row.basis] = row
+    moves = []
+    for days in by_url.values():
+        last: dict[str, DailyPrice] = {}
+        counted: date | None = None
+        for day in sorted(days):
+            today = days[day]
+            basis = next((b for b in BASES if b in today and b in last), None)
+            if basis is not None:
+                before, now = last[basis], today[basis]
+                fresh = counted is None or counted <= before.day
+                if fresh and _moved(before.price, now.price, tolerance):
+                    moves.append((now, (now.price - before.price) / before.price))
+                    counted = day
+            last.update(today)
+    return moves
+
+
 # --------------------------------------------------------------------- markdown waves
 
 
@@ -172,24 +204,22 @@ def shop_days(
     """Every shop-day with at least one cut or raise, sorted by ``(day, shop)``.
 
     A cut is a listing whose daily price fell by more than ``tolerance`` against the same
-    listing's previous observed day, on the same price basis. Raises are counted too,
-    because a raise shortly before a sale is how a "was" price gets inflated, and because
-    a day of many raises is a repricing rather than a markdown wave.
+    listing's previous observed day, on the same price basis, and each listing is counted
+    at most once a day (see :func:`_moves`). Raises are counted too, because a raise
+    shortly before a sale is how a "was" price gets inflated, and because a day of many
+    raises is a repricing rather than a markdown wave.
     """
     listed: dict[tuple[str, date], set[str]] = {}
+    for row in daily:
+        listed.setdefault((row.source, row.day), set()).add(row.url)
     cuts: dict[tuple[str, date], list[float]] = {}
     raises: dict[tuple[str, date], int] = {}
-    for rows in _series(daily).values():
-        previous: DailyPrice | None = None
-        for row in rows:
-            slot = (row.source, row.day)
-            listed.setdefault(slot, set()).add(row.url)
-            if previous is not None and _moved(previous.price, row.price, tolerance):
-                if row.price < previous.price:
-                    cuts.setdefault(slot, []).append((previous.price - row.price) / previous.price)
-                else:
-                    raises[slot] = raises.get(slot, 0) + 1
-            previous = row
+    for row, change in _moves(daily, tolerance):
+        slot = (row.source, row.day)
+        if change < 0:
+            cuts.setdefault(slot, []).append(-change)
+        else:
+            raises[slot] = raises.get(slot, 0) + 1
 
     observed: dict[str, list[date]] = {}
     for shop, day in listed:
@@ -544,15 +574,20 @@ def compare_window(
     A listing qualifies with at least ``min_days`` observed days before
     ``window.baseline_end`` and at least one observed day inside the window. Its window
     price is its lowest price in the window. A listing that sold out before the window is
-    not in the sample (survivorship). Both prices are on the same basis: a listing that
-    started logging a size's own price is compared within each basis it has.
+    not in the sample (survivorship). Both prices are on one basis, and each listing is
+    compared once: on its listing prices if they qualify, otherwise on its own-size prices.
     """
     outcomes: dict[str, list[int]] = {}
     gaps: list[float] = []
-    for rows in _series(daily).values():
-        before = [r for r in rows if r.day < window.baseline_end]
-        during = [r for r in rows if window.start <= r.day <= window.end]
-        if len({r.day for r in before}) < min_days or not during:
+    series = _series(daily)
+    for url in sorted({url for url, _ in series}):
+        for basis in BASES:
+            rows = series.get((url, basis), [])
+            before = [r for r in rows if r.day < window.baseline_end]
+            during = [r for r in rows if window.start <= r.day <= window.end]
+            if len({r.day for r in before}) >= min_days and during:
+                break
+        else:
             continue
         low = min(r.price for r in before)
         price = min(r.price for r in during)

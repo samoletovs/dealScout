@@ -416,7 +416,7 @@ def observe(
     asked for (``size_priced``).
     """
     stamp = now or datetime.now(UTC)
-    kept: dict[tuple[str, str, bool, str], Observation] = {}
+    kept: dict[tuple[str, str, str], Observation] = {}
     for product in products:
         url = canonical_url(product.url)
         key, size = identify(product) if identify else ("", "")
@@ -430,14 +430,10 @@ def observe(
             size=size,
             size_priced=bool(product.priced_size),
         )
-        # Dedupe within the run on (boot-or-listing, source, price basis), cheapest kept: the
-        # same boot at two shops is two observations, two colourways at one shop are one.
-        slot = (
-            observation.key,
-            product.source,
-            observation.size_priced,
-            observation.size if observation.size_priced else "",
-        )
+        # Dedupe within the run on (boot-or-listing, source, the size the price is for),
+        # cheapest kept: the same boot at two shops is two observations, two colourways at
+        # one shop are one. An empty priced size is the listing's price.
+        slot = (observation.key, product.source, product.priced_size)
         held = kept.get(slot)
         if held is None or observation.price < held.price - _CENT:
             kept[slot] = observation
@@ -606,10 +602,15 @@ def load_history_dir(
             merged.setdefault(key, []).extend(points)
 
     # A boot may appear in the legacy file and in a shard once migration has run once. Two
-    # observations of the same boot, source and moment are the same sighting logged twice,
-    # never two prices — collapse them so the median is not skewed by the migration.
+    # copies of one sighting (same listing, source, moment, price basis and size) are the
+    # same sighting logged twice, never two prices — collapse them so the median is not
+    # skewed by the migration. Two *listings* of one boot at one shop in one run are two
+    # sightings: ``observe`` keeps a size's own price beside a sibling's listing price, and
+    # the two often cost the same, so the listing is part of what makes a sighting.
     for key, points in merged.items():
-        deduped = {(p.at, p.source, round(p.price, 4)): p for p in points}
+        deduped = {
+            (p.at, p.source, p.url, p.size_priced, p.size, round(p.price, 4)): p for p in points
+        }
         merged[key] = sorted(deduped.values(), key=lambda o: o.at)
     return merged
 
