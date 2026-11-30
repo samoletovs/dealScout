@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 from aiohttp import web
-from botfakes import resolver_for, run
+from botfakes import FakeWeb, resolver_for, run
 from dealbot.pagefetch import (
     BLOCKED,
     BUDGET,
@@ -41,25 +41,6 @@ def redirect(location: str) -> RawResponse:
     return RawResponse(302, {"location": location}, b"")
 
 
-class FakeTransport:
-    def __init__(self, routes: dict[str, RawResponse | Exception]) -> None:
-        self.routes = routes
-        self.calls: list[tuple[str, tuple[str, ...], str]] = []
-
-    async def get(self, url, addresses, headers, timeout, limit):
-        self.calls.append((url, tuple(addresses), headers.get("User-Agent", "")))
-        found = self.routes.get(url, RawResponse(404, {}, b""))
-        if isinstance(found, Exception):
-            raise found
-        if len(found.body) > limit:
-            return replace(found, body=found.body[:limit], truncated=True)
-        return found
-
-    @property
-    def urls(self) -> list[str]:
-        return [url for url, _, _ in self.calls]
-
-
 class Clock:
     def __init__(self) -> None:
         self.now = 1000.0
@@ -74,7 +55,7 @@ class Clock:
 
 
 def _fetcher(routes, answers=None, **options):
-    transport = FakeTransport(routes)
+    transport = FakeWeb(routes)
     clock = Clock()
     fetcher = GuardedFetcher(
         transport=transport, resolver=resolver_for(answers or {"shop.example.com": [PUBLIC]}),

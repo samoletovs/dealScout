@@ -1,8 +1,11 @@
-"""Azure Functions entry point: the Telegram webhook and the engine API.
+"""Azure Functions entry point: the Telegram webhook, the engine API and the wardrobe timer.
 
 The handlers live in ``dealbot/`` and are tested without the Functions runtime; this module
-only adapts HTTP requests to them. State is Azure Table Storage reached through the app's
-managed identity (``DEALBOT_TABLE_URL``); see ``docs/bot.md``.
+only adapts HTTP requests and the timer to them. State is Azure Table Storage reached through
+the app's managed identity (``DEALBOT_TABLE_URL``); see ``docs/bot.md``.
+
+The engine (``dealscout/``, ``data/``, ``config.example.yaml``) is copied into the package
+by ``python bot/manage.py package``; the wardrobe run imports it from there.
 """
 
 from __future__ import annotations
@@ -17,11 +20,15 @@ from dealbot.repos import Store, open_store
 from dealbot.settings import Settings
 from dealbot.storage import utc_now
 from dealbot.telegram import Telegram
+from dealbot.wardroberun import load_rules, run_wardrobe
 from dealbot.webhook import handle_telegram
 
 # The Azure SDK logs table URLs (which carry chat ids) and aiohttp can log Telegram URLs (which
 # carry the bot token). Both are pinned to WARNING before anything else runs.
 logs.quiet_third_party_loggers()
+
+# 05:15 UTC, 07:15 or 08:15 in Riga: once a day, before the household's morning.
+WARDROBE_SCHEDULE = "0 15 5 * * *"
 
 app = func.FunctionApp()
 _stores: dict[tuple[str, str, str, str], Store] = {}
@@ -79,3 +86,20 @@ async def engine_feedback(req: func.HttpRequest) -> func.HttpResponse:
         return _unavailable(exc)
     status, payload = handle_feedback(settings, store, req.headers, req.params, utc_now())
     return _json(status, payload)
+
+
+@app.timer_trigger(schedule=WARDROBE_SCHEDULE, arg_name="timer", run_on_startup=False, use_monitor=True)
+async def wardrobe_timer(timer: func.TimerRequest) -> None:
+    """Read every member's watched pages and send each member their own wardrobe cards."""
+    settings = Settings.from_env()
+    if not settings.bot_token:
+        logs.event("wardrobe_skipped", logging.WARNING, reason="no_bot_token")
+        return
+    try:
+        store = _store(settings)
+        rules = load_rules(settings)
+    except Exception as exc:  # noqa: BLE001 — reported by type, never by content
+        logs.event("wardrobe_unavailable", logging.ERROR, error=type(exc).__name__)
+        raise
+    async with Telegram(settings.bot_token) as telegram:
+        await run_wardrobe(store, telegram, rules=rules, default_language=settings.language)

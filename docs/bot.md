@@ -92,7 +92,7 @@ echo "$APP"; echo "$WEBHOOK_URL"; echo "$ENGINE_URL"
 ```
 
 This creates one Function App (Python 3.11, Flex Consumption), a storage account with the bot's
-four tables, Log Analytics and Application Insights. The storage account refuses shared keys:
+six tables, Log Analytics and Application Insights. The storage account refuses shared keys:
 the app reaches it through its managed identity.
 
 ### 3. Generate the two shared secrets

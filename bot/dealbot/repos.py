@@ -10,9 +10,12 @@
 | ``dealbotprofiles`` | chat id | ``profile`` | brands, avoid list, sizes, needs, pages |
 | ``dealbotcards`` | chat id | card key | cards sent: dedupe, ``/why``, tap lookup |
 | ``dealbotledger`` | chat id | time-random | every 👍 / 👎 / ✅ tap |
+| ``dealbotpages`` | chat id | page key | each watched page's last read: ok or why not, reported? |
+| ``dealbotprices`` | chat id | garment key | private price memory: one price a day per garment |
 
 Everything about a member sits in partitions keyed by their chat id, so ``/forget`` is a
-partition drop per table in :func:`member_tables`.
+partition drop per table in :func:`member_tables`. The wardrobe's price memory lives here
+and never on the public ``price-history`` branch.
 """
 
 from __future__ import annotations
@@ -32,6 +35,8 @@ ACCESS = "dealbotaccess"
 PROFILES = "dealbotprofiles"
 CARDS = "dealbotcards"
 LEDGER = "dealbotledger"
+PAGES = "dealbotpages"
+PRICES = "dealbotprices"
 
 MEMBERS = "members"
 INVITES = "invites"
@@ -46,9 +51,8 @@ VERDICTS = (UP, DOWN, BOUGHT)
 _SEQUENCE = itertools.count()
 
 # Tables partitioned by a member's chat id. /forget and /revoke drop the member's partition in
-# each. The wardrobe run registers its own (page state, private price memory) at import time
-# with register_member_table(), and the delete path covers them without changes.
-_MEMBER_TABLES: list[str] = [PROFILES, CARDS, LEDGER]
+# each. A further table registers itself with register_member_table() and is covered too.
+_MEMBER_TABLES: list[str] = [PROFILES, CARDS, LEDGER, PAGES, PRICES]
 
 
 def register_member_table(name: str) -> None:
@@ -217,6 +221,25 @@ class Store:
             if key[1] and (key not in latest or row.rk > latest[key].rk):
                 latest[key] = row
         return {key: row.data for key, row in latest.items()}
+
+    # ── wardrobe: watched-page state and private price memory ───────
+    def page_states(self, chat_id: str) -> dict[str, dict[str, Any]]:
+        return {row.rk: row.data for row in self.backend.partition(PAGES, chat_id)}
+
+    def save_page_state(self, chat_id: str, key: str, data: dict[str, Any], now: datetime) -> None:
+        self.backend.put(PAGES, chat_id, key, data, ts=iso(now))
+
+    def drop_page_state(self, chat_id: str, key: str) -> None:
+        self.backend.delete(PAGES, chat_id, key)
+
+    def prices(self, chat_id: str) -> dict[str, dict[str, Any]]:
+        return {row.rk: row.data for row in self.backend.partition(PRICES, chat_id)}
+
+    def save_price(self, chat_id: str, key: str, data: dict[str, Any], now: datetime) -> None:
+        self.backend.put(PRICES, chat_id, key, data, ts=iso(now))
+
+    def drop_price(self, chat_id: str, key: str) -> None:
+        self.backend.delete(PRICES, chat_id, key)
 
     # ── privacy ─────────────────────────────────────────────────────
     def forget(self, chat_id: str) -> int:

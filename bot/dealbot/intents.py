@@ -96,6 +96,10 @@ _LANGUAGES = (
 _URL = re.compile(r"https?://[^\s]+", re.IGNORECASE)
 _NUMBER_MARK = r"(?:(?:no\.?|nr\.?|№|#) ?)?"
 
+_CHECK = _re(
+    r"(?:check|test|can you read|pārbaudi|vai vari nolasīt|vai vari izlasīt|проверь|можешь прочитать)"
+    r" (?=https?://)"
+)
 _PAGE_ADD = _re(
     r"(?:watch|follow|track|monitor|add page|add|sekot|seko|vēro|pievieno lapu|pievieno"
     r"|следи за|следи|отслеживай|добавь страницу|добавь) (?=https?://)"
@@ -540,6 +544,10 @@ def _command(text: str, today: date) -> Intent:
             if _URL.match(tail):
                 return Intent("page_remove", url=tail.split()[0])
         return Intent("unknown", error="pages_usage")
+    if name == "check":
+        if _URL.match(rest):
+            return Intent("check", url=rest.split()[0])
+        return Intent("unknown", error="check_usage")
     if name == "language":
         code = fold(rest)
         for language, pattern in _LANGUAGES:
@@ -587,6 +595,10 @@ def parse(message: str, today: date) -> Intent:
         if pattern.fullmatch(whole):
             return Intent("language", language=language)
 
+    match = _CHECK.match(t)
+    if match:
+        url, _ = _url_at(f, match.end())
+        return Intent("check", url=url)
     match = _PAGE_REMOVE.match(t)
     if match:
         if match.group(1):

@@ -58,6 +58,9 @@ class Settings:
     table_prefix: str = ""
     db_path: str = ""
     language: str = "en"
+    # The engine config whose quality bar and price bands the wardrobe run applies. Empty:
+    # the config.example.yaml shipped beside the engine in the package.
+    engine_config: str = ""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -73,6 +76,7 @@ class Settings:
             table_prefix=(env.get("DEALBOT_TABLE_PREFIX") or "").strip(),
             db_path=(env.get("DEALBOT_DB") or "").strip(),
             language=language if language in LANGUAGES else "en",
+            engine_config=(env.get("DEALBOT_ENGINE_CONFIG") or "").strip(),
         )
 
 

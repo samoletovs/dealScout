@@ -96,15 +96,19 @@ def test_the_function_app_refuses_non_durable_storage_on_azure(function_app, mon
     assert response.status_code == 503
 
 
-def test_the_worker_indexes_exactly_the_three_routes(function_app):
-    """What the Python worker reads at startup: names, routes, methods, auth level."""
+def test_the_worker_indexes_the_three_routes_and_the_daily_wardrobe_timer(function_app):
+    """What the Python worker reads at startup: names, routes, methods, auth level, schedule."""
     indexed = {}
     for function in function_app.app.get_functions():
         trigger = json.loads(function.get_function_json())["bindings"][0]
-        indexed[function.get_function_name()] = (trigger["route"], trigger["methods"], trigger["authLevel"])
+        if trigger["type"] == "timerTrigger":
+            indexed[function.get_function_name()] = (trigger["schedule"], trigger["runOnStartup"], trigger["useMonitor"])
+        else:
+            indexed[function.get_function_name()] = (trigger["route"], trigger["methods"], trigger["authLevel"])
 
     assert indexed == {
         "telegram_webhook": ("telegram", ["POST"], "ANONYMOUS"),
         "engine_cards": ("engine/cards", ["POST"], "ANONYMOUS"),
         "engine_feedback": ("engine/feedback", ["GET"], "ANONYMOUS"),
+        "wardrobe_timer": ("0 15 5 * * *", False, True),
     }

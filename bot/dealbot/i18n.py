@@ -41,6 +41,7 @@ _EN: dict[str, str] = {
         "Pages\n"
         "• watch https://… — a sale or archive page\n"
         "• unwatch 1\n"
+        "• /check https://… — can I read a page?\n"
         "Cards\n"
         "• 👍 / 👎 / ✅ Bought under each card\n"
         "• /why — why the last card was sent\n"
@@ -131,8 +132,9 @@ _EN: dict[str, str] = {
     "pages_head": "🔗 Watched pages:",
     "pages_empty": "🔗 No watched pages yet. Example: watch https://www.cos.com/en_eur/men/sale",
     "wardrobe_note": (
-        "ℹ️ Brands, sizes, needs and pages feed the private wardrobe run, which is being added "
-        "next. Today I post the football boots hunt."
+        "ℹ️ I read your watched pages once a day and send cards for your sizes and needs: "
+        "favourite brands first, avoided brands never, big logos never. /check https://… tells "
+        "you whether I can read a page."
     ),
     "paused": "⏸ Paused. No cards until you write: resume",
     "already_paused": "⏸ Already paused. Write resume to continue.",
@@ -141,13 +143,14 @@ _EN: dict[str, str] = {
     "language_set": "🌐 I'll reply in English.",
     "forget_confirm": (
         "This deletes your profile (brands, sizes, needs, pages), the cards I sent you, your "
-        "ratings and your purchases. Your access stays. Delete everything?"
+        "ratings, your purchases, and the state and prices I keep for your pages. Your access "
+        "stays. Delete everything?"
     ),
     "btn_forget_yes": "🗑 Yes, delete",
     "btn_forget_no": "Cancel",
     "forget_done": (
-        "🧹 Deleted your profile, cards, ratings and purchases. You still have access — write "
-        "anything to start again."
+        "🧹 Deleted your profile, cards, ratings, purchases and page prices. You still have "
+        "access — write anything to start again."
     ),
     "forget_cancelled": "Nothing deleted.",
     "why_none": "I haven't sent you a card yet.",
@@ -199,7 +202,11 @@ _EN: dict[str, str] = {
     "profile_paused": "⏸ Cards paused",
     "profile_muted": "🔕 Muted feeds: {feeds}",
     "profile_ratings": "Ratings: 👍 {up} · 👎 {down} · ✅ {bought}",
-    "profile_footer": "I also keep the cards I sent you and your taps on them. /forget deletes all of it.",
+    "profile_footer": (
+        "I also keep the cards I sent you, your taps on them, and each watched page's last read "
+        "and prices. /forget deletes all of it."
+    ),
+    "profile_prices": "📈 Prices I remember from your pages: {n} garment(s), for up to 180 days",
     "toast_up": "👍 Noted",
     "toast_down": "👎 Noted — won't show it again",
     "toast_bought": "✅ Saved to your purchases",
@@ -236,6 +243,68 @@ _EN: dict[str, str] = {
     "cmd_language": "Language: en, lv, ru",
     "cmd_help": "Everything I understand",
     "cmd_forget": "Delete what I store about you",
+    "size_ok_as_listed": "📏 {sizes} in stock",
+    "wardrobe_label": "Wardrobe — your watched pages",
+    "wardrobe_summary": "{shown} of {found} find(s) from {pages} page(s)",
+    "wardrobe_no_sizes": "ℹ️ I read your watched pages, but you have no sizes or needs yet, so nothing can match. Add one, e.g. knitwear size M.",
+    "note_need": "🎯 For your need: {need}",
+    "note_no_band": "No price band for {category}: shown because it matches your need",
+    "note_favourite": "❤️ A favourite brand",
+    "note_fabric_unknown": "🧶 Fabric not stated — check it on the page",
+    "note_memory_low": "📉 Cheapest seen in {days} days",
+    "note_memory_above": "€{gap} above its {days}-day low",
+    "note_memory_thin": "🕒 Not enough price history yet",
+    "note_markdown": "−{pct}% vs its usual €{usual} here ({days} days)",
+    "note_shop_unmapped": "🚚 Delivered price unknown: this shop is not in the channel map",
+    "note_landed_unknown": "🚚 Delivered price unknown",
+    "note_landed_at_least": "🚚 Delivered price unknown, at least €{amount}",
+    "note_plus_unknown": "🚚 ≈€{amount} + costs not known",
+    "page_failed": "⚠️ I couldn't read page {n} ({host}): {reason}. I'll keep trying each day — /pages shows its state, unwatch {n} stops it.",
+    "page_recovered": "✅ Page {n} ({host}) can be read again.",
+    "page_state_ok": "✅ read {date} · {count} product(s)",
+    "page_state_failed": "⚠️ {reason}",
+    "page_state_new": "⏳ not read yet",
+    "fail_robots": "the site's robots.txt does not allow automated reading",
+    "fail_robots_unreachable": "its robots.txt could not be read, so I may not read the page",
+    "fail_refused_url": "the link is not a public web page",
+    "fail_redirect_refused": "it redirects to something that is not a public website",
+    "fail_too_many_redirects": "it redirects too many times",
+    "fail_unresolvable": "the website could not be found",
+    "fail_private_address": "the website now points to a private address",
+    "fail_network": "the website did not answer",
+    "fail_blocked": "the website refused automated reading (HTTP 401/403)",
+    "fail_not_found": "the page no longer exists (HTTP 404)",
+    "fail_rate_limited": "the website asked me to slow down (HTTP 429)",
+    "fail_server_error": "the website had an error (HTTP 5xx)",
+    "fail_http_error": "the website answered with an unexpected status",
+    "fail_too_large": "the page is too large to read",
+    "fail_budget": "I ran out of time for this check — try again later",
+    "fail_not_recognised": "I don't recognise the page: no products with prices (it may load them with JavaScript)",
+    "fail_no_prices": "it links to products but shows no prices",
+    "fail_currency": "its prices are not in euros, or it does not say which currency",
+    "check_usage": "Use: /check https://… — I tell you whether I can read that page.",
+    "check_running": "🔎 Checking {host}…",
+    "check_ok": "✅ Readable: {host}",
+    "check_bad": "❌ Not readable: {reason}.",
+    "check_platform": "• read as: {platform}",
+    "check_products": "• {count} product(s) with prices, in {currency}",
+    "check_sizes": "• sizes listed for {count} of {total}",
+    "check_fabric": "• fabric stated for {count} of {total}",
+    "check_fabric_page": "• fabric on a product's own page: {answer}",
+    "check_yes": "yes",
+    "check_no": "no",
+    "check_robots": "• robots.txt allows it",
+    "check_watch": "To watch it: watch {url}",
+    "check_watching": "You already watch it (page {n}).",
+    "brand_offer_page": "💡 {brand}: {label}\n{url}",
+    "brand_offer_unverified": "(from the market research of {date}; not opened live yet — /check it before relying on it)",
+    "brand_offer_move": "Best move: {move}",
+    "brand_offer_warning": "⚠️ {brand}: {warning}",
+    "brand_offer_webshop": "💡 {brand}: no sale page recorded yet. Its shop: {url} — find the sale page there and send: watch <link>",
+    "brand_offer_none": "💡 {brand}: no sale page recorded yet. When you find one, send: watch <link>",
+    "btn_watch": "👀 Watch: {label}",
+    "toast_watching": "👀 Watching",
+    "cmd_check": "Can you read this page?",
 }
 
 _LV: dict[str, str] = {
@@ -271,6 +340,7 @@ _LV: dict[str, str] = {
         "Lapas\n"
         "• seko https://… — izpārdošanas vai arhīva lapa\n"
         "• noņem lapu 1\n"
+        "• /check https://… — vai varu nolasīt lapu?\n"
         "Kartītes\n"
         "• 👍 / 👎 / ✅ Nopirkts zem katras kartītes\n"
         "• /why — kāpēc atsūtīju pēdējo kartīti\n"
@@ -369,8 +439,9 @@ _LV: dict[str, str] = {
     "pages_head": "🔗 Lapas, kurām sekoju:",
     "pages_empty": "🔗 Lapu vēl nav. Piemērs: seko https://www.cos.com/en_eur/men/sale",
     "wardrobe_note": (
-        "ℹ️ Zīmolus, izmērus, vajadzības un lapas izmantos privātā garderobes meklēšana, ko "
-        "pievienos nākamo. Pagaidām sūtu futbola buču meklēšanas rezultātus."
+        "ℹ️ Reizi dienā nolasu tavas lapas un sūtu kartītes tavos izmēros un vajadzībām: "
+        "mīļākos zīmolus pirmos, izvairāmos nekad, lielus logo nekad. /check https://… pasaka, "
+        "vai lapu varu nolasīt."
     ),
     "paused": "⏸ Pauze. Kartītes nesūtīšu, kamēr neuzrakstīsi: turpini",
     "already_paused": "⏸ Jau ir pauze. Uzraksti «turpini», lai turpinātu.",
@@ -379,13 +450,13 @@ _LV: dict[str, str] = {
     "language_set": "🌐 Turpmāk atbildēšu latviski.",
     "forget_confirm": (
         "Tiks izdzēsts tavs profils (zīmoli, izmēri, vajadzības, lapas), tev sūtītās kartītes, "
-        "vērtējumi un pirkumi. Piekļuve paliks. Dzēst visu?"
+        "vērtējumi, pirkumi un tavu lapu stāvoklis un cenas. Piekļuve paliks. Dzēst visu?"
     ),
     "btn_forget_yes": "🗑 Jā, dzēst",
     "btn_forget_no": "Atcelt",
     "forget_done": (
-        "🧹 Izdzēsu tavu profilu, kartītes, vērtējumus un pirkumus. Piekļuve tev saglabājas — "
-        "uzraksti jebko, lai sāktu no jauna."
+        "🧹 Izdzēsu tavu profilu, kartītes, vērtējumus, pirkumus un lapu cenas. Piekļuve tev "
+        "saglabājas — uzraksti jebko, lai sāktu no jauna."
     ),
     "forget_cancelled": "Neko neizdzēsu.",
     "why_none": "Vēl neesmu sūtījis nevienu kartīti.",
@@ -442,7 +513,11 @@ _LV: dict[str, str] = {
     "profile_paused": "⏸ Kartītes apturētas",
     "profile_muted": "🔕 Izslēgtās plūsmas: {feeds}",
     "profile_ratings": "Vērtējumi: 👍 {up} · 👎 {down} · ✅ {bought}",
-    "profile_footer": "Glabāju arī tev sūtītās kartītes un tavus vērtējumus. /forget to visu izdzēš.",
+    "profile_footer": (
+        "Glabāju arī tev sūtītās kartītes, tavus vērtējumus un katras lapas pēdējo nolasījumu un "
+        "cenas. /forget to visu izdzēš."
+    ),
+    "profile_prices": "📈 Cenas, ko atceros no tavām lapām: {n} preces, līdz 180 dienām",
     "toast_up": "👍 Pierakstīju",
     "toast_down": "👎 Pierakstīju — vairs nerādīšu",
     "toast_bought": "✅ Saglabāju pirkumos",
@@ -479,6 +554,68 @@ _LV: dict[str, str] = {
     "cmd_language": "Valoda: en, lv, ru",
     "cmd_help": "Viss, ko saprotu",
     "cmd_forget": "Dzēst, ko par tevi glabāju",
+    "size_ok_as_listed": "📏 Pieejams: {sizes}",
+    "wardrobe_label": "Garderobe — tavas lapas",
+    "wardrobe_summary": "{shown} no {found} atradumiem, lapas: {pages}",
+    "wardrobe_no_sizes": "ℹ️ Nolasīju tavas lapas, bet tev vēl nav izmēru vai vajadzību, tāpēc nekas neder. Pievieno, piemēram: džemperu izmērs M.",
+    "note_need": "🎯 Tavai vajadzībai: {need}",
+    "note_no_band": "Kategorijai «{category}» nav cenu robežu: rādu, jo atbilst vajadzībai",
+    "note_favourite": "❤️ Mīļākais zīmols",
+    "note_fabric_unknown": "🧶 Sastāvs nav norādīts — pārbaudi lapā",
+    "note_memory_low": "📉 Lētākā cena {days} dienās",
+    "note_memory_above": "€{gap} virs {days} dienu zemākās cenas",
+    "note_memory_thin": "🕒 Cenu vēsture vēl par īsu",
+    "note_markdown": "−{pct}% pret parasto €{usual} šeit ({days} dienas)",
+    "note_shop_unmapped": "🚚 Cena ar piegādi nav zināma: šī veikala nav kanālu kartē",
+    "note_landed_unknown": "🚚 Cena ar piegādi nav zināma",
+    "note_landed_at_least": "🚚 Cena ar piegādi nav zināma, vismaz €{amount}",
+    "note_plus_unknown": "🚚 ≈€{amount} + nezināmas izmaksas",
+    "page_failed": "⚠️ Nevarēju nolasīt lapu {n} ({host}): {reason}. Mēģināšu katru dienu — /pages rāda tās stāvokli, «noņem lapu {n}» to pārtrauc.",
+    "page_recovered": "✅ Lapu {n} ({host}) atkal var nolasīt.",
+    "page_state_ok": "✅ nolasīta {date} · preces: {count}",
+    "page_state_failed": "⚠️ {reason}",
+    "page_state_new": "⏳ vēl nav nolasīta",
+    "fail_robots": "vietnes robots.txt neļauj automātisku lasīšanu",
+    "fail_robots_unreachable": "tās robots.txt nevarēja nolasīt, tāpēc lapu lasīt nedrīkstu",
+    "fail_refused_url": "saite nav publiska tīmekļa lapa",
+    "fail_redirect_refused": "tā pāradresē uz kaut ko, kas nav publiska vietne",
+    "fail_too_many_redirects": "tā pāradresē pārāk daudz reižu",
+    "fail_unresolvable": "vietni nevarēja atrast",
+    "fail_private_address": "vietne tagad norāda uz privātu adresi",
+    "fail_network": "vietne neatbildēja",
+    "fail_blocked": "vietne atteica automātisku lasīšanu (HTTP 401/403)",
+    "fail_not_found": "lapa vairs nepastāv (HTTP 404)",
+    "fail_rate_limited": "vietne lūdza lasīt lēnāk (HTTP 429)",
+    "fail_server_error": "vietnei bija kļūda (HTTP 5xx)",
+    "fail_http_error": "vietne atbildēja ar negaidītu statusu",
+    "fail_too_large": "lapa ir pārāk liela, lai to nolasītu",
+    "fail_budget": "šai pārbaudei pietrūka laika — pamēģini vēlāk",
+    "fail_not_recognised": "neatpazīstu lapu: nav preču ar cenām (iespējams, tās ielādē JavaScript)",
+    "fail_no_prices": "tajā ir saites uz precēm, bet nav cenu",
+    "fail_currency": "cenas nav eiro vai nav norādīts, kādā valūtā",
+    "check_usage": "Lieto: /check https://… — pateikšu, vai varu šo lapu nolasīt.",
+    "check_running": "🔎 Pārbaudu {host}…",
+    "check_ok": "✅ Nolasāma: {host}",
+    "check_bad": "❌ Nav nolasāma: {reason}.",
+    "check_platform": "• lasīta kā: {platform}",
+    "check_products": "• preces ar cenām: {count}, valūta {currency}",
+    "check_sizes": "• izmēri norādīti {count} no {total}",
+    "check_fabric": "• sastāvs norādīts {count} no {total}",
+    "check_fabric_page": "• sastāvs preces lapā: {answer}",
+    "check_yes": "jā",
+    "check_no": "nē",
+    "check_robots": "• robots.txt to atļauj",
+    "check_watch": "Lai sekotu: seko {url}",
+    "check_watching": "Tu jau seko tai (lapa {n}).",
+    "brand_offer_page": "💡 {brand}: {label}\n{url}",
+    "brand_offer_unverified": "(no {date} tirgus izpētes; vēl nav atvērta tiešsaistē — pirms paļaujies, pārbaudi ar /check)",
+    "brand_offer_move": "Labākais gājiens: {move}",
+    "brand_offer_warning": "⚠️ {brand}: {warning}",
+    "brand_offer_webshop": "💡 {brand}: izpārdošanas lapa vēl nav zināma. Veikals: {url} — atrodi tur izpārdošanas lapu un sūti: seko <saite>",
+    "brand_offer_none": "💡 {brand}: izpārdošanas lapa vēl nav zināma. Kad atrodi, sūti: seko <saite>",
+    "btn_watch": "👀 Sekot: {label}",
+    "toast_watching": "👀 Sekoju",
+    "cmd_check": "Vai vari nolasīt šo lapu?",
 }
 
 _RU: dict[str, str] = {
@@ -515,6 +652,7 @@ _RU: dict[str, str] = {
         "Страницы\n"
         "• следи за https://… — страница распродажи или архива\n"
         "• убери страницу 1\n"
+        "• /check https://… — могу ли я прочитать страницу?\n"
         "Карточки\n"
         "• 👍 / 👎 / ✅ Куплено под каждой карточкой\n"
         "• /why — почему пришла последняя карточка\n"
@@ -607,8 +745,9 @@ _RU: dict[str, str] = {
     "pages_head": "🔗 Страницы, за которыми слежу:",
     "pages_empty": "🔗 Страниц пока нет. Пример: следи за https://www.cos.com/en_eur/men/sale",
     "wardrobe_note": (
-        "ℹ️ Бренды, размеры, список и страницы будет использовать личный поиск по гардеробу — "
-        "его добавляют следующим. Пока присылаю находки по футбольным бутсам."
+        "ℹ️ Раз в день я читаю твои страницы и присылаю карточки под твои размеры и список: "
+        "любимые бренды первыми, нежелательные никогда, крупные логотипы никогда. /check https://… "
+        "скажет, могу ли я прочитать страницу."
     ),
     "paused": "⏸ Пауза. Карточки не пришлю, пока не напишешь: продолжай",
     "already_paused": "⏸ Уже на паузе. Напиши «продолжай», чтобы продолжить.",
@@ -617,13 +756,13 @@ _RU: dict[str, str] = {
     "language_set": "🌐 Теперь отвечаю по-русски.",
     "forget_confirm": (
         "Удалю твой профиль (бренды, размеры, список, страницы), отправленные тебе карточки, "
-        "оценки и покупки. Доступ останется. Удалить всё?"
+        "оценки, покупки, а также состояние и цены твоих страниц. Доступ останется. Удалить всё?"
     ),
     "btn_forget_yes": "🗑 Да, удалить",
     "btn_forget_no": "Отмена",
     "forget_done": (
-        "🧹 Удалил твой профиль, карточки, оценки и покупки. Доступ остался — напиши что угодно, "
-        "чтобы начать заново."
+        "🧹 Удалил твой профиль, карточки, оценки, покупки и цены страниц. Доступ остался — напиши "
+        "что угодно, чтобы начать заново."
     ),
     "forget_cancelled": "Ничего не удалил.",
     "why_none": "Я ещё не присылал карточек.",
@@ -678,7 +817,11 @@ _RU: dict[str, str] = {
     "profile_paused": "⏸ Карточки на паузе",
     "profile_muted": "🔕 Отключённые ленты: {feeds}",
     "profile_ratings": "Оценки: 👍 {up} · 👎 {down} · ✅ {bought}",
-    "profile_footer": "Ещё храню отправленные тебе карточки и твои оценки. /forget удалит всё это.",
+    "profile_footer": (
+        "Ещё я храню отправленные тебе карточки, твои оценки, а также последнее чтение и цены "
+        "каждой страницы. /forget удалит всё это."
+    ),
+    "profile_prices": "📈 Цены с твоих страниц, которые я помню: товаров {n}, до 180 дней",
     "toast_up": "👍 Записал",
     "toast_down": "👎 Записал — больше не покажу",
     "toast_bought": "✅ Сохранил в покупках",
@@ -715,14 +858,76 @@ _RU: dict[str, str] = {
     "cmd_language": "Язык: en, lv, ru",
     "cmd_help": "Всё, что я понимаю",
     "cmd_forget": "Удалить то, что я храню",
+    "size_ok_as_listed": "📏 В наличии: {sizes}",
+    "wardrobe_label": "Гардероб — твои страницы",
+    "wardrobe_summary": "{shown} из {found} находок, страниц: {pages}",
+    "wardrobe_no_sizes": "ℹ️ Я прочитал твои страницы, но у тебя пока нет размеров или списка, поэтому ничего не подходит. Добавь, например: размер свитера M.",
+    "note_need": "🎯 Под твой список: {need}",
+    "note_no_band": "Для категории «{category}» нет ценовых порогов: показываю, потому что подходит под список",
+    "note_favourite": "❤️ Любимый бренд",
+    "note_fabric_unknown": "🧶 Состав не указан — проверь на странице",
+    "note_memory_low": "📉 Самая низкая цена за {days} дн.",
+    "note_memory_above": "на €{gap} выше минимума за {days} дн.",
+    "note_memory_thin": "🕒 Истории цен пока мало",
+    "note_markdown": "−{pct}% к обычной цене €{usual} здесь ({days} дн.)",
+    "note_shop_unmapped": "🚚 Цена с доставкой неизвестна: этого магазина нет в карте каналов",
+    "note_landed_unknown": "🚚 Цена с доставкой неизвестна",
+    "note_landed_at_least": "🚚 Цена с доставкой неизвестна, не меньше €{amount}",
+    "note_plus_unknown": "🚚 ≈€{amount} + неизвестные расходы",
+    "page_failed": "⚠️ Не удалось прочитать страницу {n} ({host}): {reason}. Буду пробовать каждый день — /pages показывает её состояние, «убери страницу {n}» прекращает слежение.",
+    "page_recovered": "✅ Страница {n} ({host}) снова читается.",
+    "page_state_ok": "✅ прочитана {date} · товаров: {count}",
+    "page_state_failed": "⚠️ {reason}",
+    "page_state_new": "⏳ ещё не прочитана",
+    "fail_robots": "robots.txt сайта запрещает автоматическое чтение",
+    "fail_robots_unreachable": "не удалось прочитать robots.txt сайта, поэтому страницу читать нельзя",
+    "fail_refused_url": "ссылка не ведёт на публичную страницу",
+    "fail_redirect_refused": "она перенаправляет не на публичный сайт",
+    "fail_too_many_redirects": "слишком много перенаправлений",
+    "fail_unresolvable": "сайт не найден",
+    "fail_private_address": "сайт теперь указывает на частный адрес",
+    "fail_network": "сайт не ответил",
+    "fail_blocked": "сайт отказал в автоматическом чтении (HTTP 401/403)",
+    "fail_not_found": "страницы больше нет (HTTP 404)",
+    "fail_rate_limited": "сайт попросил читать реже (HTTP 429)",
+    "fail_server_error": "на сайте ошибка (HTTP 5xx)",
+    "fail_http_error": "сайт ответил неожиданным статусом",
+    "fail_too_large": "страница слишком большая",
+    "fail_budget": "на эту проверку не хватило времени — попробуй позже",
+    "fail_not_recognised": "не распознаю страницу: нет товаров с ценами (возможно, они загружаются через JavaScript)",
+    "fail_no_prices": "на ней есть ссылки на товары, но нет цен",
+    "fail_currency": "цены не в евро или валюта не указана",
+    "check_usage": "Используй: /check https://… — скажу, могу ли я прочитать эту страницу.",
+    "check_running": "🔎 Проверяю {host}…",
+    "check_ok": "✅ Читается: {host}",
+    "check_bad": "❌ Не читается: {reason}.",
+    "check_platform": "• формат: {platform}",
+    "check_products": "• товаров с ценами: {count}, валюта {currency}",
+    "check_sizes": "• размеры указаны у {count} из {total}",
+    "check_fabric": "• состав указан у {count} из {total}",
+    "check_fabric_page": "• состав на странице товара: {answer}",
+    "check_yes": "да",
+    "check_no": "нет",
+    "check_robots": "• robots.txt разрешает",
+    "check_watch": "Чтобы следить: следи за {url}",
+    "check_watching": "Ты уже следишь за ней (страница {n}).",
+    "brand_offer_page": "💡 {brand}: {label}\n{url}",
+    "brand_offer_unverified": "(из исследования рынка от {date}; ещё не открывалась вживую — проверь через /check)",
+    "brand_offer_move": "Лучший момент: {move}",
+    "brand_offer_warning": "⚠️ {brand}: {warning}",
+    "brand_offer_webshop": "💡 {brand}: страница распродажи пока не известна. Магазин: {url} — найди там распродажу и пришли: следи за <ссылка>",
+    "brand_offer_none": "💡 {brand}: страница распродажи пока не известна. Когда найдёшь, пришли: следи за <ссылка>",
+    "btn_watch": "👀 Следить: {label}",
+    "toast_watching": "👀 Слежу",
+    "cmd_check": "Можешь прочитать эту страницу?",
 }
 
 MESSAGES: dict[str, dict[str, str]] = {"en": _EN, "lv": _LV, "ru": _RU}
 LANGUAGE_NAMES = {"en": "English", "lv": "latviešu", "ru": "русский"}
 # The order of the Telegram command menu.
 MENU = (
-    "profile", "brands", "sizes", "needs", "pages", "why", "bought", "pause", "resume", "mute",
-    "language", "help", "forget",
+    "profile", "brands", "sizes", "needs", "pages", "check", "why", "bought", "pause", "resume",
+    "mute", "language", "help", "forget",
 )
 
 

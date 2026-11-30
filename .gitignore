@@ -18,3 +18,6 @@ state/
 
 # Local-only personal-info pattern overrides
 scripts/.leak-patterns.local.txt
+
+# Staged Functions package (python bot/manage.py package)
+build/

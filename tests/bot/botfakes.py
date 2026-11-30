@@ -7,6 +7,7 @@ import itertools
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from dealbot.pagefetch import RawResponse
 from dealbot.telegram import TelegramError
 
 
@@ -186,3 +187,41 @@ class FakeTableService:
 
     def get_table_client(self, name):
         return self.tables[name]
+
+
+# ── the web, as the wardrobe run's fetcher sees it ──────────────────
+def html(body: str = "<html></html>") -> RawResponse:
+    return RawResponse(200, {"content-type": "text/html; charset=utf-8"}, body.encode())
+
+
+def json_body(data) -> RawResponse:
+    import json
+
+    return RawResponse(200, {"content-type": "application/json"}, json.dumps(data).encode())
+
+
+class FakeWeb:
+    """A transport serving canned responses by URL (404 otherwise), recording every request."""
+
+    def __init__(self, routes: dict | None = None) -> None:
+        self.routes: dict[str, RawResponse | Exception] = dict(routes or {})
+        self.calls: list[tuple[str, tuple[str, ...], str]] = []
+
+    async def get(self, url, addresses, headers, timeout, limit):
+        self.calls.append((url, tuple(addresses), headers.get("User-Agent", "")))
+        found = self.routes.get(url, RawResponse(404, {}, b""))
+        if isinstance(found, Exception):
+            raise found
+        if len(found.body) > limit:
+            from dataclasses import replace
+
+            return replace(found, body=found.body[:limit], truncated=True)
+        return found
+
+    @property
+    def urls(self) -> list[str]:
+        return [url for url, _, _ in self.calls]
+
+
+async def no_sleep(_seconds: float) -> None:
+    return None

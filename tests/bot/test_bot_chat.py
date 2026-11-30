@@ -43,7 +43,8 @@ def test_replies_state_exactly_what_changed(bot, telegram):
 
     run(bot.handle_update(text(OWNER, "add Sunspel, zara, sunspel, https://x.example.com")))
 
-    assert telegram.last(OWNER).splitlines() == [
+    # The edit report comes first; any known sale-page offer follows after a blank line.
+    assert telegram.last(OWNER).split("\n\n")[0].splitlines() == [
         "❤️ Added to favourites: Sunspel",
         "↔️ Moved from avoid to favourites: zara",
         "ℹ️ Already in favourites: Sunspel",

@@ -4,6 +4,8 @@
     python bot/manage.py webhook <https URL>    register the webhook (+ EN/LV/RU command menus)
     python bot/manage.py webhook --delete       remove it (e.g. before local polling)
     python bot/manage.py poll [--serve 8080]    run the whole bot locally on SQLite
+    python bot/manage.py wardrobe               run the wardrobe once now (local storage)
+    python bot/manage.py package [DIR]          stage the Functions app with the engine
 
 Settings come from the environment, or from a git-ignored ``bot/.env`` (see ``.env.example``);
 a real environment variable always wins. Nothing here prints a token or a secret.
@@ -15,10 +17,15 @@ import argparse
 import asyncio
 import logging
 import os
+import shutil
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+BOT = Path(__file__).resolve().parent
+REPO = BOT.parent
+sys.path.insert(0, str(BOT))
+if (REPO / "dealscout").is_dir() and str(REPO) not in sys.path:
+    sys.path.insert(1, str(REPO))  # the engine, when run from a clone of the repository
 
 from dealbot import logs  # noqa: E402
 from dealbot.bot import Bot  # noqa: E402
@@ -28,6 +35,22 @@ from dealbot.settings import LANGUAGES, MIN_SECRET_CHARS, Settings, load_env_fil
 from dealbot.telegram import Telegram, TelegramError  # noqa: E402
 
 log = logging.getLogger("dealbot.manage")
+
+DEFAULT_BUILD = REPO / "build" / "dealbot-app"
+# What the Functions package holds: the app, its code, and the engine it imports. An allowlist,
+# so a local .env, SQLite state or anything else in bot/ can never be shipped by accident.
+APP_FILES = ("function_app.py", "host.json", "requirements.txt")
+PACKAGE_MARKER = ".dealbot-package"
+PACKAGE_IGNORE = """.dealbot-package
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+local.settings.json
+*.sqlite
+*.sqlite-*
+"""
 
 
 def _ok(flag: bool) -> str:
@@ -162,6 +185,52 @@ async def poll(settings: Settings, force: bool, serve: int) -> int:
                 await runner.cleanup()
 
 
+def package(out: Path) -> int:
+    """Stage bot/ and the engine (dealscout/, data/, config.example.yaml) as one Functions app."""
+    target = out.resolve()
+    if target == REPO or target in REPO.parents or target == BOT or BOT in target.parents:
+        print("Choose an output directory outside bot/, and not the repository or above it.")
+        return 2
+    if target.exists():
+        if not (target / PACKAGE_MARKER).is_file():
+            print(f"{target} exists and was not staged by this command. Choose another directory.")
+            return 2
+        shutil.rmtree(target)
+    target.mkdir(parents=True)
+    (target / PACKAGE_MARKER).write_text("staged by python bot/manage.py package\n", encoding="utf-8")
+    out = target
+    skip = shutil.ignore_patterns("__pycache__", "*.pyc", "*.sqlite", "*.sqlite-*", ".env", ".env.*")
+    for name in APP_FILES:
+        shutil.copy2(BOT / name, out / name)
+    (out / ".funcignore").write_text(PACKAGE_IGNORE, encoding="utf-8")
+    shutil.copytree(BOT / "dealbot", out / "dealbot", ignore=skip)
+    shutil.copytree(REPO / "dealscout", out / "dealscout", ignore=skip)
+    shutil.copytree(REPO / "data", out / "data", ignore=skip)
+    shutil.copy2(REPO / "config.example.yaml", out / "config.example.yaml")
+    print(f"Staged the Functions app in {out}")
+    print(f'Publish it with:  (cd "{out}" && func azure functionapp publish "$APP" --python --build remote)')
+    return 0
+
+
+async def wardrobe(settings: Settings) -> int:
+    """One wardrobe run now, against the configured storage. Prints counts only."""
+    from dealbot.wardroberun import load_rules, run_wardrobe
+
+    if not settings.bot_token:
+        print("TELEGRAM_BOT_TOKEN is not set.")
+        return 2
+    store = open_store(settings)
+    rules = load_rules(settings)
+    async with Telegram(settings.bot_token) as telegram:
+        report = await run_wardrobe(store, telegram, rules=rules, default_language=settings.language)
+    print(
+        f"members {report.members} · pages {report.pages}: read {report.read}, failed "
+        f"{report.failed}, left for later {report.deferred} · reported {report.reported} · "
+        f"cards {report.cards}, sent {report.sent} · requests {report.requests}"
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python bot/manage.py", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -173,7 +242,12 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--force", action="store_true", help="take over from a registered webhook")
     run.add_argument("--serve", type=int, default=0, metavar="PORT",
                      help="also serve the engine API on 127.0.0.1:PORT")
+    sub.add_parser("wardrobe", help="run the wardrobe once now (needs the bot token)")
+    stage = sub.add_parser("package", help="stage the Functions app with the engine for publishing")
+    stage.add_argument("out", nargs="?", default=str(DEFAULT_BUILD))
     args = parser.parse_args(argv)
+    if args.command == "package":
+        return package(Path(args.out))
 
     load_env_file()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -185,6 +259,8 @@ def main(argv: list[str] | None = None) -> int:
         if not args.delete and not args.url:
             parser.error("give the webhook URL, or --delete")
         return asyncio.run(webhook(settings, args.url, args.delete))
+    if args.command == "wardrobe":
+        return asyncio.run(wardrobe(settings))
     try:
         return asyncio.run(poll(settings, args.force, args.serve))
     except KeyboardInterrupt:

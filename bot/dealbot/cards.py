@@ -91,6 +91,8 @@ class Card:
     sizes: tuple[str, ...] = ()
     size_confirmed: bool = False
     notes: tuple[str, ...] = ()
+    # Engine cards carry EU shoe sizes; a wardrobe card carries the shop's own labels (M, 50).
+    sizes_eu: bool = True
 
     @property
     def key(self) -> str:
@@ -246,7 +248,8 @@ def render_card(card: Card, language: str) -> str:
     elif card.shop:
         lines.append(f"🛍 {card.shop}")
     if card.size_confirmed and card.sizes:
-        lines.append(t(language, "size_ok", sizes=", ".join(size_label(s) for s in card.sizes)))
+        key = "size_ok" if card.sizes_eu else "size_ok_as_listed"
+        lines.append(t(language, key, sizes=", ".join(size_label(s) for s in card.sizes)))
     elif not card.size_confirmed:
         lines.append(t(language, "size_unknown"))
     lines.extend(f"• {note}" for note in card.notes)

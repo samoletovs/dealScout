@@ -49,6 +49,8 @@ var botTables = [
   'dealbotprofiles'
   'dealbotcards'
   'dealbotledger'
+  'dealbotpages'
+  'dealbotprices'
 ]
 
 var roles = {

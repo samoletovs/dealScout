@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
+from urllib.parse import urlsplit
+
+from dealscout import brandpages
 
 from . import categories, logs
 from .access import INVITE_TTL, Access, Identity
@@ -23,35 +26,20 @@ from .settings import Settings, normalise_identity
 from .storage import KEY, iso, parse_iso, utc_now
 from .telegram import Telegram, TelegramError, message_parts
 from .urlguard import Resolver, UrlRejected, validate_page_url
+from .wardroberun import check_fetcher, check_page, page_key, page_status
+from .wording import format_date, format_need  # noqa: F401 — also re-exported
 
-_MONTHS_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _REASONS = {
     "scheme": "reason_scheme", "credentials": "reason_credentials", "port": "reason_port",
     "too_long": "reason_too_long", "unresolvable": "reason_unresolvable",
 }
 _TOASTS = {UP: "toast_up", DOWN: "toast_down", BOUGHT: "toast_bought"}
+_PLATFORMS = {
+    "shopify": "Shopify (products.json)", "ld+json": "schema.org product data",
+    "tiles": "product tiles", "product page": "a single product page",
+}
+MAX_BRAND_OFFERS = 4
 _VERDICT_CODES = {"u": UP, "d": DOWN, "b": BOUGHT}
-
-
-def format_date(iso_date: str, language: str) -> str:
-    try:
-        day = date.fromisoformat(iso_date[:10])
-    except ValueError:
-        return iso_date
-    if language == "en":
-        return f"{day.day} {_MONTHS_EN[day.month - 1]} {day.year}"
-    return day.strftime("%d.%m.%Y")
-
-
-def format_need(need: Need, language: str) -> str:
-    parts = [need.item]
-    if need.size:
-        parts.append(t(language, "need_size", size=need.size))
-    if need.max_price is not None:
-        parts.append(t(language, "need_price", price=money(need.max_price)))
-    if need.deadline:
-        parts.append(t(language, "need_deadline", date=format_date(need.deadline, language)))
-    return " · ".join(parts)
 
 
 def _names(values: list[str] | tuple[str, ...]) -> str:
@@ -67,6 +55,7 @@ class Bot:
         *,
         now: Callable[[], datetime] = utc_now,
         resolver: Resolver | None = None,
+        fetcher_factory: Callable[[], Any] | None = None,
     ) -> None:
         self.store = store
         self.telegram = telegram
@@ -74,6 +63,7 @@ class Bot:
         self.access = Access(store, settings.admins)
         self._now = now
         self._resolver = resolver
+        self._fetcher_factory = fetcher_factory or (lambda: check_fetcher(resolver))
         self.sender = CardSender(store, telegram, now=now, default_language=settings.language)
 
     # ── plumbing ────────────────────────────────────────────────────
@@ -192,6 +182,10 @@ class Bot:
             }[action](list(intent.names))
             changed = change.changed
             reply = self._brand_reply(action, change, language)
+            if action == "brands_add":
+                offer, markup = self._brand_offers(profile, [*change.added, *change.moved])
+                if offer:
+                    reply += "\n\n" + offer
         elif action == "sizes_list":
             reply = self._sizes_text(profile)
         elif action == "size_set":
@@ -230,7 +224,9 @@ class Bot:
                 changed = True
                 reply = t(language, "need_removed", n=intent.number, item=removed.item)
         elif action == "pages_list":
-            reply = self._pages_text(profile)
+            reply = self._pages_text(profile, self.store.page_states(chat_id))
+        elif action == "check":
+            reply = await self._check(chat_id, profile, intent.url)
         elif action == "page_add":
             reply, changed = await self._add_page(profile, intent, now)
         elif action == "page_remove":
@@ -292,6 +288,8 @@ class Bot:
             return t(language, "err_size_category", categories=names)
         if intent.error == "command":
             return t(language, "unknown_command")
+        if intent.error == "check_usage":
+            return t(language, "check_usage")
         if intent.error in ("size_value", "size_one", "need_item", "need_fields", "brands_usage",
                             "avoid_usage", "needs_usage", "pages_usage", "language_usage",
                             "mute_usage", "invite_usage", "revoke_usage"):
@@ -344,13 +342,14 @@ class Bot:
         return "\n".join(lines)
 
     @staticmethod
-    def _pages_text(profile: Profile, note: bool = True) -> str:
+    def _pages_text(profile: Profile, states: dict[str, dict[str, Any]], note: bool = True) -> str:
         language = profile.language
         if not profile.pages:
             return t(language, "pages_empty")
         lines = [t(language, "pages_head")]
         for i, page in enumerate(profile.pages, 1):
             lines.append(f"{i}. {page.url}" + (f" — {page.note}" if page.note else ""))
+            lines.append(f"   {page_status(states.get(page_key(page.url)), language)}")
         if note:
             lines.append(t(language, "wardrobe_note"))
         return "\n".join(lines)
@@ -369,6 +368,67 @@ class Bot:
         if status == "already":
             return t(language, "page_already", n=number, url=url), False
         return t(language, "page_added", n=number, url=url) + "\n" + t(language, "wardrobe_note"), True
+
+    @staticmethod
+    def _brand_offers(profile: Profile, names: list[str]) -> tuple[str, dict[str, Any] | None]:
+        """Known sale pages, buying moves and red flags for brands just added, with Watch buttons."""
+        language = profile.language
+        lines: list[str] = []
+        buttons: list[list[dict[str, str]]] = []
+        offered = 0
+        for name in names:
+            brand = brandpages.find(name)
+            if brand is None or offered >= MAX_BRAND_OFFERS:
+                continue
+            offered += 1
+            if brand.warning:
+                lines.append(t(language, "brand_offer_warning", brand=brand.brand, warning=brand.warning))
+            fresh = [(i, page) for i, page in enumerate(brand.pages) if profile.page_index(page.url) < 0]
+            for index, page in fresh[:2]:
+                lines.append(t(language, "brand_offer_page", brand=brand.brand, label=page.label or page.kind,
+                               url=page.url))
+                buttons.append([{"text": t(language, "btn_watch", label=brand.brand)[:60],
+                                 "callback_data": f"w:{brand.id}:{index}"}])
+            if fresh and not brand.live_verified:
+                lines.append(t(language, "brand_offer_unverified",
+                               date=format_date(brand.provenance.last_verified.isoformat(), language)))
+            if not brand.pages:
+                key = "brand_offer_webshop" if brand.webshop else "brand_offer_none"
+                lines.append(t(language, key, brand=brand.brand, url=brand.webshop))
+            if brand.move:
+                lines.append(t(language, "brand_offer_move", move=brand.move))
+        markup = {"inline_keyboard": buttons} if buttons else None
+        return "\n".join(lines), markup
+
+    async def _check(self, chat_id: str, profile: Profile, url: str) -> str:
+        """Read a page live, as the wardrobe run would, and say whether it can be read and why."""
+        language = profile.language
+        try:
+            url = await validate_page_url(url, self._resolver)
+        except UrlRejected as exc:
+            reason = t(language, _REASONS.get(exc.reason, "reason_public"))
+            logs.event("check_refused", reason=exc.reason)
+            return t(language, "check_bad", reason=reason)
+        host = (urlsplit(url).hostname or "").removeprefix("www.")
+        await self._send(chat_id, t(language, "check_running", host=host))
+        report = await check_page(self._fetcher_factory(), url)
+        logs.event("page_checked", ok=report.ok, reason=report.reason or "none", platform=report.platform or "none")
+        if not report.ok:
+            return t(language, "check_bad", reason=t(language, f"fail_{report.reason}"))
+        lines = [
+            t(language, "check_ok", host=host),
+            t(language, "check_platform", platform=_PLATFORMS.get(report.platform, report.platform)),
+            t(language, "check_products", count=report.products, currency=report.currency),
+            t(language, "check_sizes", count=report.sized, total=report.products),
+            t(language, "check_fabric", count=report.fabric, total=report.products),
+        ]
+        if report.fabric_on_page is not None:
+            answer = t(language, "check_yes" if report.fabric_on_page else "check_no")
+            lines.append(t(language, "check_fabric_page", answer=answer))
+        lines.append(t(language, "check_robots"))
+        number = profile.page_index(url) + 1
+        lines.append(t(language, "check_watching", n=number) if number else t(language, "check_watch", url=url))
+        return "\n".join(lines)
 
     def _ratings(self, chat_id: str) -> dict[str, int]:
         counts = {UP: 0, DOWN: 0, BOUGHT: 0}
@@ -389,7 +449,10 @@ class Bot:
             f"📏 {sizes or '—'}",
         ]
         lines.append(self._needs_text(profile, note=False))
-        lines.append(self._pages_text(profile, note=False))
+        lines.append(self._pages_text(profile, self.store.page_states(chat_id), note=False))
+        remembered = len(self.store.prices(chat_id))
+        if remembered:
+            lines.append(t(language, "profile_prices", n=remembered))
         if profile.muted:
             lines.append(t(language, "profile_muted", feeds=", ".join(profile.muted)))
         if profile.paused:
@@ -556,6 +619,22 @@ class Bot:
             await self._answer(callback_id, t(language, toast))
             await self._edit_markup(chat_id, message_id, header_keyboard(feed, language, muted=muted))
             return "mute" if muted else "unmute"
+        if kind == "w":
+            brand_id, _, index = rest.partition(":")
+            brand = next((b for b in brandpages.load() if b.id == brand_id), None)
+            page = brand.pages[int(index)] if brand and index.isdigit() and int(index) < len(brand.pages) else None
+            if page is None:
+                await self._answer(callback_id)
+                return "ignored"
+            reply, changed = await self._add_page(
+                profile, Intent("page_add", url=page.url, note=f"{brand.brand} · {page.kind}"), now
+            )
+            if changed:
+                self.store.save_profile(chat_id, profile, now)
+                logs.event("profile_saved", action="page_add")
+            await self._answer(callback_id, t(language, "toast_watching") if changed else "")
+            await self._send(chat_id, reply)
+            return "page_add"
         if kind == "f" and rest in ("yes", "no"):
             await self._answer(callback_id)
             await self._edit_markup(chat_id, message_id, {"inline_keyboard": []})
