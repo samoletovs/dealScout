@@ -32,17 +32,47 @@ Personal bargain-hunting wardrobe assistant. A **co-pilot, not an autopilot**: d
 - `dealscout/marketlog.py` — the price log as market data: harvests every observation from the `price-history` branch's git history (nothing pruned from the working tree is lost), reduces it to one daily minimum per listing per price basis (direct reads only; a size's own price never pools with a listing price), and keeps durable monthly rollups per identity per shop per basis with full price histograms.
 - `dealscout/journal.py` — the market journal (roadmap 2.1): weekly markdown waves, new lows, in-size stock changes and generation first sightings, sale-window comparisons (Black Friday vs earlier lows), and the monthly "what the market did" lesson with its method and caveats.
 - `dealscout/ladder.py` — the price ladder (roadmap 2.2), pure: p10/p25/p50 of daily prices per brand × tier × generation status × audience → can't-miss / good / normal, each rung citing its evidence, or "not enough data". One price basis per ladder (listing prices by default); the household budget still decides.
+- `dealscout/recommend.py` — the buy/wait/watch recommender (roadmap 2.4), pure and explainable: BUY, WAIT (until an event, with the price to act at) or WATCH (alert at €X), with every reason citing its evidence and a confidence (high / medium / low / none = "not enough data"). It reads the ladder placement on the price's own basis (a size's own price falls back to listing prices only when own-size prices are too few, and says so), the household budget, a seen successor and the superseded ladder, the next sale window that reaches the shop's market, stock depth in the wanted size, the honest discount, price memory, delivered cost and an optional deadline. Rules seeded from roadmap §3.1 and the boots chapter: the can't-miss or good rung is a buy even with Black Friday ahead; a seen successor means wait while the price sits above the superseded ladder's good rung; a listing that has held one price for weeks is not waited on, and a scarce wanted size turns an acceptable price into a buy; a deadline overrides waiting (then the other rules decide: it never makes a dear price a buy until the last two weeks, and a passed deadline decides nothing); the household ceiling still decides. A class whose usual price sits above its tier's whole RRP band holds mis-keyed boots and reads as not enough data. An alert price is only ever a ladder rung or the household's own threshold, never computed from a percentage.
+- `dealscout/ask.py` — `python -m dealscout.ask <url> [--size S] [--data PATH] [--json] [--deadline D] [--budget EUR]` (roadmap 2.5) and the stable API behind it (below). It reads one public product page with the hunts' own collectors in one fetch, loads the public market data from a local `price-history` checkout (price log; the journal's rollups, or the log itself when the journal has written none; `successors.json`), and answers with the recommender. Its `advise()` / `Advisor` give the hunt and shortlist emails one 🧭 verdict line per row; an advice failure never stops an email.
 - `dealscout/run_journal.py` — journal entrypoint (`journal.yml`, weekly + monthly): harvest → rollups, weeks, lessons on the `price-history` branch → email the newest closed month's lesson once.
 - `dealscout/run.py` — watch-list entrypoint: load → collect → judge → notify.
 - `dealscout/run_digest.py` — digest entrypoint: read inbox → parse → judge → email digest.
 - `dealscout/serpsearch.py` — cache-only Google Shopping result mapping and filters; `serpapi.enabled` is the shared off switch.
 - `dealscout/discovery.py` — the only paid-search client: weekly refresh, account reserve, renewal-bound attempt budget, locked atomic state and cache-only reads.
 - `dealscout/run_serpapi.py` — weekly discovery refresh → judge (fibre off, fabric verified on click) → notify; `--no-email` for explicit verification.
-- `dealscout/eval.py` — golden-set scorer (drift scorecard). Cases in `evals/golden.yaml` are scored by the wardrobe judge, or — when they name a `hunt:` — by `judge_hunt`. `expected.attrs` pins the attributes behind a verdict so a case cannot pass for the wrong reason. Run `python -m dealscout.eval`.
+- `dealscout/eval.py` — golden-set scorer (drift scorecard). Cases in `evals/golden.yaml` are scored by the wardrobe judge, or — when they name a `hunt:` — by `judge_hunt`. `expected.attrs` pins the attributes behind a verdict so a case cannot pass for the wrong reason. A hunt case with a `market:` block (the day, its ladders, a seen successor, sale windows in the calendar's own shape, a deadline) can pin `expected.recommendation`: the buy/wait/watch action and exactly the reasons that decided it. Run `python -m dealscout.eval`.
 - `dealscout/marketdata.py` — the shared rule for `data/market/*.yaml`: every entry needs an http(s) `source`, an evidence tag and a full-day `last_verified`. An entry missing one is rejected. One checked longer ago than its file's limit is still used, but `overdue()` names the file as due for re-verification in the shortlist email and the job summary; the tests check only that each date is present, well-formed and not in the future.
 - `dealscout/salecalendar.py` + `data/market/calendar.yaml` — EU and Latvian sale windows with typical depth and a source each (France's soldes and Black Friday computed by rule; Latvia's dates a labelled working assumption). The shortlist prints the next 6 weeks, each line linking its source.
 - `dealscout/channels.py` + `data/market/channels.yaml` — the channel map: waterfall stage, ships to Latvia, delivery and returns cost, customs zone, trust and data access per channel. The shortlist uses it only to tell a shop outside the EU from one inside it.
 - `dealscout/landedcost.py` + `data/market/customs.yaml` — pure delivered cost to Latvia with customs: the €3 flat duty only for ≤ €150 via IOSS or post (1 Jul 2026 – 1 Jul 2028), the normal tariff otherwise, €2 EU fee per line from 1 Nov 2026, 21% VAT. Returns its assumptions, and "unknown" for an unknown import route. Rank finds by `LandedCost.rank_key` (the shortlist does, via `shortlist.rank_key`): a find whose delivered price is unknown sorts below every find with one, as with "was" prices: an unknown cost never makes a row look cheaper.
+
+## The `ask` API (for the household bot)
+
+`dealscout.ask.ask(url, size=None, data=Path("price-history"), today=None, *, deadline=None, budget=None, category="football_boots") -> AskResult`, or `await ask_async(...)` inside an event loop.
+
+- `data` is a loaded `Market` (`Market.load(path)`, reusable and read-only) or the path of a `price-history` checkout. Without one the answer still comes, with "not enough data" where the market would have spoken.
+- `size` is the EU size wanted ("37.5", "37 1/3"). It decides which price and stock are read and is **never logged, written or echoed**: the result says whether "your size" is in stock and how many sizes are left, never which.
+- `deadline` (a date) and `budget` (the most the person pays, in euros) are the person's own; nothing about them is stored.
+- `ask` only reads. It never appends to the price log and never records a successor sighting.
+- Only http(s) URLs on a public host are read. Redirects are followed by hand and every hop is checked the same way, and connections go through a resolver that refuses a non-public address (which also defeats DNS rebinding). The bot adds its own guard on top.
+- It never raises for a page it cannot answer. `AskResult.ok` is False with `error` one of `invalid-url`, `not-public`, `bad-size`, `robots`, `fetch-failed`, `no-product`, and a `message`.
+
+`AskResult.to_dict()` (`to_json()`) is the stable shape, `schema: 1`. Add fields freely; renaming or removing one needs `schema: 2`.
+
+| Key | What it holds |
+|---|---|
+| `url`, `ok`, `error`, `message`, `asked_on` | the request and its outcome |
+| `listing` | title, brand, shop, url, price, currency, `price_basis` (`size` = the asked size's own price, `listing` = the page's), `claimed_was` (the shop's claim), `prior_low` + `prior_label` (its printed 30-day low), `delivered` (a phrase) + `delivered_total` |
+| `identity` | category, `boot_key` (no size in it), name, tier, line, generation, generation_status, generation_year |
+| `stock` | `asked`, `in_stock` (the asked size: true / false / null = not published), `sizes_in_stock`, `sizes_listed`, `scarce` |
+| `memory` | this boot's price memory across shops, with `listing` for this page alone |
+| `ladder` | class, rung, placement, basis, price_basis, reason (when not enough data), rungs with evidence |
+| `successor` | a seen successor: name, replaces, seen, evidence, source; or null |
+| `calendar` | sale windows ahead that reach the shop's market: id, name, market, when, start, end, depth, depth_pct, evidence, source |
+| `recommendation` | `action` (buy / wait / watch), `headline`, `line`, `confidence`, `until`, `until_date`, `alert_at`, `decided_by`, `reasons` (each: code, says, confidence, evidence, source, leans) |
+| `data` | which market data the answer rests on: root, observations, first/last day, ladder source and months, successors seen, note |
+
+Reason codes: `stock`, `deadline`, `successor`, `superseded`, `generation`, `ladder`, `budget`, `memory`, `next-sale`, `sale-now`, `black-friday`, `held-price`, `prior-price`, `discount`, `delivered`. The first `decided_by` reasons decided the action; golden cases pin exactly those (`expected.recommendation`).
 
 ## Where the owner's real profile lives
 

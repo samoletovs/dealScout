@@ -385,6 +385,10 @@ hunts:
       - "adidas F50 Elite junior football boots"
       - "Puma Future Ultimate junior football boots"
     notes: "Under €100 · junior Elite RRP €120+ · AG preferred, FG accepted · ships to Latvia"
+    # When the boots are needed by (YYYY-MM-DD). Optional. The buy/wait advice on each row
+    # (dealscout.recommend) never says to wait for a sale that starts too late to arrive
+    # by then, and turns "watch" into "buy" in the last two weeks.
+    # deadline: 2027-03-01
 
   # boots-archive — the breadth hunt. It buys nothing and emails nothing; its only job is
   # to put a correctly-keyed price for the WHOLE Nike + adidas range into the durable log,

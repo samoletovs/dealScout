@@ -161,6 +161,18 @@ def test_before_any_sighting_the_predecessor_should_stay_current(tmp_path):
     assert "superseded" not in body
 
 
+def test_sightings_should_key_a_seen_successor_by_the_generation_it_replaces(tmp_path):
+    _seen_predator_27(tmp_path).save()
+    later = _watch(tmp_path, NOW + timedelta(days=9))
+
+    sightings = later.sightings(CATEGORY)
+
+    successor, seen = sightings[("adidas", "predator", "26")]
+    assert successor.name == "Predator 27"
+    assert seen == NOW
+    assert _watch(tmp_path / "fresh").sightings(CATEGORY) == {}
+
+
 def test_the_reworded_report_should_leave_the_catalogue_and_the_finding_untouched(tmp_path):
     watch = _seen_predator_27(tmp_path)
     rows = _predator_26_row()
@@ -365,6 +377,8 @@ def test_a_successor_first_seen_by_a_later_hunt_should_reword_every_report(monke
     assert "🆕" in body
     assert "superseded generation (2026) — successor Predator 27 seen" in body
     assert "current generation (2026)" not in body
+    # The same sighting turns the older boot's verdict from a buy into a wait (roadmap 2.4).
+    assert "🧭 **Wait until Predator 26 clears**: successor Predator 27 seen" in body
 
 
 def test_a_filter_hiding_clearance_stock_should_not_hide_the_newest_boot():

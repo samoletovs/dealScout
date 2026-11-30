@@ -421,6 +421,7 @@ def test_the_shipped_golden_set_should_pass_the_gate_ci_actually_runs(tmp_path):
             "--min-attr-accuracy", "0.90",
             "--min-kind-accuracy", "0.90",
             "--min-discount-accuracy", "0.90",
+            "--min-recommendation-accuracy", "0.90",
         ]
     )
 
@@ -480,6 +481,7 @@ def test_the_golden_set_should_survive_the_owner_s_son_growing():
 
     assert result.accuracy == 1.0
     assert result.by_kind()["hunt"]["accuracy"] == 1.0
+    assert result.recommendation_accuracy == 1.0
 
 
 def test_a_wanted_size_should_mean_whatever_this_hunt_currently_wants():
@@ -554,3 +556,73 @@ def test_an_empty_string_should_count_as_saying_nothing():
     )
 
     assert result.attr_ok is True
+
+
+# --------------------------------------------------- buy / wait / watch (roadmap 2.4)
+
+_REC_CASE = """
+cases:
+  - id: rec
+    hunt: boots-test
+    product:
+      title: "Nike Jr. Mercurial Superfly 10 Elite AG"
+      category: football_boots
+      brand: Nike
+      price: 65
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/rec"
+      source: komanda.lv
+      sizes: ["37.5", "36", "36.5", "38", "38.5"]
+      sizes_known: true
+    market:
+      today: 2026-12-10
+      ladder: {{ p10: 70, p25: 85, p50: 105, observations: 412, days: 92 }}
+    expected:
+      band: must-buy
+      recommendation: {pinned}
+"""
+
+
+def test_a_pinned_recommendation_should_be_scored_on_its_action_and_deciding_reasons(tmp_path):
+    golden = _write(tmp_path, _REC_CASE.format(pinned="{ action: buy, reasons: [ladder] }"))
+
+    result = evaluate(load_golden(golden), HUNT_CONFIG)
+
+    assert result.recommendation_accuracy == 1.0
+
+
+def test_the_right_action_for_another_reason_should_be_a_recommendation_miss(tmp_path):
+    # €65 is a buy on the ladder (can't-miss), not merely by the household's must-buy price.
+    golden = _write(tmp_path, _REC_CASE.format(pinned="{ action: buy, reasons: [budget] }"))
+
+    result = evaluate(load_golden(golden), HUNT_CONFIG)
+
+    (miss,) = result.recommendation_misses()
+    assert miss.recommendation_read == "buy [ladder]"
+    assert "## Recommendation misses (1)" in format_scorecard(result)
+
+
+@pytest.mark.parametrize(
+    ("pinned", "message"),
+    [
+        ("{ action: hold, reasons: [ladder] }", "action must be one of"),
+        ("{ action: buy, reasons: [vibes] }", "unknown reason code"),
+    ],
+)
+def test_a_malformed_recommendation_pin_should_be_refused(tmp_path, pinned, message):
+    golden = _write(tmp_path, _REC_CASE.format(pinned=pinned))
+
+    with pytest.raises(ValueError, match=message):
+        load_golden(golden)
+
+
+def test_a_recommendation_pin_without_a_market_should_be_refused(tmp_path):
+    body = _REC_CASE.format(pinned="{ action: buy, reasons: [ladder] }")
+    body = body.replace("    market:\n      today: 2026-12-10\n", "").replace(
+        "      ladder: { p10: 70, p25: 85, p50: 105, observations: 412, days: 92 }\n", ""
+    )
+    golden = _write(tmp_path, body)
+
+    with pytest.raises(ValueError, match="needs a hunt and a market block"):
+        load_golden(golden)

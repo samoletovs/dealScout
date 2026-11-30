@@ -105,6 +105,15 @@ class SourceCoverage:
     scouted: int = 0
 
 
+def delivery_table(config: dict) -> dict[str, Delivery]:
+    """Per-source delivery terms from config, keyed by bare host."""
+    table: dict[str, Delivery] = {}
+    for host, terms in (config.get("delivery") or {}).items():
+        if isinstance(terms, dict):
+            table[str(host).lower().removeprefix("www.")] = Delivery.from_dict(terms)
+    return table
+
+
 def stamp_house_brands(products: list[Product], table: dict[str, Delivery]) -> list[Product]:
     """Give products from a single-brand shop the brand its own listing leaves implicit.
 
@@ -157,10 +166,10 @@ def rank_key(product: Product, delivery: Delivery, on: date | None = None) -> tu
 
 def _price_plus_delivery(product: Product, delivery: Delivery) -> float:
     """The landed cost of a shop the channel map places in the EU, or does not know."""
-    return product.price + (_shipping(product, delivery) or 0.0)
+    return product.price + (shipping_charge(product, delivery) or 0.0)
 
 
-def _shipping(product: Product, delivery: Delivery) -> float | None:
+def shipping_charge(product: Product, delivery: Delivery) -> float | None:
     """Delivery for this order, or None when config states no figure for it."""
     if delivery.free_over is not None and product.price >= delivery.free_over:
         return 0.0
@@ -183,7 +192,7 @@ def import_quote(product: Product, delivery: Delivery, on: date | None = None) -
     channel = channels.for_host(product.source)
     if channel is None or channel.customs_zone == "EU":
         return None
-    shipping = _shipping(product, delivery) if delivery != Delivery() else None
+    shipping = shipping_charge(product, delivery) if delivery != Delivery() else None
     if shipping is None:
         shipping = channel.shipping_for(product.price)
     return quote(

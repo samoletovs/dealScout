@@ -58,11 +58,20 @@ async def collect(item: WatchItem, title_hint: str = "") -> Product | None:
     html = await fetch(item.url)
     if html is None:
         return None
-    product = parse_ldjson_product(html, item.url, item.category)
+    return read_product(html, item.url, item.category, title_hint)
+
+
+def read_product(html: str, url: str, category: str, title_hint: str = "") -> Product | None:
+    """The product a fetched page declares, with its printed 30-day low (pure).
+
+    The body of :func:`collect` once the page is in hand, so a caller that has fetched it
+    already (``dealscout.ask``) reads it the same way without a second request.
+    """
+    product = parse_ldjson_product(html, url, category)
     if product is None:
-        product = parse_html_product(html, item.url, item.category)
+        product = parse_html_product(html, url, category)
     if product is None:
-        logger.info("no product found at %s", item.url)
+        logger.info("no product found at %s", url)
         return None
 
     hint = title_hint.strip()
@@ -180,7 +189,14 @@ async def enrich(product: Product, delay: float = 1.0) -> Product:
         await asyncio.sleep(delay)
     if html is None:
         return product
+    return enrich_from(product, html)
 
+
+def enrich_from(product: Product, html: str) -> Product:
+    """What a fetched product page adds to ``product``: per-size stock, RRP, 30-day low (pure).
+
+    The body of :func:`enrich` once the page is in hand. It only ever adds knowledge.
+    """
     stock = extract_size_stock(html)
     updates: dict[str, Any] = {}
     if stock.known and not product.sizes_known:
