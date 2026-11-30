@@ -70,6 +70,10 @@ from .marketlog import (
     write_atomic,
 )
 
+# One rule for the date, shared with the sale calendar that the shortlist and the
+# recommender read.
+from .salecalendar import black_friday
+
 logger = logging.getLogger(__name__)
 
 #: "Same price" means within ±2%. A smaller move is rounding, a currency wobble or a
@@ -524,13 +528,6 @@ class SaleWindow:
     start: date
     end: date
     baseline_end: date  # earlier lows are taken from days before this
-
-
-def black_friday(year: int) -> date:
-    """The day after the fourth Thursday of November."""
-    first = date(year, 11, 1)
-    first_thursday = first + timedelta(days=(3 - first.weekday()) % 7)
-    return first_thursday + timedelta(days=22)
 
 
 def black_friday_window(year: int) -> SaleWindow:
