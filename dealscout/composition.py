@@ -375,3 +375,12 @@ def _pairs(text: str, run: list[tuple[int, int, float]]) -> list[tuple[str, floa
         for name, (_, _, value) in zip(names, run)
         if name is not None
     ]
+
+
+def fibres_named(text: str) -> frozenset[str]:
+    """The fibres a phrase names anywhere in it ("wool jumper" → {"wool"}), in any language."""
+    words = _WORD.findall(fold(text))
+    return frozenset(
+        name for name, patterns in _FIBRE_PATTERNS.items()
+        if KINDS[name] != OTHER and _spans(words, patterns)
+    )
