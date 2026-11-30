@@ -35,9 +35,9 @@ from .marketdata import (
     amount,
     is_amount,
     load_yaml,
-    parse_day,
     provenance,
     provenance_problems,
+    stale_entries,
 )
 
 logger = logging.getLogger(__name__)
@@ -237,14 +237,10 @@ def _field_problems(row: dict, where: str) -> list[str]:
     return problems
 
 
-def stale(data: dict, today: date, max_age_days: int = MAX_AGE_DAYS) -> list[str]:
-    """The channels not re-checked within ``max_age_days``, as readable lines."""
-    out: list[str] = []
-    for row in data.get("channels") or []:
-        checked = parse_day(row.get("last_verified")) if isinstance(row, dict) else None
-        if checked is not None and (today - checked).days > max_age_days:
-            out.append(f"channels.{row.get('id')}: last verified {checked}, {(today - checked).days} days ago")
-    return out
+def stale(data: dict, today: date, max_age_days: int = MAX_AGE_DAYS) -> list[tuple[str, date]]:
+    """The channels not re-checked within ``max_age_days``, as ``(where, last_verified)``."""
+    rows = [row for row in data.get("channels") or [] if isinstance(row, dict)]
+    return stale_entries(((f"channels.{row.get('id')}", row) for row in rows), today, max_age_days)
 
 
 @functools.lru_cache(maxsize=4)

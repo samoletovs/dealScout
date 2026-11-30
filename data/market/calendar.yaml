@@ -21,7 +21,8 @@
 #
 # Every entry carries source, evidence and last_verified (see README.md). Research date
 # 2026-11-29; page fetches were blocked during it, so "V" means a dated excerpt. Sale dates
-# rot every season: re-check quarterly. The tests fail once an entry is 120 days old.
+# rot every season: re-check quarterly. Once an entry is 120 days old, the shortlist
+# and the job summary say this file is due for re-verification.
 
 entries:
   # --- Statutory and traditional end-of-season sales ---------------------------------

@@ -39,6 +39,7 @@ from .marketdata import (
     parse_day,
     provenance,
     provenance_problems,
+    stale_entries,
 )
 
 logger = logging.getLogger(__name__)
@@ -160,16 +161,11 @@ def validate(data: dict, today: date | None = None) -> list[str]:
     return problems
 
 
-def stale(data: dict, today: date, max_age_days: int = MAX_AGE_DAYS) -> list[str]:
-    """The rules not re-checked within ``max_age_days``, as readable lines."""
-    entries = {f"rules.{k}": v for k, v in (data.get("rules") or {}).items()}
-    entries.update({f"duty_rates.{k}": v for k, v in (data.get("duty_rates") or {}).items()})
-    out: list[str] = []
-    for where, entry in entries.items():
-        checked = parse_day(entry.get("last_verified")) if isinstance(entry, dict) else None
-        if checked is not None and (today - checked).days > max_age_days:
-            out.append(f"customs.{where}: last verified {checked}, {(today - checked).days} days ago")
-    return out
+def stale(data: dict, today: date, max_age_days: int = MAX_AGE_DAYS) -> list[tuple[str, date]]:
+    """The rules not re-checked within ``max_age_days``, as ``(where, last_verified)``."""
+    entries = {f"customs.rules.{k}": v for k, v in (data.get("rules") or {}).items()}
+    entries.update({f"customs.duty_rates.{k}": v for k, v in (data.get("duty_rates") or {}).items()})
+    return stale_entries(entries.items(), today, max_age_days)
 
 
 @functools.lru_cache(maxsize=4)

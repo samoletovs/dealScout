@@ -19,6 +19,7 @@ from .discount import FAKE, MATERIAL_PCT, DiscountReading, read_discount
 from .feedback import feedback_link, latest_by_url, parse_feedback_jsonl
 from .hunt import resolve_attrs
 from .landedcost import LandedCost
+from .marketdata import Overdue
 from .models import Change, Feedback, Hunt, Product, Verdict
 from .monitor import canonical_url
 from .pricehistory import PriceMemory
@@ -638,6 +639,21 @@ def customs_note(quotes: list[LandedCost]) -> str:
     return f"_{text}._"
 
 
+def market_due_note(due: list[Overdue]) -> str:
+    """Name the market data files due for re-verification, once, or "" when none is.
+
+    The page still uses that data: an old date is a reason to re-check its sources, so
+    the reader is told which file and how old, rather than shown nothing.
+    """
+    if not due:
+        return ""
+    files = "; ".join(item.describe() for item in due)
+    return (
+        f"_⚠️ Market data due for re-verification: {files}. The sale dates, delivery "
+        f"terms or customs rules on this page may have moved since._"
+    )
+
+
 def _coverage_block(
     coverage: list[SourceCoverage], fallen: list[Drop] | None = None
 ) -> list[str]:
@@ -748,11 +764,14 @@ def render_shortlist(
     fallen: list[Drop] | None = None,
     today: date | None = None,
     market: str = "",
+    market_due: list[Overdue] | None = None,
 ) -> str:
     """The buy-now shortlist: what to buy, ranked by what it actually costs to receive.
 
     ``market`` is the pre-rendered "next 6 weeks" sale-calendar block
     (``salecalendar.next_weeks_block``); ``today`` dates any customs quote on the page.
+    ``market_due`` names the market data files due for re-verification
+    (``marketdata.overdue``).
     """
     remembered = memory or {}
     lines = [f"# dealScout — {hunt.label or hunt.id}\n"]
@@ -842,6 +861,10 @@ def render_shortlist(
 
     if market:
         lines.append(market.rstrip() + "\n")
+
+    due = market_due_note(market_due or [])
+    if due:
+        lines.append(due + "\n")
 
     if coverage:
         lines.extend(_coverage_block(coverage, fallen))

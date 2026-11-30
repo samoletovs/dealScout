@@ -18,8 +18,9 @@ An entry gives its window in one of three ways:
 Every entry also carries its typical depth (or "unknown"), a source URL, an evidence tag
 and ``last_verified``. The shortlist prints the next six weeks as a short block in which
 every line links its source, and a line not re-checked within :data:`MAX_AGE_DAYS` says
-so rather than passing an old date off as current. The test suite fails on the same
-condition, so the quarterly refresh cannot be skipped quietly.
+so rather than passing an old date off as current. The shortlist email and the job
+summary also name the file as due for re-verification (``marketdata.overdue``), so the
+quarterly refresh cannot be skipped quietly.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from .marketdata import (
     parse_day,
     provenance,
     provenance_problems,
+    stale_entries,
 )
 
 logger = logging.getLogger(__name__)
@@ -324,14 +326,10 @@ def _depth_problems(depth: object, where: str) -> list[str]:
     return problems
 
 
-def stale(data: dict, today: date, max_age_days: int = MAX_AGE_DAYS) -> list[str]:
-    """The entries not re-checked within ``max_age_days``, as readable lines."""
-    out: list[str] = []
-    for row in data.get("entries") or []:
-        checked = parse_day(row.get("last_verified")) if isinstance(row, dict) else None
-        if checked is not None and (today - checked).days > max_age_days:
-            out.append(f"calendar.{row.get('id')}: last verified {checked}, {(today - checked).days} days ago")
-    return out
+def stale(data: dict, today: date, max_age_days: int = MAX_AGE_DAYS) -> list[tuple[str, date]]:
+    """The entries not re-checked within ``max_age_days``, as ``(where, last_verified)``."""
+    rows = [row for row in data.get("entries") or [] if isinstance(row, dict)]
+    return stale_entries(((f"calendar.{row.get('id')}", row) for row in rows), today, max_age_days)
 
 
 def _entry(row: dict) -> Entry:

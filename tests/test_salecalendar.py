@@ -170,16 +170,9 @@ def test_a_long_list_is_capped_and_says_how_many_more():
 
 
 def test_the_shipped_calendar_is_sourced_and_dated():
+    # Every last_verified is present, a full day and not in the future. Its age is not
+    # tested: overdue data is a warning in the shortlist and the job summary instead.
     assert sc.validate(load_yaml("calendar.yaml"), date.today()) == []
-
-
-def test_the_shipped_calendar_is_not_overdue_for_its_quarterly_check():
-    overdue = sc.stale(load_yaml("calendar.yaml"), date.today())
-
-    assert not overdue, (
-        "sale dates rot every season: re-check these against their sources and bump "
-        "last_verified:\n" + "\n".join(overdue)
-    )
 
 
 @pytest.mark.parametrize("field", ["source", "last_verified", "evidence"])
