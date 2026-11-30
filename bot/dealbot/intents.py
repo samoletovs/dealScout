@@ -291,27 +291,41 @@ def _size(f: Folded) -> Intent | None:
 def _really_a_size(t: str, other: re.Match[str], start: int, today: date) -> bool:
     """A size-shaped neighbour that is a price ("до 45", "45 €"), a share or a date is not a size."""
     a, b = other.span(1)
-    if _PRICE_AFTER.match(t, b) or date_at(t, a, today, strong=True):
+    if _PRICE_AFTER.match(t, b) or date_at(t, a, today, named=True):
         return False
     return not any(lead.end(1) == b for lead in _PRICE_LEAD.finditer(t, start, b))
 
 
-def _size_choice(t: str, a: int, b: int, start: int, today: date) -> bool:
-    """Whether the size at ``t[a:b]`` is one of several on offer ("M or L", "42 или 43 размера")."""
-    for other in (_SIZE_PREVIOUS.search(t, start, a), _SIZE_NEXT.match(t, b)):
-        if other and _really_a_size(t, other, start, today) and alternative_sizes(t[a:b], other.group(1)):
-            return True
-    return False
+def _size_choice(t: str, a: int, b: int, start: int, today: date) -> tuple[int, int] | None:
+    """Where the choice of sizes around ``t[a:b]`` lies ("M or L", "42 или 43 размера"), if any."""
+    first, last = a, b
+    previous = _SIZE_PREVIOUS.search(t, start, a)
+    if previous and _really_a_size(t, previous, start, today) and alternative_sizes(t[a:b], previous.group(1)):
+        first = previous.start(1)
+    following = _SIZE_NEXT.match(t, last)
+    while following and _really_a_size(t, following, start, today) and alternative_sizes(t[a:b], following.group(1)):
+        last = following.end(1)
+        following = _SIZE_NEXT.match(t, last)
+    return (first, last) if (first, last) != (a, b) else None
+
+
+def _masked(t: str, spans: list[tuple[int, int]], start: int) -> str:
+    """``t`` with everything before ``start`` and inside ``spans`` blanked; positions are kept."""
+    return "".join(" " if i < start or any(a <= i < b for a, b in spans) else ch for i, ch in enumerate(t))
 
 
 def _need(f: Folded, start: int, today: date) -> Intent:
     t = f.text
     spans: list[tuple[int, int]] = []
+    # A choice of sizes stays in the item, but is never read again as a date or a price.
+    choices: list[tuple[int, int]] = []
     size = ""
     for pattern in (_NEED_SIZE_AFTER, _NEED_SIZE_BEFORE):
         match = pattern.search(t, start)
         if match:
-            if _size_choice(t, match.start(1), match.end(1), start, today):
+            choice = _size_choice(t, match.start(1), match.end(1), start, today)
+            if choice:
+                choices.append(choice)
                 break
             value = clean_size(f.original(match.start(1), match.end(1)))
             if value:
@@ -319,25 +333,23 @@ def _need(f: Folded, start: int, today: date) -> Intent:
                 spans.append((match.start(), match.end()))
                 break
 
+    # Each later reading sees only text no earlier one took: "size 10.5." is not also 10 May.
     deadline: date | None = None
-    for match in _DEADLINE_LEAD.finditer(t, start):
-        if any(a <= match.start() < b for a, b in spans):
-            continue
-        found = date_at(t, match.end(), today)
+    unread = _masked(t, spans + choices, start)
+    for match in _DEADLINE_LEAD.finditer(unread, start):
+        found = date_at(unread, match.end(), today)
         if found:
             deadline = found[0]
             spans.append((match.start(), found[1]))
             break
     if deadline is None:
-        strong = find_strong_date(t[start:], today)
+        strong = find_strong_date(unread, today)
         if strong:
             deadline = strong[0]
-            spans.append((start + strong[1], start + strong[2]))
+            spans.append((strong[1], strong[2]))
 
     max_price: float | None = None
-    masked = "".join(
-        " " if any(a <= i < b for a, b in spans) or i < start else ch for i, ch in enumerate(t)
-    )
+    masked = _masked(t, spans + choices, start)
     lead = _PRICE_LEAD.search(masked)
     with_currency = price_with_currency(masked)
     if lead and (with_currency is None or lead.start() <= with_currency[1]):
