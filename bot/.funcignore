@@ -1,0 +1,10 @@
+.python_packages/
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+local.settings.json
+data/
+*.sqlite
+manage.py

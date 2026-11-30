@@ -25,6 +25,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from . import rrpcache
+from .botclient import BotDelivery, deliver_to_bot, read_bot_feedback, shortlist_batch
 from .collector import enrich_all
 from .config import load_config
 from .discovery import Discovery, write_status
@@ -303,7 +304,7 @@ async def main(argv: list[str]) -> int:
     # A 👎 in a previous email is the owner saying "not this one". The shortlist emits
     # those rating links, so it must also honour them — otherwise a rejected boot returns
     # every single run and the feedback loop is decorative. run_hunt already does this.
-    rejected = downvoted_urls(await read_feedback())
+    rejected = downvoted_urls([*await read_feedback(), *await read_bot_feedback()])
     if rejected:
         logger.info("%d product(s) previously rejected by 👎 — excluded", len(rejected))
     yield_history = load_yields()
@@ -398,7 +399,10 @@ async def main(argv: list[str]) -> int:
                 f"dealScout — {len(confirmed)} in your size, "
                 f"{len(unconfirmed)} to check · {hunt.label or hunt.id}"
             )
-            if await send_email(subject, body):
+            batch = shortlist_batch(hunt, confirmed, unconfirmed, table, vocab, memory)
+            if await deliver_to_bot([batch]) is not BotDelivery.UNAVAILABLE or await send_email(
+                subject, body
+            ):
                 sent += 1
             else:
                 unsent += 1
