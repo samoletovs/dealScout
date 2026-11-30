@@ -110,13 +110,19 @@ async def run_hunt(
     # Triage on what the listing said, then confirm only the survivors on their own page.
     # A listing page rarely states sizes: confirming everything would cost a request per
     # product, and confirming nothing would mean emailing boots that do not exist in the
-    # size we actually need.
+    # size we actually need. A find whose shop claims a markdown is read too when it has no
+    # 30-day low yet: a feed never carries one, and the page is where the shop must print
+    # it. Those come after every size and RRP confirmation, within the same budget.
     shortlisted = {p.url for p in candidates if judge_hunt(p, hunt, vocab).is_deal}
-    to_confirm = [
-        p
-        for p in candidates
-        if p.url in shortlisted and (not p.sizes_known or p.reference_price is None)
-    ][:limit]
+    to_confirm = sorted(
+        (
+            p
+            for p in candidates
+            if p.url in shortlisted
+            and (not p.sizes_known or p.reference_price is None or p.prior_price is None)
+        ),
+        key=lambda p: p.sizes_known and p.reference_price is not None,
+    )[:limit]
     if to_confirm:
         logger.info("hunt %s: confirming %d shortlisted product(s)", hunt.id, len(to_confirm))
         confirmed = {p.url: priced_for(p, hunt) for p in await enrich_all(to_confirm, delay)}

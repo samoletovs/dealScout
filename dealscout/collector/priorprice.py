@@ -19,9 +19,14 @@ This module finds it in a page's visible text and nothing else. The rules:
   delivery over €50" in the next block, reads as nothing.
 * **Scripts are not the page.** A translation table in JavaScript holds the same words,
   with numbers nearby, and is never read.
-* **A low belongs to the price it was printed beside** (``PriorPrice.for_price``). When a
-  page carries several and they disagree, the one beside the product's price wins. If
-  that price is nowhere to be seen, the answer is unknown.
+* **A low belongs to the price it was printed beside.** It counts only when it follows one
+  of the product's own prices, on the same line or within two lines below. Nothing may come
+  between them except the product's own amounts (its was price, the saving) or amounts on
+  the price's own line. A related product's low, printed beside its own price, is never
+  taken for this one's. ``PriorPrice.for_price`` records which price it was, so a size
+  priced on its own is only ever measured against a low printed beside that price.
+* **Two lows claiming the same price is no answer.** The page is ambiguous, so it reads as
+  nothing.
 
 Pure: no network, no clock, no state.
 """
@@ -29,9 +34,11 @@ Pure: no network, no clock, no state.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
+from dataclasses import dataclass
 from html import unescape
 
-from ..models import LOWEST_PRIOR, PriorPrice
+from ..models import LOWEST_PRIOR, PriorPrice, Product
 from .htmlproduct import _money
 
 #: Other prior-price benchmarks a shop may print. Stored as such, never read as L.
@@ -135,8 +142,13 @@ _BLOCK = re.compile(
 )
 _TAG = re.compile(r"<[^>]+>")
 
+_AMOUNT_RE = re.compile(_AMOUNT, re.IGNORECASE)
+
 # A low ten times the price, or a tenth of it, is a misread, not a markdown.
 _PLAUSIBLE = (0.1, 10.0)
+_CENT = 0.005  # prices are money: compare them at cent resolution
+_LINES_BELOW = 2  # how far below its price a low may be printed
+_REACH = 300  # characters: a price block, not a page
 
 
 def visible_text(html: str) -> str:
@@ -153,69 +165,171 @@ def _amount(match: re.Match[str]) -> float | None:
     return _money(raw) if raw else None
 
 
-def _beside(text: str, label: re.Match[str]) -> tuple[float, int] | None:
+@dataclass(frozen=True)
+class _Label:
+    """One printed low: what it says, and where it and its amount sit in the text."""
+
+    benchmark: str
+    days: int
+    text: str
+    value: float
+    start: int  # the label and its amount, taken as one region
+    end: int
+    amount: tuple[int, int]
+
+
+def _number_span(match: re.Match[str], offset: int) -> tuple[int, int]:
+    group = next(g for g in ("a", "b", "c") if match.group(g))
+    start, end = match.span(group)
+    return offset + start, offset + end
+
+
+def _beside(text: str, label: re.Match[str]) -> tuple[float, tuple[int, int]] | None:
     """The amount printed with this label, and where it sits, or None."""
     rest = text[label.end():]
     for form in (_AFTER_COLON, _AFTER_INLINE):
         found = form.match(rest)
         if found and (value := _amount(found)):
-            return value, label.end() + found.start()
-    before = _BEFORE_BRACKET.search(text[max(0, label.start() - 40):label.start()])
+            return value, _number_span(found, label.end())
+    offset = max(0, label.start() - 40)
+    before = _BEFORE_BRACKET.search(text[offset:label.start()])
     if before and (value := _amount(before)):
-        return value, label.start()
+        return value, _number_span(before, offset)
     return None
 
 
-def _nearest(found: list[tuple[float, int, re.Match[str]]], text: str, for_price: float | None):
-    """The one reading to trust among several, or None when they disagree beyond help."""
-    if len({round(value, 2) for value, _, _ in found}) == 1:
-        return found[0]
-    if for_price is None:
-        return None
-    anchors = [
-        m.start()
-        for m in re.finditer(_AMOUNT, text, re.IGNORECASE)
-        if (value := _amount(m)) is not None and abs(value - for_price) < 0.005
-    ]
-    if not anchors:
-        return None
-    return min(found, key=lambda item: min(abs(item[1] - a) for a in anchors))
+def _labels(text: str) -> list[_Label]:
+    """Every printed low on the page with its amount, in page order, one per amount."""
+    found: dict[tuple[int, int], _Label] = {}
+    readers = [(LOWEST_PRIOR, pattern) for pattern in _LEGAL_RE] + list(_OTHER_RE)
+    for benchmark, pattern in readers:
+        for label in pattern.finditer(text):
+            beside = _beside(text, label)
+            if beside is None:
+                continue
+            value, amount = beside
+            days = label.groupdict().get("days")
+            found.setdefault(
+                amount,
+                _Label(
+                    benchmark,
+                    int(days or 0),
+                    _clean(label.group(0)),
+                    value,
+                    min(label.start(), amount[0]),
+                    max(label.end(), amount[1]),
+                    amount,
+                ),
+            )
+    return sorted(found.values(), key=lambda label: label.start)
 
 
-def read_prior_price(html: str, for_price: float | None = None) -> PriorPrice | None:
-    """The prior price this page prints for the price ``for_price``, or None.
+def _line_start(text: str, position: int, lines_up: int) -> int:
+    """Where the line ``lines_up`` lines above ``position``'s own line begins."""
+    start = text.rfind("\n", 0, position) + 1
+    for _ in range(lines_up):
+        if start == 0:
+            break
+        start = text.rfind("\n", 0, start - 1) + 1
+    return start
 
-    ``for_price`` is the price the caller read on the same page. It is kept on the result,
-    because a low speaks only about the price it was printed beside: a size priced on its
-    own is a different price, and is not measured against it. It also settles which low
-    is meant on a page that prints several, and bounds a misread.
+
+def _near(value: float, amounts: Iterable[float]) -> bool:
+    return any(abs(value - other) < _CENT for other in amounts)
+
+
+def _anchor(
+    text: str,
+    label: _Label,
+    floor: int,
+    prices: list[tuple[int, int, float]],
+    sells: tuple[float, ...],
+    own: set[float],
+) -> float | None:
+    """The product price this label was printed beside, or None.
+
+    The nearest of the product's own prices above the label, at most two lines up, with
+    nothing between them but the product's own amounts or amounts on the price's own line
+    (the price box: its was price, its saving).
     """
-    text = visible_text(html)
-    if not text:
-        return None
-    legal: list[tuple[float, int, re.Match[str]]] = []
-    for pattern in _LEGAL_RE:
-        for label in pattern.finditer(text):
-            beside = _beside(text, label)
-            if beside:
-                legal.append((beside[0], beside[1], label))
-    if legal:
-        chosen = _nearest(legal, text, for_price)
-        if chosen is None:
-            return None
-        value, _, label = chosen
-        return _checked(
-            PriorPrice(value, LOWEST_PRIOR, int(label.group("days")), _clean(label.group(0)), for_price)
-        )
-    for benchmark, pattern in _OTHER_RE:
-        for label in pattern.finditer(text):
-            beside = _beside(text, label)
-            if beside:
-                days = label.groupdict().get("days")
-                return _checked(
-                    PriorPrice(beside[0], benchmark, int(days or 0), _clean(label.group(0)), for_price)
-                )
+    top = max(floor, _line_start(text, label.start, _LINES_BELOW), label.start - _REACH)
+    block = [p for p in prices if top <= p[0] and p[1] <= label.start]
+    for index in range(len(block) - 1, -1, -1):
+        _, end, value = block[index]
+        if not _near(value, sells):
+            continue
+        line_end = text.find("\n", end)
+        line_end = len(text) if line_end < 0 else line_end
+        between = block[index + 1:]
+        foreign = [p for p in between if p[0] > line_end and not _near(p[2], own)]
+        return None if foreign else value
     return None
+
+
+def _positive(values: Iterable[float | None] | float | None) -> tuple[float, ...]:
+    if values is None:
+        return ()
+    if isinstance(values, (int, float)):
+        values = (values,)
+    return tuple(float(v) for v in values if v is not None and float(v) > 0)
+
+
+def read_prior_price(
+    html: str,
+    prices: Iterable[float | None] | float | None,
+    was: Iterable[float | None] = (),
+) -> PriorPrice | None:
+    """The prior price this page prints beside one of the product's own ``prices``, or None.
+
+    ``prices`` are the prices the caller read for this product, its sizes' own included;
+    ``was`` are its struck-through prices. A low counts only when it follows one of
+    ``prices`` in the same price block (see the module notes), and the result's
+    ``for_price`` is the price it followed. A low the reader cannot tie to this product is
+    not this product's, so the answer is None rather than a guess.
+    """
+    sells = _positive(prices)
+    if not sells:
+        return None
+    text = visible_text(html)
+    labels = _labels(text)
+    if not labels:
+        return None
+    claimed = [label.amount for label in labels]
+    amounts = [
+        (match.start(), match.end(), value)
+        for match in _AMOUNT_RE.finditer(text)
+        if (value := _amount(match)) is not None
+        and not any(match.start() < end and start < match.end() for start, end in claimed)
+    ]
+    struck = _positive(was)
+    own = set(sells) | set(struck) | {w - p for w in struck for p in sells if w > p}
+    tied: list[tuple[_Label, float]] = []
+    floor = 0
+    for label in labels:
+        price = _anchor(text, label, floor, amounts, sells, own)
+        if price is not None:
+            tied.append((label, price))
+        floor = max(floor, label.end)
+    for legal in (True, False):
+        group = [(label, price) for label, price in tied if (label.benchmark == LOWEST_PRIOR) == legal]
+        if not group:
+            continue
+        if len({round(label.value, 2) for label, _ in group}) > 1:
+            return None
+        label, price = group[0]
+        return _checked(PriorPrice(label.value, label.benchmark, label.days, label.text, price))
+    return None
+
+
+def read_for(html: str, *products: Product) -> PriorPrice | None:
+    """The low ``html`` prints beside any of these products' own prices, sizes included."""
+    sells = [p for product in products for p in (product.price, *(o.price for o in product.size_offers))]
+    was = [
+        w
+        for product in products
+        for w in (product.reference_price, *(o.reference_price for o in product.size_offers))
+    ]
+    return read_prior_price(html, sells, was)
 
 
 def _checked(prior: PriorPrice) -> PriorPrice | None:

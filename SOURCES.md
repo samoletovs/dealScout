@@ -295,14 +295,17 @@ price. Splitting on `product-item-info` does exactly that on voetbalshop, whose 
 on the element *above* that div and whose size swatch sits *after* it. A wrong price is
 worse than no price, so boundaries come from the parsed tree, never from a regex split.
 
-**Printed 30-day lows (roadmap 1.4).** Wherever a page this tool already reads prints the EU
-prior price ("Zemākā cena pēdējo 30 dienu laikā", "Lowest price in the last 30 days", and
-ten other languages), `collector/priorprice.py` keeps it with the price it was printed
-beside, and the price log stores it. It never fetches a page for it. Feeds carry no such
-field in the payloads read today (Shopify `products.json`, sportland's GraphQL), so for
-Pro:Direct, komanda.lv and sportland.lv a low is read only when a find's own page is fetched
-to confirm its sizes or RRP. Which shops actually print one is not measured yet: this was
-built offline, and the hunt log states it per enriched page ("30-day low …" or "not read").
+**Printed 30-day lows (roadmap 1.4).** Wherever a page this tool reads prints the EU prior
+price ("Zemākā cena pēdējo 30 dienu laikā", "Lowest price in the last 30 days", and ten other
+languages), `collector/priorprice.py` keeps it, and the price log stores it. A low counts
+only when it follows this product's own price in the same price block. A related product's
+low, printed beside its own price further down the page, is never taken for this one's.
+Feeds carry no such field in the payloads read today (Shopify `products.json`, sportland's
+GraphQL). So when a find from Pro:Direct, komanda.lv or sportland.lv claims a markdown and
+no low has been read, the hunt reads that find's own page once, within the existing
+confirmation budget (`scrape.max_confirmations`) and after every size and RRP confirmation.
+Which shops actually print one is not measured yet: this was built offline, and the hunt
+log states it per enriched page ("30-day low …" or "not read").
 
 
 ### When a shop looks like it needs a browser

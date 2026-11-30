@@ -238,7 +238,7 @@ def parse_product_tiles(html: str, url: str, category: str) -> list[Product]:
                 sizes_known=sizes_known,
                 # A tile that prints its own 30-day low (Decathlon LV does) is read within
                 # the tile, like every other field here.
-                prior_price=read_prior_price(str(tile), price),
+                prior_price=read_prior_price(str(tile), price, [was]),
             )
         )
     return products
