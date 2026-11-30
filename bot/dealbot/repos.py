@@ -116,6 +116,15 @@ class Store:
     def take_code(self, digest: str) -> dict[str, Any] | None:
         return self.backend.take(ACCESS, CODES, digest)
 
+    def drop_codes(self, now: datetime) -> int:
+        """Cancel every invite link; returns how many were still usable."""
+        live = 0
+        for row in self.backend.partition(ACCESS, CODES):
+            expires = parse_iso(str(row.data.get("expires") or ""))
+            live += bool(expires and expires > now)
+            self.backend.delete(ACCESS, CODES, row.rk)
+        return live
+
     def active_codes(self, now: datetime) -> int:
         """Unexpired invite links; expired ones are deleted on the way."""
         count = 0

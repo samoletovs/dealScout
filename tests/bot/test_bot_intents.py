@@ -137,6 +137,24 @@ def test_two_sizes_in_one_message_are_refused_rather_than_half_saved(message):
     assert (intent.action, intent.error) == ("unknown", "size_one")
 
 
+@pytest.mark.parametrize(
+    ("message", "size"),
+    [("kurpju izmērs 42,5", "42,5"), ("размер обуви 38,5", "38,5"), ("shoe size 42,5", "42,5"),
+     ("apavi 42,5", "42,5"), ("/size shoes 42,5", "42,5")],
+)
+def test_a_decimal_comma_is_part_of_the_size_in_every_phrasing(message, size):
+    intent = parse(message, TODAY)
+
+    assert (intent.action, intent.category, intent.size) == ("size_set", "shoes", size)
+
+
+@pytest.mark.parametrize("message", ["vajag kurpes, izmērs 42,5, līdz 80 €", "vajag kurpes,izmērs 42,5,līdz 80 €"])
+def test_commas_between_words_still_separate_need_details(message):
+    need = parse(message, TODAY).need
+
+    assert (need.item, need.size, need.max_price) == ("kurpes", "42,5", 80.0)
+
+
 @pytest.mark.parametrize("message", ["shoes 42 please", "/size shoes 42 jacket"])
 def test_words_after_a_size_are_never_saved_as_part_of_it(message):
     assert parse(message, TODAY).action != "size_set"

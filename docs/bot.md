@@ -229,9 +229,11 @@ profile.
 Commands: `/profile` `/brands` `/avoid` `/sizes` `/size <category> <size|clear>` `/needs`
 `/needs add item; size; max price; deadline` `/needs remove N` `/pages` `/pages add URL [note]`
 `/pages remove N` `/why` `/bought` `/pause` `/resume` `/mute [feed]` `/unmute feed`
-`/language en|lv|ru` `/forget` `/help`. Admins also have `/invite`, `/invite @name|id`, `/users`,
-`/revoke id` (removes a member and their data) and `/revoke @name` (cancels a pending invite;
-members are kept by number, not by name).
+`/language en|lv|ru` `/forget` `/help`. Admins also have `/invite`, `/invite @name|id`, `/invite cancel` (cancels unused invite
+links), `/users`, `/revoke id` (removes a member and their data) and `/revoke @name` (cancels a
+pending invite; members are kept by number, not by name). A revoke also cancels every unused
+invite link, because a link is not tied to a person and could otherwise let the removed member
+straight back in; the reply says so, and `/invite` makes a new one.
 
 How it reads you:
 

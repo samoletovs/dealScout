@@ -152,10 +152,12 @@ _PLAIN_SPLIT = re.compile(r"\s*(?:,|;|\s(?:and|un|и)\s)\s*", re.IGNORECASE)
 _LITERAL_SPLIT = re.compile(r"\s*[,;]\s*")
 
 # Needs: sizes, deadlines and prices read out of the sentence; the rest is the item.
+# Inside a size a comma is only ever a decimal comma, so "42,5,līdz 80 €" stops at "42,5".
+_SIZE_CHAR = r"(?:[\w./⅓⅔½-]|,(?=\d))"
 _SIZE_VALUE = (
     r"(w ?\d{2}(?:[ /]?l ?\d{2})?"
-    r"|(?:eu|uk|us|it|fr) ?\d(?:[\w.,/⅓⅔½-]*[\w⅓⅔½])?"
-    r"|[\w⅓⅔½](?:[\w.,/⅓⅔½-]{0,6}[\w⅓⅔½])?)"
+    r"|(?:eu|uk|us|it|fr) ?\d(?:" + _SIZE_CHAR + r"*[\w⅓⅔½])?"
+    r"|[\w⅓⅔½](?:" + _SIZE_CHAR + r"{0,6}[\w⅓⅔½])?)"
 )
 _NEED_SIZE_AFTER = _re(
     r"(?<![\w-])(?:size|izmērs|izmēru|izmērā|izm\.|размер|размера|р-р) ?[:=]? ?" + _SIZE_VALUE
@@ -176,7 +178,8 @@ _PRICE_LEAD = _re(
 _ITEM_HEAD = _re(r"^(?:(?:to )?buy|a|an|some|nopirkt|купить) ")
 _ITEM_TAIL = _re(r"(?: (?:and|un|и))+$")
 
-_COMMAS = re.compile(r"(?:\s*[,;]\s*)+")
+# List separators: any semicolon, and any comma except a decimal one ("42,5" stays a size).
+_COMMAS = re.compile(r"(?:\s*(?:;|,(?!\d)|(?<!\d),|(?<=\s),|,(?=\s))\s*)+")
 _FEED = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 _TARGET = re.compile(r"^@?([A-Za-z0-9_]{3,32}|-?\d{3,20})$")
 
@@ -430,6 +433,8 @@ def _command(text: str, today: date) -> Intent:
     if name == "invite":
         if not rest:
             return Intent("invite_link")
+        if fold(rest) in ("cancel", "atcelt", "отмена", "отменить"):
+            return Intent("invite_cancel")  # "@cancel" would still be a username
         target = _target(rest)
         return Intent("invite", target=target) if target else Intent("unknown", error="invite_usage")
     if name == "revoke":

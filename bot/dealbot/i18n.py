@@ -54,6 +54,7 @@ _EN: dict[str, str] = {
         "Admin\n"
         "• /invite — one-time invite link\n"
         "• /invite @username · /invite 123456789\n"
+        "• /invite cancel — cancel unused invite links\n"
         "• /users — who has access\n"
         "• /revoke 123456789 — remove access and data"
     ),
@@ -172,6 +173,12 @@ _EN: dict[str, str] = {
     "revoke_invite": "🚫 Cancelled the invite for {who}.",
     "revoke_admin": "Admins are set in the app settings (DEALBOT_ADMINS) and can't be removed here.",
     "revoke_missing": "ℹ️ {who} has no access or invite.",
+    "revoke_links": (
+        "🔗 Also cancelled {n} unused invite link(s), so they can't be used to come back. "
+        "/invite makes a new one."
+    ),
+    "links_cancelled": "🔗 Cancelled {n} unused invite link(s).",
+    "links_none": "🔗 There are no unused invite links.",
     "revoke_handle_missing": (
         "ℹ️ No pending invite for {who}. I keep members by number, not by name: find theirs "
         "with /users, then /revoke 123456789."
@@ -277,6 +284,7 @@ _LV: dict[str, str] = {
         "Administratoram\n"
         "• /invite — vienreizēja ielūguma saite\n"
         "• /invite @lietotājvārds · /invite 123456789\n"
+        "• /invite cancel — atcelt neizmantotās ielūguma saites\n"
         "• /users — kam ir piekļuve\n"
         "• /revoke 123456789 — atņemt piekļuvi un dzēst datus"
     ),
@@ -408,6 +416,12 @@ _LV: dict[str, str] = {
         "nevar."
     ),
     "revoke_missing": "ℹ️ {who} nav ne piekļuves, ne ielūguma.",
+    "revoke_links": (
+        "🔗 Atcēlu arī {n} neizmantotu(-as) ielūguma saiti(-es), lai ar tām nevarētu "
+        "atgriezties. /invite izveido jaunu."
+    ),
+    "links_cancelled": "🔗 Atcēlu {n} neizmantotu(-as) ielūguma saiti(-es).",
+    "links_none": "🔗 Neizmantotu ielūguma saišu nav.",
     "revoke_handle_missing": (
         "ℹ️ {who} nav neizmantota ielūguma. Dalībniekus glabāju pēc numura, nevis vārda: "
         "atrodi to ar /users un tad /revoke 123456789."
@@ -514,6 +528,7 @@ _RU: dict[str, str] = {
         "Администратору\n"
         "• /invite — одноразовая ссылка-приглашение\n"
         "• /invite @имя · /invite 123456789\n"
+        "• /invite cancel — отменить неиспользованные ссылки\n"
         "• /users — у кого есть доступ\n"
         "• /revoke 123456789 — убрать доступ и данные"
     ),
@@ -637,6 +652,12 @@ _RU: dict[str, str] = {
         "Администраторы задаются в настройках приложения (DEALBOT_ADMINS), здесь их убрать нельзя."
     ),
     "revoke_missing": "ℹ️ У {who} нет ни доступа, ни приглашения.",
+    "revoke_links": (
+        "🔗 Также отменил неиспользованные ссылки-приглашения ({n}), чтобы по ним нельзя "
+        "было вернуться. /invite создаст новую."
+    ),
+    "links_cancelled": "🔗 Отменил неиспользованные ссылки-приглашения: {n}.",
+    "links_none": "🔗 Неиспользованных ссылок-приглашений нет.",
     "revoke_handle_missing": (
         "ℹ️ Для {who} нет ожидающего приглашения. Участников храню по номеру, а не по имени: "
         "найди его в /users, затем /revoke 123456789."
