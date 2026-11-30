@@ -130,3 +130,22 @@ def test_should_classify_regular_price_as_skip():
     verdict = judge(_product(price=80.0), CONFIG)
     assert verdict.band == "regular"
     assert verdict.is_deal is False
+
+
+def test_the_shops_was_price_is_its_claim_and_never_moves_the_score():
+    honest = judge(_product(reference_price=None), CONFIG)
+    inflated = judge(_product(reference_price=300.0), CONFIG)
+
+    assert inflated.score == honest.score
+    assert "shop says “was €300”" in inflated.reasons
+    assert not any(reason.endswith("% off") for reason in inflated.reasons)
+
+
+def test_a_markdown_our_own_log_saw_does_count():
+    from dealscout.pricehistory import PriceMemory
+
+    usual = PriceMemory(observations=9, span_days=30.0, enough_history=True, median=50.0)
+    seen = judge(_product(), CONFIG, memory=PriceMemory(9, 30.0, True, listing=usual))
+
+    assert seen.score > judge(_product(), CONFIG).score
+    assert "50% off its usual price here" in seen.reasons

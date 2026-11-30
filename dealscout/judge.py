@@ -1,9 +1,10 @@
 """The deal judge — decides whether a product is an unmissable bargain.
 
 Encodes the owner's rules (see the dealScout profile):
-  - exceptional bargains only: deep discount AND under the "can't-say-no" price
+  - exceptional bargains only: under the "can't-say-no" price
   - quality bar: natural fibre, no big logos, machine-washable
   - quality signals add score but do not gate
+  - the shop's "was" price is its claim: shown, never scored (dealscout.discount)
 
 Pure and side-effect free, so it is easy to unit-test.
 """
@@ -12,7 +13,9 @@ from __future__ import annotations
 
 import logging
 
+from .discount import read_discount
 from .models import Product, Verdict
+from .pricehistory import PriceMemory
 
 logger = logging.getLogger(__name__)
 
@@ -65,8 +68,13 @@ def brand_tier(brand: str, brands: dict) -> str:
     return "unknown"
 
 
-def judge(product: Product, config: dict) -> Verdict:
-    """Decide whether a product is an unmissable, on-profile bargain."""
+def judge(product: Product, config: dict, memory: PriceMemory | None = None) -> Verdict:
+    """Decide whether a product is an unmissable, on-profile bargain.
+
+    A markdown counts only when an honest benchmark shows it (the shop's printed 30-day low,
+    or ``memory``: what this listing was seen selling for). The shop's "was" price is quoted
+    as its claim and moves nothing, as on the boots side.
+    """
     filters = config.get("filters", {})
     deal = config.get("deal", {})
     reasons: list[str] = []
@@ -108,9 +116,12 @@ def judge(product: Product, config: dict) -> Verdict:
         band = "regular"
     is_deal = band in {"must-buy", "good"}
 
-    dpct = discount_pct(product.price, product.reference_price)
-    if dpct > 0:
-        reasons.append(f"{dpct:.0f}% off")
+    reading = read_discount(product, memory)
+    honest = reading.markdown_pct or 0.0
+    if honest > 0:
+        reasons.append(f"{honest:.0f}% off {reading.basis}")
+    if reading.claimed_was is not None:
+        reasons.append(f"shop says “was €{reading.claimed_was:.0f}”")
     reasons.append(f"€{product.price:.0f} → {band}")
 
     # --- quality + brand bonus: adds score, never gates ---
@@ -121,7 +132,7 @@ def judge(product: Product, config: dict) -> Verdict:
     if matched:
         reasons.append("quality: " + ", ".join(sorted(matched)))
 
-    score = dpct + 5.0 * len(matched)
+    score = honest + 5.0 * len(matched)
     score += {"must-buy": 20.0, "good": 10.0}.get(band, 0.0)
     if tier == "better":
         reasons.append(f"trade-up brand: {product.brand}")
