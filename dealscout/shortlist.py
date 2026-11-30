@@ -105,6 +105,15 @@ class SourceCoverage:
     scouted: int = 0
 
 
+def delivery_table(config: dict) -> dict[str, Delivery]:
+    """Per-source delivery terms from config, keyed by bare host."""
+    table: dict[str, Delivery] = {}
+    for host, terms in (config.get("delivery") or {}).items():
+        if isinstance(terms, dict):
+            table[str(host).lower().removeprefix("www.")] = Delivery.from_dict(terms)
+    return table
+
+
 def stamp_house_brands(products: list[Product], table: dict[str, Delivery]) -> list[Product]:
     """Give products from a single-brand shop the brand its own listing leaves implicit.
 
