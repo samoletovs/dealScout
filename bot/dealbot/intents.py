@@ -173,18 +173,18 @@ _NEED_SIZE_BEFORE = _re(
     r"(?<![\w/.,-])((?:eu |uk |us )?\d{1,3}(?:[.,]\d{1,2}|⅓|⅔|½| [12]/3| 1/2|/\d{1,3})?"
     r"|[a-z]{1,4}(?:-[a-z]{1,4})?)(?:-?го)?\.? $"
 )
-# Words a size may come before, and the ones it usually does come before.
+# Words a size may come before ("42 размера", "42. izmērā", "M size").
 _SIZE_WORD_BEFORE = frozenset(fold(w) for w in ("izmērs", "izmērā", "izmēru", "size", "размер", "размера"))
-_SIZE_WORD_FOLLOWS = frozenset(fold(w) for w in ("izmērā", "размера"))
 # Longest text a size and its trimmings can take up beside a word or another size.
 _SIZE_REACH = 40
 # A choice of sizes ("M,L", "50, 52", "M or L", "42 или 43 размера") is a decision the person
 # hasn't made yet. Saving one of them would be a guess, so the whole phrase stays in the item.
-# The other size must be plainly a size: "31.12." is a date, "39.90", "45eur" and "45 €" prices.
+# The other size must be plainly a size: "31.12." is a date, "39.90", "45eur" and "45 €" prices,
+# and a decimal size is a half or whole one (10.5, 27.0), so "15.6" is a date too.
 _SIZE_OR = r"(?:or|and|vai|jeb|un|или|либо|и)"
 _SIZE_JOIN = r"(?: ?[,;/] ?| " + _SIZE_OR + r" )"
 _PLAIN_SIZE = (
-    r"((?:(?:eu|uk|us|it|fr) ?)?\d{1,3}(?:[.,]\d|⅓|⅔|½| [12]/3| 1/2)?|w ?\d{2}(?: ?l ?\d{2})?"
+    r"((?:(?:eu|uk|us|it|fr) ?)?\d{1,3}(?:[.,][05]|⅓|⅔|½| [12]/3| 1/2)?|w ?\d{2}(?: ?l ?\d{2})?"
     r"|\d?x{0,4}[sl]|m)(?![\w/⅓⅔½-]|[.,]\d)"
 )
 _PLAIN = _re(_PLAIN_SIZE)
@@ -301,10 +301,16 @@ def _size(f: Folded) -> Intent | None:
 
 # ── needs ───────────────────────────────────────────────────────────
 def _really_a_size(t: str, a: int, b: int, start: int, today: date) -> bool:
-    """Whether size-shaped ``t[a:b]`` is one: not a price ("до 45", "45 €"), a count or a date."""
+    """Whether size-shaped ``t[a:b]`` is one: not a price ("до 45", "45 €"), a count or a date.
+
+    A number straight after a deadline word ("к 1.5", "termiņš 15.6.") is a date as well.
+    """
     if _PRICE_AFTER.match(t, b) or _COUNT_AFTER.match(t, b) or date_at(t, a, today, named=True):
         return False
-    return not any(lead.end(1) == b for lead in _PRICE_LEAD.finditer(t, max(start, a - _SIZE_REACH), b))
+    window = max(start, a - _SIZE_REACH)
+    if any(lead.end() == a for lead in _DEADLINE_LEAD.finditer(t, window, a)):
+        return False
+    return not any(lead.end(1) == b for lead in _PRICE_LEAD.finditer(t, window, b))
 
 
 def _plainly_a_size(t: str, a: int, b: int, start: int, today: date) -> bool:
@@ -314,8 +320,9 @@ def _plainly_a_size(t: str, a: int, b: int, start: int, today: date) -> bool:
 def _need_size(f: Folded, start: int, today: date) -> tuple[tuple[int, int], int, int, str] | None:
     """The size beside the first size word that has one: (span to cut, start, end, size).
 
-    When something size-shaped sits on both sides of the word ("42 размера 15.12.", "2 size 42
-    shirts"), the side that is plainly a size wins, and if both are, the word's usual order.
+    Most words lead their size ("size 42"); Latvian and Russian may put it first ("42. izmērā",
+    "42 размера"). When both sides hold something size-shaped, the size after the word is taken
+    unless only the one before is plainly a size ("42 размера 15.12.", "42 размера 2 пары").
     """
     t = f.text
     for word in _NEED_SIZE_WORD.finditer(t, start):
@@ -329,10 +336,15 @@ def _need_size(f: Folded, start: int, today: date) -> tuple[tuple[int, int], int
                 sides.append(((before.start(), word.end()), *before.span(1)))
         sizes = [(cut, a, b, value) for cut, a, b in sides if (value := clean_size(f.original(a, b)))]
         if len(sizes) == 2:
-            plain = [found for found in sizes if _plainly_a_size(t, found[1], found[2], start, today)]
-            if len(plain) == 1:
-                return plain[0]
-            return sizes[1] if word.group(0) in _SIZE_WORD_FOLLOWS else sizes[0]
+            (_, after_a, after_b, _), (_, before_a, before_b, _) = sizes
+            after_plain = _plainly_a_size(t, after_a, after_b, start, today)
+            # Before its word, "1.5." is a date ("uz 1.5. izmērā 42"); after it, "10.5." may be a
+            # half size ending the sentence.
+            before_plain = _plainly_a_size(t, before_a, before_b, start, today) and not date_at(
+                t, before_a, today, strong=True
+            )
+            if before_plain and not after_plain:
+                return sizes[1]
         if sizes:
             return sizes[0]
     return None

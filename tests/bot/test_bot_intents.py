@@ -203,6 +203,7 @@ def test_a_price_count_or_date_beside_a_size_is_not_taken_for_a_second_size(mess
         ("нужны ботинки 28 размера 15 декабря", "28", "ботинки", "2026-12-15"),
         ("нужны ботинки 42 размера 2 пары", "42", "ботинки 2 пары", ""),
         ("vajag zābakus 42. izmērā 15.12.", "42", "zābakus", "2026-12-15"),
+        ("need boots 42 size 15.6.", "42", "boots", "2027-06-15"),
         ("need 2 size 42 shirts", "42", "2 shirts", ""),
     ],
 )
@@ -210,6 +211,21 @@ def test_the_size_on_the_side_of_its_word_that_holds_one_is_saved(message, size,
     need = parse(message, TODAY).need
 
     assert (need.item, need.size, need.deadline) == (item, size, deadline)
+
+
+@pytest.mark.parametrize(
+    ("message", "item", "deadline"),
+    [
+        ("нужны ботинки к 15.6. размера 42", "ботинки", "2027-06-15"),
+        ("нужны ботинки к 1.5 размера 42", "ботинки", "2027-05-01"),
+        ("vajag zābakus termiņš 1.5. izmērā 42", "zābakus", "2027-05-01"),
+        ("vajag zābakus uz 1.5. izmērā 42", "zābakus uz", "2027-05-01"),
+    ],
+)
+def test_a_date_just_before_a_size_word_stays_a_date(message, item, deadline):
+    need = parse(message, TODAY).need
+
+    assert (need.item, need.size, need.deadline) == (item, "42", deadline)
 
 
 def test_text_cut_out_of_a_need_never_joins_its_neighbours_into_a_date():
