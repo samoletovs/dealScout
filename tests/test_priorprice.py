@@ -2,8 +2,9 @@
 
 Since May 2022 an announced reduction in the EU must print the lowest price of the 30 days
 before it (L). The reader must find it in each language a tracked shop writes, refuse
-everything that is not an explicit 30-day low, tie it to this product's own price (never a
-neighbour's), and store it on the observation without carrying a size.
+everything that is not an explicit 30-day low, tie it to the first place this product's own
+price is printed (not a neighbour's, even at the same price), and store it on the
+observation without carrying a size.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import pytest
 import dealscout.run_hunt as run_hunt
 from dealscout.collector import collect, enrich, parse_product_tiles
 from dealscout.collector.priorprice import LOWEST_HISTORICAL, MEDIAN, read_prior_price
-from dealscout.discount import read_discount
+from dealscout.discount import UNVERIFIED, read_discount
 from dealscout.models import LOWEST_PRIOR, Hunt, PriorPrice, Product, WatchItem
 from dealscout.pricehistory import Observation, observe
 from dealscout.variants import price_for_sizes
@@ -123,6 +124,56 @@ def test_a_low_printed_with_no_price_of_this_product_beside_it_should_read_as_no
     assert read_prior_price("<p>Lowest price in the last 30 days: €69.99</p>", [PRICE]) is None
 
 
+def test_a_german_price_box_should_keep_its_low_below_the_tax_and_delivery_notes():
+    # 11teamsports' layout: the price, two lines of words, the UVP, then the low. Lines of
+    # words alone do not end the price block.
+    box = (
+        "<div class='price'>59,99 €</div><div>inkl. MwSt.</div><div>zzgl. Versandkosten</div>"
+        "<div>UVP 130,00 €</div><div>Der niedrigste Preis der letzten 30 Tage: 99,99 €</div>"
+    )
+
+    assert read_prior_price(box, [59.99], [130.0]).price == 99.99
+
+
+def test_a_regular_price_should_not_pass_for_a_was_price():
+    # Magento 1 marks an unreduced product's current price "regular-price". A neighbour's,
+    # between this product's price and the neighbour's low, is a price of another product.
+    page = PRICE_BOX + (
+        "<div class='related'>adidas F50 League FG"
+        "<div><span class='regular-price'>89,99 €</span></div>"
+        "<p>Lowest price in the last 30 days: 89,99 €</p></div>"
+    )
+
+    assert read_prior_price(page, [PRICE]) is None
+
+
+def test_a_price_printed_twice_in_one_box_should_still_carry_its_low():
+    # Shopify's Dawn theme prints the regular price (hidden by CSS on sale) before the struck
+    # "was" and the sale price, which is the same amount. It is still one price box.
+    box = (
+        '<div class="price price--on-sale"><div class="price__regular">'
+        '<span>Regular price</span><span class="price-item price-item--regular">€59,99</span></div>'
+        '<div class="price__sale"><span>Regular price</span>'
+        '<span><s class="price-item price-item--regular">€130,00</s></span>'
+        '<span>Sale price</span><span class="price-item price-item--sale">€59,99</span></div></div>'
+        "<p>Lowest price in the last 30 days: €99,99</p>"
+    )
+
+    assert read_prior_price(box, [PRICE]).price == 99.99
+
+
+def test_a_same_priced_neighbour_outside_the_block_should_not_lend_its_low_without_a_link():
+    # This boot is not reduced. Far below its price box, a related tile at the same price
+    # prints a low and links to its own page only after it.
+    details = "<p>" + "Kangaroo leather upper, firm-ground studs. " * 10 + "</p>"
+    page = PRICE_BOX + details + (
+        "<div class='related'><b>59,99 €</b><p>Lowest price in the last 30 days: 69,99 €</p>"
+        "<a href='/f50'>adidas F50 Elite FG</a></div>"
+    )
+
+    assert read_prior_price(page, [PRICE]) is None
+
+
 # ------------------------------------------------------------------ read where pages are
 
 
@@ -206,6 +257,125 @@ def test_a_neighbour_priced_like_this_product_should_not_take_its_low(monkeypatc
     product = asyncio.run(collect(WatchItem("https://shop.example/p", "football_boots")))
 
     assert product.prior_price.price == 79.99
+
+
+def _neighbour(price: str, low: str) -> str:
+    """A related boot under this one, reduced from €79,99 to ``price``, printing ``low``."""
+    return (
+        '<div class="related"><a href="/f50">adidas F50 Elite FG</a>'
+        f"<div><s>79,99 €</s> <b>{price} €</b></div>"
+        f"<p>Lowest price in the last 30 days: {low} €</p></div>"
+    )
+
+
+def test_an_unreduced_product_should_not_take_the_low_of_a_neighbour_at_its_price(monkeypatch):
+    # This boot costs €59,99 and is not reduced. The related F50 was cut to the same €59,99
+    # and prints its own low. Only the first €59,99 on the page is this boot's.
+    _allow(
+        monkeypatch,
+        '<html><body><span itemprop="price" content="59.99">59,99 €</span>'
+        + _neighbour("59,99", "69,99")
+        + "</body></html>",
+    )
+
+    product = asyncio.run(collect(WatchItem("https://shop.example/p", "football_boots")))
+
+    assert product.price == 59.99 and product.prior_price is None
+
+
+def test_a_price_in_the_page_title_should_not_count_as_the_first_place_it_is_printed():
+    page = (
+        "<html><head><title>adidas Predator Elite FG | 59,99 € | Shop</title></head><body>"
+        '<header><a href="/">Shop</a> <a href="/boots">Football boots</a></header>'
+        + PRICE_BOX
+        + "<p>Lowest price in the last 30 days: 69,99 €</p></body></html>"
+    )
+
+    assert read_prior_price(page, [PRICE]).price == 69.99
+
+
+def test_a_neighbour_s_low_should_not_call_this_product_s_markdown_fake(monkeypatch):
+    # This boot's own low sits in its details, out of reach of its price box. The related
+    # boot at the same €59,99 prints €59,99 as its low, which says nothing about this one.
+    details = "<p>" + "Kangaroo leather upper, firm-ground studs. " * 10 + "</p>"
+    _allow(
+        monkeypatch,
+        '<html><body><span itemprop="price" content="59.99">59,99 €</span>'
+        '<span class="wasPrice">130,00 €</span>'
+        + details
+        + "<p>Lowest price in the last 30 days: 99,99 €</p>"
+        + _neighbour("59,99", "59,99")
+        + "</body></html>",
+    )
+
+    product = asyncio.run(collect(WatchItem("https://shop.example/p", "football_boots")))
+
+    assert product.prior_price is None
+    assert read_discount(product).verdict == UNVERIFIED
+
+
+def test_a_neighbour_s_price_should_not_pass_for_a_was_price_because_another_strikes_it():
+    # The F50 under this boot was cut to €49,99. The next boot's "was" is also €49,99, but
+    # that is where the next boot is printed. Under the F50's name it is the F50's price.
+    page = PRICE_BOX + _neighbour("49,99", "69,99") + (
+        '<div class="related"><a href="/x">Nike Phantom 6 Academy FG</a>'
+        "<div><s>49,99 €</s> <b>39,99 €</b></div></div>"
+    )
+
+    assert read_prior_price(page, [PRICE]) is None
+
+
+_LDJSON = (
+    '<script type="application/ld+json">{"@type": "Product", "name": "adidas Predator Elite FG",'
+    ' "offers": {"@type": "Offer", "price": "59.99", "priceCurrency": "EUR"}}</script>'
+)
+
+
+@pytest.mark.parametrize(
+    "was",
+    [
+        "<s>130,00 €</s>",
+        "<del><span><bdi>130,00&nbsp;<span>€</span></bdi></span></del>",  # WooCommerce
+        '<span class="old-price"><span class="price">130,00 €</span></span>',  # Magento
+        '<span id="lblTicketPrice">130,00 €</span>',  # Sports Direct
+        '<span class="price uvp">130,00 €</span>',
+    ],
+)
+def test_a_was_price_the_page_marks_should_count_as_this_product_s_own(monkeypatch, was):
+    # ld+json rarely states W, so the caller does not know it; the page marks it. On its own
+    # line between the price and the low, it is still this product's price box.
+    _allow(
+        monkeypatch,
+        _LDJSON
+        + f"<div class='price'>59,99 €</div><div>{was}</div>"
+        + "<div>Lowest price in the last 30 days: 99,99 €</div>",
+    )
+
+    product = asyncio.run(collect(WatchItem("https://shop.example/p", "football_boots")))
+
+    assert product.reference_price is None
+    assert (product.prior_price.price, product.prior_price.for_price) == (99.99, 59.99)
+
+
+_SIZE_TABLE_PAGE = (
+    '<html><body><script>var d = "{'
+    '\\"stock\\":[{\\"name\\":\\"EU 37\\",\\"availability\\":\\"in stock\\",'
+    '\\"price\\":\\"89.95\\",\\"recommended_retail_price\\":\\"119.95\\"}]'
+    '}";</script>'
+    "<div class='price'>89,95 €</div><div>119,95 €</div>"
+    "<div>Lowest price in the last 30 days: 99,95 €</div></body></html>"
+)
+
+
+def test_a_page_s_size_table_should_lend_its_prices_and_rrp_to_the_reading(monkeypatch):
+    # The feed priced the listing at €44,95 and knew no RRP. The page's size table prices
+    # EU 37 at €89,95 with an RRP of €119,95, and the page prints both, unmarked, above its low.
+    _allow(monkeypatch, _SIZE_TABLE_PAGE)
+    feed = Product("adidas Predator Elite FG", "football_boots", 44.95, None, "EUR", "https://shop.example/p")
+
+    product = asyncio.run(enrich(feed, delay=0))
+
+    assert (product.prior_price.price, product.prior_price.for_price) == (99.95, 89.95)
 
 
 _SIZED_PAGE = (
@@ -364,3 +534,48 @@ def test_a_feed_find_claiming_a_markdown_should_have_its_page_read_for_the_low(m
         for line in shard.read_text(encoding="utf-8").splitlines()
     ]
     assert [(o["prior_price"], o["prior_benchmark"]) for o in logged] == [(120.0, LOWEST_PRIOR)]
+
+
+def test_a_find_read_from_its_own_page_should_not_be_fetched_again_for_its_low(monkeypatch, tmp_path):
+    # The scout read this boot from its own page: sizes and a "was" price in its ld+json, no
+    # low printed. Fetching the page again could not find one.
+    url = "https://shop.example/products/predator-elite-fg"
+    page = (
+        '<script type="application/ld+json">{"@type": "Product", "name": "adidas Predator Elite FG",'
+        ' "offers": [{"@type": "Offer", "size": "37.33", "price": "95.00", "priceCurrency": "EUR",'
+        ' "availability": "https://schema.org/InStock", "priceSpecification": {"price": "130.00"}}]}'
+        "</script><div class='price'>95,00 €</div>"
+    )
+    fetched: list[str] = []
+
+    async def _robots(_url):
+        return True
+
+    async def _fetch(target, *_a, **_kw):
+        fetched.append(target)
+        return page
+
+    async def _scout(*_a, **_kw):
+        return [await collect(WatchItem(url, "football_boots"))]
+
+    async def _no_feedback():
+        return []
+
+    async def _send(_subject, _body):
+        return True
+
+    hunt = Hunt(id="boots", label="Boots", category="football_boots", good_offer=150.0)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DEALSCOUT_PRICE_HISTORY_DIR", raising=False)
+    monkeypatch.delenv("DEALSCOUT_SUCCESSORS_PATH", raising=False)
+    monkeypatch.setattr("dealscout.collector.robots_allows", _robots)
+    monkeypatch.setattr("dealscout.collector.fetch", _fetch)
+    monkeypatch.setattr(run_hunt, "load_config", lambda _p: {"scrape": {"delay_seconds": 0}})
+    monkeypatch.setattr(run_hunt, "load_hunts", lambda _c, _o="": [hunt])
+    monkeypatch.setattr(run_hunt, "scout", _scout)
+    monkeypatch.setattr(run_hunt, "read_feedback", _no_feedback)
+    monkeypatch.setattr(run_hunt, "send_email", _send)
+
+    asyncio.run(run_hunt.run(Path("config.example.yaml")))
+
+    assert fetched == [url]

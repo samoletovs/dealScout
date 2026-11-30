@@ -70,10 +70,8 @@ async def collect(item: WatchItem, title_hint: str = "") -> Product | None:
         if product.title.strip().lower() in hint.lower():
             product = replace(product, title=hint)
     # The shop's own 30-day low, read only where it is printed beside this product's price.
-    prior = read_for(html, product)
-    if prior is not None:
-        product = replace(product, prior_price=prior)
-    return product
+    # The page is read now, so a find with no low is not fetched again to look for one.
+    return replace(product, prior_price=read_for(html, product), from_page=True)
 
 
 def read_listing(html: str, url: str, category: str) -> list[Product]:
@@ -201,7 +199,14 @@ async def enrich(product: Product, delay: float = 1.0) -> Product:
         page = parse_ldjson_product(html, product.url, product.category) or parse_html_product(
             html, product.url, product.category
         )
-        prior = read_for(html, product, *([page] if page is not None else []))
+        # The size table's prices and RRPs are this product's own amounts as well.
+        prior = read_for(
+            html,
+            product,
+            *([page] if page is not None else []),
+            prices=[offer.price for offer in stock.offers],
+            was=[stock.reference_price, *(offer.reference_price for offer in stock.offers)],
+        )
         if prior is not None:
             updates["prior_price"] = prior
     if not updates:

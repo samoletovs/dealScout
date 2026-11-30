@@ -117,6 +117,9 @@ class Product:
     size_offers: tuple[SizeOffer, ...] = ()
     priced_size: str = ""  # the size `price` belongs to; "" = the listing's price
     prior_price: PriorPrice | None = None  # the shop's printed prior price, as it printed it
+    # Read from its own product page (collector.collect), where the printed 30-day low was
+    # looked for too. A feed or listing-tile find has not had its page read.
+    from_page: bool = False
 
 
 @dataclass(frozen=True)

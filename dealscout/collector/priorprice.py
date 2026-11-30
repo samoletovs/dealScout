@@ -18,13 +18,23 @@ This module finds it in a page's visible text and nothing else. The rules:
   just before it in brackets. A label that ends a sentence, with an unrelated "free
   delivery over €50" in the next block, reads as nothing.
 * **Scripts are not the page.** A translation table in JavaScript holds the same words,
-  with numbers nearby, and is never read.
+  with numbers nearby, and is never read. Nor is the page title in the browser tab.
 * **A low belongs to the price it was printed beside.** It counts only when it follows one
-  of the product's own prices, on the same line or within two lines below. Nothing may come
-  between them except the product's own amounts (its was price, the saving) or amounts on
-  the price's own line. A related product's low, printed beside its own price, is never
-  taken for this one's. ``PriorPrice.for_price`` records which price it was, so a size
-  priced on its own is only ever measured against a low printed beside that price.
+  of the product's own prices in the same price block: within 300 characters, with at most
+  two lines that print other amounts between them (a line of words alone, such as a VAT
+  note, does not count). Nothing may come between them except the product's own amounts
+  or amounts on the price's own line. Its own amounts are its prices, its was prices (the
+  ones the caller read, and any the page strikes through or marks as old) and the saving.
+  ``PriorPrice.for_price`` records which price it was, so a size priced on its own is only
+  ever measured against a low printed beside that price.
+* **Only the first price box that prints a price is this product's.** A product page leads
+  with its own price box. A related product at the same price further down is printed
+  after a link to its own page, or outside the low's price block, so it cannot lend this
+  one its low. A price printed twice within one box (Shopify's Dawn theme prints a hidden
+  regular price before the sale price) is still one box. Two blind spots remain. A
+  same-priced product printed *above* the price box could still lend its low. A sticky bar
+  that repeats the price above the box makes the box's low unreadable, which costs a
+  reading but never invents one.
 * **Two lows claiming the same price is no answer.** The page is ambiguous, so it reads as
   nothing.
 
@@ -34,6 +44,7 @@ Pure: no network, no clock, no state.
 from __future__ import annotations
 
 import re
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
 from dataclasses import dataclass
 from html import unescape
@@ -135,7 +146,9 @@ _AFTER_COLON = re.compile(rf"{_TAIL}[^\S\n]*[:=][^\S\n]*\n?[^\S\n]*{_AMOUNT}", r
 _AFTER_INLINE = re.compile(rf"[^\S\n]*[-–—]?[^\S\n]*{_AMOUNT}", re.IGNORECASE)
 _BEFORE_BRACKET = re.compile(rf"{_AMOUNT}[^\S\n]*\([^\S\n]*$", re.IGNORECASE)
 
-_HIDDEN = re.compile(r"<(script|style|template|noscript)\b.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
+_HIDDEN = re.compile(
+    r"<(script|style|template|noscript|title)\b.*?</\1\s*>", re.IGNORECASE | re.DOTALL
+)
 _BLOCK = re.compile(
     r"<\s*(?:br|/?(?:p|div|li|ul|ol|tr|table|section|article|h[1-6]|dl|dt|dd|header|footer|form))\b[^>]*>",
     re.IGNORECASE,
@@ -144,10 +157,30 @@ _TAG = re.compile(r"<[^>]+>")
 
 _AMOUNT_RE = re.compile(_AMOUNT, re.IGNORECASE)
 
+# How a page marks a "was" price: struck through, or a class or id that says so. These are
+# the tile reader's old-price classes, the product-page reader's RRP markers and the German
+# "UVP". Magento 1's "regular-price" is left out on purpose. It is the current price when
+# nothing is reduced, and reading it as a "was" would let a neighbour's price pass as this
+# product's own.
+_OPEN_TAG = re.compile(r"<(?P<name>[a-z][\w-]*)\b(?P<attrs>[^>]*)>", re.IGNORECASE)
+_CLASS_OR_ID = re.compile(r"\b(?:class|id)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", re.IGNORECASE)
+_STRUCK_TAGS = frozenset({"s", "del", "strike"})
+_WAS_TOKENS = frozenset({"old", "was"})
+_WAS_MARKERS = (
+    "old-price", "oldprice", "price-old", "price--old", "was-price", "wasprice", "price-was",
+    "price--was", "ticketprice", "rrp", "uvp",
+)
+# The reader's own marks, set where those elements start: private-use characters, which no
+# page prints. A link is where another product's tile begins: each one links to its page.
+_WAS_MARK = "\ue000"
+_LINK_MARK = "\ue001"
+_HREF = re.compile(r"\bhref\s*=", re.IGNORECASE)
+_WAS_SPAN = 40  # characters from a "was" element's start to its amount, as in "UVP 130,00 €"
+
 # A low ten times the price, or a tenth of it, is a misread, not a markdown.
 _PLAUSIBLE = (0.1, 10.0)
 _CENT = 0.005  # prices are money: compare them at cent resolution
-_LINES_BELOW = 2  # how far below its price a low may be printed
+_AMOUNT_LINES = 2  # lines that print other amounts, allowed between a price and its low
 _REACH = 300  # characters: a price block, not a page
 
 
@@ -158,6 +191,44 @@ def visible_text(html: str) -> str:
     text = unescape(_TAG.sub(" ", text)).replace("\xa0", " ").replace("\u202f", " ")
     text = re.sub(r"[^\S\n]+", " ", text)
     return re.sub(r"[^\S\n]*\n\s*", "\n", text).strip()
+
+
+def _marks_was(tag: re.Match[str]) -> bool:
+    """Whether this opening tag starts an element that prints a "was" price."""
+    if tag.group("name").lower() in _STRUCK_TAGS:
+        return True
+    for found in _CLASS_OR_ID.finditer(tag.group("attrs")):
+        for token in (found.group(1) or found.group(2) or found.group(3) or "").lower().split():
+            if token in _WAS_TOKENS or any(marker in token for marker in _WAS_MARKERS):
+                return True
+    return False
+
+
+def _mark(tag: re.Match[str]) -> str:
+    if tag.group("name").lower() == "a" and _HREF.search(tag.group("attrs")):
+        return tag.group(0) + _LINK_MARK
+    return tag.group(0) + _WAS_MARK if _marks_was(tag) else tag.group(0)
+
+
+def _with_marks(html: str) -> str:
+    """``html`` with the reader's marks at the start of each link and each "was" element."""
+    return _OPEN_TAG.sub(_mark, html)
+
+
+def _was_printed(marked: str, starts: list[int]) -> set[int]:
+    """The amounts (by start) that "was" elements print: the first after each mark, on its line.
+
+    Where on the page, not which value: a neighbour's sell price can equal some other
+    product's struck-through price, and must not pass as a "was" price because of it.
+    """
+    found: set[int] = set()
+    for mark in re.finditer(_WAS_MARK, marked):
+        index = bisect_left(starts, mark.end())
+        if index < len(starts):
+            start = starts[index]
+            if start - mark.end() <= _WAS_SPAN and "\n" not in marked[mark.end():start]:
+                found.add(start)
+    return found
 
 
 def _amount(match: re.Match[str]) -> float | None:
@@ -224,18 +295,32 @@ def _labels(text: str) -> list[_Label]:
     return sorted(found.values(), key=lambda label: label.start)
 
 
-def _line_start(text: str, position: int, lines_up: int) -> int:
-    """Where the line ``lines_up`` lines above ``position``'s own line begins."""
+def _block_top(text: str, position: int, starts: list[int]) -> int:
+    """Where the price block holding ``position`` can begin, counting upwards.
+
+    It takes ``position``'s own line and the lines above it, up to the one that is
+    ``_AMOUNT_LINES + 1`` lines up among those printing an amount (``starts``, sorted).
+    That is the price's own line plus at most ``_AMOUNT_LINES`` between it and the low.
+    Lines of words alone, like "inkl. MwSt. zzgl. Versandkosten", are passed over.
+    """
     start = text.rfind("\n", 0, position) + 1
-    for _ in range(lines_up):
-        if start == 0:
-            break
-        start = text.rfind("\n", 0, start - 1) + 1
+    counted = 0
+    while start > 0 and start > position - _REACH and counted <= _AMOUNT_LINES:
+        above = text.rfind("\n", 0, start - 1) + 1
+        index = bisect_left(starts, above)
+        if index < len(starts) and starts[index] < start:
+            counted += 1
+        start = above
     return start
 
 
 def _near(value: float, amounts: Iterable[float]) -> bool:
     return any(abs(value - other) < _CENT for other in amounts)
+
+
+def _linked_between(links: list[int], start: int, end: int) -> bool:
+    index = bisect_right(links, start)
+    return index < len(links) and links[index] < end
 
 
 def _anchor(
@@ -245,23 +330,35 @@ def _anchor(
     prices: list[tuple[int, int, float]],
     sells: tuple[float, ...],
     own: set[float],
+    was_at: set[int],
+    links: list[int],
 ) -> float | None:
     """The product price this label was printed beside, or None.
 
-    The nearest of the product's own prices above the label, at most two lines up, with
+    The nearest of the product's own prices above the label, in the same price block, with
     nothing between them but the product's own amounts or amounts on the price's own line
-    (the price box: its was price, its saving).
+    (the price box: its was price, its saving). It must be in the first price box that
+    prints that price: an earlier one outside this block, or before a link, means this is
+    a related product that happens to cost the same.
     """
-    top = max(floor, _line_start(text, label.start, _LINES_BELOW), label.start - _REACH)
+    top = max(floor, _block_top(text, label.start, [p[0] for p in prices]), label.start - _REACH)
     block = [p for p in prices if top <= p[0] and p[1] <= label.start]
     for index in range(len(block) - 1, -1, -1):
-        _, end, value = block[index]
+        start, end, value = block[index]
         if not _near(value, sells):
             continue
+        first = next(at for at, _, other in prices if _near(value, [other]))
+        if first < start and (first < top or _linked_between(links, first, start)):
+            return None
+        # The was prices this block prints, and the saving each makes, are its own too.
+        was = {amount for at, _, amount in block if at in was_at}
+        mine = own | was | {w - value for w in was if w > value}
         line_end = text.find("\n", end)
         line_end = len(text) if line_end < 0 else line_end
-        between = block[index + 1:]
-        foreign = [p for p in between if p[0] > line_end and not _near(p[2], own)]
+        foreign = [
+            p for p in block[index + 1:]
+            if p[0] > line_end and p[0] not in was_at and not _near(p[2], mine)
+        ]
         return None if foreign else value
     return None
 
@@ -282,7 +379,8 @@ def read_prior_price(
     """The prior price this page prints beside one of the product's own ``prices``, or None.
 
     ``prices`` are the prices the caller read for this product, its sizes' own included;
-    ``was`` are its struck-through prices. A low counts only when it follows one of
+    ``was`` are the "was" prices it read; the ones the page strikes through or marks as old
+    count where it prints them. A low counts only when it follows one of
     ``prices`` in the same price block (see the module notes), and the result's
     ``for_price`` is the price it followed. A low the reader cannot tie to this product is
     not this product's, so the answer is None rather than a guess.
@@ -290,10 +388,13 @@ def read_prior_price(
     sells = _positive(prices)
     if not sells:
         return None
-    text = visible_text(html)
-    labels = _labels(text)
-    if not labels:
+    if not _labels(visible_text(html)):
         return None
+    # Read again with each link and "was" element marked, so the price box's own was prices
+    # are known by where they are printed. The marks become spaces, so positions agree.
+    marked = visible_text(_with_marks(html))
+    text = marked.replace(_WAS_MARK, " ").replace(_LINK_MARK, " ")
+    labels = _labels(text)
     claimed = [label.amount for label in labels]
     amounts = [
         (match.start(), match.end(), value)
@@ -303,10 +404,13 @@ def read_prior_price(
     ]
     struck = _positive(was)
     own = set(sells) | set(struck) | {w - p for w in struck for p in sells if w > p}
+    # A caller reading ld+json rarely knows W, but the page marks it where it prints it.
+    was_at = _was_printed(marked, [start for start, _, _ in amounts])
+    links = [mark.start() for mark in re.finditer(_LINK_MARK, marked)]
     tied: list[tuple[_Label, float]] = []
     floor = 0
     for label in labels:
-        price = _anchor(text, label, floor, amounts, sells, own)
+        price = _anchor(text, label, floor, amounts, sells, own, was_at, links)
         if price is not None:
             tied.append((label, price))
         floor = max(floor, label.end)
@@ -321,15 +425,30 @@ def read_prior_price(
     return None
 
 
-def read_for(html: str, *products: Product) -> PriorPrice | None:
-    """The low ``html`` prints beside any of these products' own prices, sizes included."""
-    sells = [p for product in products for p in (product.price, *(o.price for o in product.size_offers))]
-    was = [
-        w
-        for product in products
-        for w in (product.reference_price, *(o.reference_price for o in product.size_offers))
+def read_for(
+    html: str,
+    *products: Product,
+    prices: Iterable[float | None] = (),
+    was: Iterable[float | None] = (),
+) -> PriorPrice | None:
+    """The low ``html`` prints beside any of these products' own prices, sizes included.
+
+    ``prices`` and ``was`` add amounts the caller read from the page in some other way, such
+    as the per-size prices and RRPs of its size table.
+    """
+    sells = [
+        *prices,
+        *(p for product in products for p in (product.price, *(o.price for o in product.size_offers))),
     ]
-    return read_prior_price(html, sells, was)
+    struck = [
+        *was,
+        *(
+            w
+            for product in products
+            for w in (product.reference_price, *(o.reference_price for o in product.size_offers))
+        ),
+    ]
+    return read_prior_price(html, sells, struck)
 
 
 def _checked(prior: PriorPrice) -> PriorPrice | None:

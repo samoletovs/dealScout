@@ -298,12 +298,19 @@ worse than no price, so boundaries come from the parsed tree, never from a regex
 **Printed 30-day lows (roadmap 1.4).** Wherever a page this tool reads prints the EU prior
 price ("Zemākā cena pēdējo 30 dienu laikā", "Lowest price in the last 30 days", and ten other
 languages), `collector/priorprice.py` keeps it, and the price log stores it. A low counts
-only when it follows this product's own price in the same price block. A related product's
-low, printed beside its own price further down the page, is never taken for this one's.
+only when it follows this product's own price in the same price block, and only in the
+first price box that prints that price. A related product further down the page, even at
+the same price, sits after a link to its own page or outside that block, so it does not
+lend this product its low. The box's own struck-through or old-marked prices count as its
+own, and a line of words alone (a VAT note) does not end the block. Two layouts remain
+blind spots. A same-priced product printed *above* the price box could still lend its low.
+A sticky bar that repeats the price above the box hides the box's low: no reading, never a
+wrong one.
 Feeds carry no such field in the payloads read today (Shopify `products.json`, sportland's
 GraphQL). So when a find from Pro:Direct, komanda.lv or sportland.lv claims a markdown and
 no low has been read, the hunt reads that find's own page once, within the existing
 confirmation budget (`scrape.max_confirmations`) and after every size and RRP confirmation.
+A find the scout already read from its own page is not fetched again for it.
 Which shops actually print one is not measured yet: this was built offline, and the hunt
 log states it per enriched page ("30-day low …" or "not read").
 
