@@ -187,3 +187,29 @@ def test_revoking_a_member_warns_about_invites_still_pending(bot, store, telegra
     run(bot.handle_update(text(OWNER, f"/revoke {WIFE}")))
 
     assert "Invites still pending: @maybe_her" in telegram.last(OWNER)
+
+
+def test_a_revoke_also_cancels_unused_invite_links_and_says_so(bot, store, telegram):
+    """A one-time link is not tied to a person, so an unused one would let a revoked member back in."""
+    run(bot.handle_update(text(OWNER, "/invite")))
+    code = _link_code(telegram)
+    run(bot.handle_update(text(OWNER, "/invite @alice_k")))
+    run(bot.handle_update(text(WIFE, "hello", username="alice_k")))
+
+    run(bot.handle_update(text(OWNER, f"/revoke {WIFE}")))
+
+    assert "Also cancelled 1 unused invite link" in telegram.last(OWNER)
+    assert run(bot.handle_update(text(WIFE, f"/start {code}", username="alice_k"))) == "stranger"
+
+
+def test_invite_cancel_drops_unused_links_but_at_cancel_is_still_a_username(bot, store, telegram):
+    run(bot.handle_update(text(OWNER, "/invite")))
+    code = _link_code(telegram)
+
+    run(bot.handle_update(text(OWNER, "/invite cancel")))
+    assert telegram.last(OWNER) == "🔗 Cancelled 1 unused invite link(s)."
+    run(bot.handle_update(text(OWNER, "/invite cancel")))
+    assert telegram.last(OWNER) == "🔗 There are no unused invite links."
+    assert run(bot.handle_update(text(WIFE, f"/start {code}"))) == "stranger"
+    run(bot.handle_update(text(OWNER, "/invite @cancel")))
+    assert "cancel" in store.invites()

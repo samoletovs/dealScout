@@ -273,7 +273,7 @@ class Bot:
                 reply = t(language, "muted" if done else "mute_already", feed=label, feed_id=intent.feed)
             else:
                 reply = t(language, "unmuted" if done else "unmute_already", feed=label)
-        elif action in ("invite_link", "invite", "revoke", "users"):
+        elif action in ("invite_link", "invite_cancel", "invite", "revoke", "users"):
             reply = await self._admin(who, intent, language, now)
         else:
             reply = t(language, "unknown")
@@ -457,6 +457,10 @@ class Bot:
             return t(language, "admin_only")
         if intent.action == "users":
             return self._users_text(language, now)
+        if intent.action == "invite_cancel":
+            dropped = self.store.drop_codes(now)
+            logs.event("invite_links_cancelled", count=dropped)
+            return t(language, "links_cancelled", n=dropped) if dropped else t(language, "links_none")
         if intent.action == "invite_link":
             try:
                 me = await self.telegram.get_me()
@@ -482,9 +486,15 @@ class Bot:
             "handle_missing": "revoke_handle_missing",
         }
         reply = t(language, key.get(result, "revoke_missing"), who=shown)
+        if result != "member":
+            return reply
+        # Anything that could let them straight back in is closed or named. One-time links
+        # are not tied to a person, so a revoke cancels them all and says so.
+        dropped = self.store.drop_codes(now)
+        if dropped:
+            reply += "\n" + t(language, "revoke_links", n=dropped)
         pending = sorted(self.store.invites())
-        if result == "member" and pending:
-            # A ticket left for the same person would let them straight back in.
+        if pending:
             names = ", ".join(n if n.lstrip("-").isdigit() else f"@{n}" for n in pending)
             reply += "\n" + t(language, "revoke_pending", names=names)
         return reply
