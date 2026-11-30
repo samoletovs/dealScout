@@ -14,6 +14,7 @@ from pathlib import Path
 
 import aiohttp
 
+from .discount import FAKE, MATERIAL_PCT, DiscountReading, read_discount
 from .feedback import feedback_link, latest_by_url, parse_feedback_jsonl
 from .hunt import resolve_attrs
 from .models import Change, Feedback, Hunt, Product, Verdict
@@ -141,10 +142,9 @@ def render_report(signals: list[tuple[Product, Verdict]], feedback_base_url: str
             tag = _BAND_EMOJI.get(verdict.band, "")
             head = f"{tag} " if tag else ""
             bits = [f"{head}[{product.title} — €{product.price:.0f}]({product.url})"]
-            ref = product.reference_price
-            if ref and ref > product.price:
-                pct = round(100 * (1 - product.price / ref))
-                bits.append(f"was €{ref:.0f} (-{pct}%)")
+            claim = claim_phrase(read_discount(product))
+            if claim:
+                bits.append(claim)
             bits.append("new")
             if feedback_base_url:
                 up = feedback_link(feedback_base_url, product.url, "up")
@@ -302,6 +302,51 @@ def price_memory_phrase(memory: PriceMemory | None) -> str:
     return ""
 
 
+def discount_phrases(reading: DiscountReading) -> list[tuple[str, bool]]:
+    """The discount against benchmarks that can be checked, as ``(phrase, is_markdown)``.
+
+    The shop's printed 30-day low comes first, because it is the legal measure; then what
+    this listing was seen selling for in our own log. ``is_markdown`` marks a phrase that
+    states a real markdown, which a row may emphasise. Nothing here is computed from the
+    shop's "was" price — that is :func:`claim_phrase`'s, and it stays a claim.
+
+    Our log is quoted only when it shows a markdown, or when the shop claims one and the log
+    can answer it ("usually €62 here"). Otherwise it adds nothing worth a reader's time.
+    """
+    phrases: list[tuple[str, bool]] = []
+    if reading.prior_low is not None:
+        low = reading.prior_low
+        if reading.no_lawful_reduction:
+            phrases.append((f"not below the shop's 30-day low €{low:.0f}", False))
+        else:
+            phrases.append((f"−{reading.legal_pct:.0f}% vs the shop's 30-day low €{low:.0f}", True))
+    if reading.usual is not None:
+        usual, days = reading.usual, int(reading.usual_days or 0)
+        if (reading.observed_pct or 0.0) >= MATERIAL_PCT:
+            off = reading.observed_pct
+            phrases.append((f"−{off:.0f}% vs its usual €{usual:.0f} here ({days} days)", True))
+        elif reading.claimed_was is not None:
+            phrases.append((f"usually €{usual:.0f} here ({days} days)", False))
+    return phrases
+
+
+def claim_phrase(reading: DiscountReading) -> str:
+    """The shop's struck-through "was" price, attributed to the shop — never a % of ours.
+
+    A shop can print any "was" it likes (Sports Direct puts an adult €300 RRP on a €130
+    junior boot), so it is quoted as the shop's claim. When an honest benchmark shows no
+    markdown behind it, or the shop's own 30-day low sits below it, the row says so.
+    """
+    if reading.claimed_was is None:
+        return ""
+    phrase = f"shop says “was €{reading.claimed_was:.0f}”"
+    if reading.verdict == FAKE:
+        return f"{phrase} — not a real markdown"
+    if reading.claim_exceeds_prior:
+        return f"{phrase}, above its own 30-day low"
+    return phrase
+
+
 def size_price_note(product: Product, hunt: Hunt, *, name_size: bool = False) -> str:
     """Say whose price this is, when a size claim beside it could make it read wrongly.
 
@@ -351,14 +396,16 @@ def _deal_line(
     if price_note:
         bits.append(price_note)
 
-    ref = product.reference_price
-    if ref and ref > product.price:
-        bits.append(f"was €{ref:.0f} (-{round(100 * (1 - product.price / ref))}%)")
+    reading = read_discount(product, memory)
+    bits.extend(phrase for phrase, _ in discount_phrases(reading))
     if change is not None and change.kind == "price-drop" and change.previous_price:
         bits.append(f"was €{change.previous_price:.0f} last run")
     remembered = price_memory_phrase(memory)
     if remembered:
         bits.append(remembered)
+    claim = claim_phrase(reading)
+    if claim:
+        bits.append(claim)
 
     said = tier_phrase(attrs)
     if said:
@@ -475,10 +522,7 @@ def _row_facts(
     else:
         cost_note = ""
 
-    ref = product.reference_price
-    discount = ""
-    if ref and ref > product.price:
-        discount = f"€{ref:.0f} → €{product.price:.0f}, −{round(100 * (1 - product.price / ref))}%"
+    reading = read_discount(product, memory)
 
     sizes = matched_sizes(product, hunt)
     if sizes:
@@ -502,7 +546,8 @@ def _row_facts(
         "url": product.url,
         "total": total,
         "cost_note": cost_note,
-        "discount": discount,
+        "discount": discount_phrases(reading),
+        "claim": claim_phrase(reading),
         "memory": price_memory_phrase(memory),
         "tier": tier_phrase(attrs, gloss=False),
         "size": size,
@@ -542,11 +587,13 @@ def _shortlist_row(
         what.append(f["size_price"])
     what.append(f["where"])
 
-    deal: list[str] = []
-    if f["discount"]:
-        deal.append(f"**{f['discount']}**")
+    deal: list[str] = [
+        f"**{phrase}**" if is_markdown else phrase for phrase, is_markdown in f["discount"]
+    ]
     if f["memory"]:
         deal.append(f["memory"])
+    if f["claim"]:
+        deal.append(f["claim"])
 
     lines = [f"- {head}", "  - " + " · ".join(what)]
     if deal:

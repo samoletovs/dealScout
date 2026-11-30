@@ -28,6 +28,7 @@ from .monitor import (
     DEFAULT_FORGET_AFTER_DAYS,
     DEFAULT_MIN_DROP_PCT,
     DEFAULT_STATE_PATH,
+    canonical_url,
     classify,
     forget_stale,
     load_state,
@@ -37,6 +38,7 @@ from .monitor import (
 from .notify import feedback_base_url, read_feedback, render_hunt_report, send_email
 from .pricehistory import (
     HistoryConfig,
+    PriceMemory,
     append_dir,
     extend,
     load_history_dir,
@@ -136,6 +138,24 @@ async def run_hunt(
     return results, candidates
 
 
+def rank(
+    results: list[Result], hunt: Hunt, vocab: dict, memory: dict[str, PriceMemory]
+) -> list[Result]:
+    """Re-judge the findings with their price memory and order them best first.
+
+    The memory is only complete once this run's prices are in the log, which is after
+    ``run_hunt`` has judged. Re-judging here lets a markdown our own log confirms raise a
+    boot, and lets an honest discount floor reject one; the shop's "was" price moves nothing.
+    """
+    ranked: list[Result] = []
+    for product, _, change in results:
+        verdict = judge_hunt(product, hunt, vocab, memory.get(canonical_url(product.url)))
+        if verdict.is_deal:
+            ranked.append((product, verdict, change))
+    ranked.sort(key=lambda result: result[1].score, reverse=True)
+    return ranked
+
+
 async def run(
     config_path: Path, only: str = "", *, send: bool = True
 ) -> dict[str, list[Result]]:
@@ -179,6 +199,7 @@ async def run(
         memory = summarise_all(
             [p for p, _, _ in results], history, limits=limits, identify=identify
         )
+        results = findings[hunt.id] = rank(results, hunt, vocab, memory)
 
         # An observation-only hunt has done its job once its prices are logged: it exists
         # for breadth, to keep a price for the whole range, and must never reach the digest.

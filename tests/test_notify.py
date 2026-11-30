@@ -17,6 +17,7 @@ from dealscout.notify import (
     tier_legend,
     year_legend,
 )
+from dealscout.pricehistory import PriceMemory
 from dealscout.shortlist import Delivery, SourceCoverage
 
 
@@ -75,11 +76,12 @@ def test_render_report_links_title_and_omits_raw_url():
     assert "\n- https://shop.example.com/boss" not in body
 
 
-def test_render_report_shows_discount_when_reference_price_present():
+def test_render_report_quotes_the_was_price_as_the_shop_s_claim():
     body = render_report([_signal(url="https://shop.example.com/boss")])
 
-    # _signal has reference_price 150 and price 45 -> 70% off
-    assert "was €150 (-70%)" in body
+    # _signal has reference_price 150 and price 45: the shop's claim, not our "-70%"
+    assert "shop says “was €150”" in body
+    assert "70%" not in body
 
 
 def test_render_report_groups_by_store_most_first():
@@ -257,6 +259,25 @@ def test_the_hunt_report_names_the_size_a_listing_price_is_not_confirmed_for():
     body = render_hunt_report(SHORTLIST_HUNT, results)
 
     assert "price not confirmed for EU 37" in body
+
+
+def _seen(usual: float) -> PriceMemory:
+    listing = PriceMemory(observations=60, span_days=30.0, enough_history=True, median=usual)
+    return PriceMemory(observations=60, span_days=30.0, enough_history=False, listing=listing)
+
+
+def test_a_row_states_the_markdown_our_log_shows_and_calls_an_inflated_was_a_claim():
+    inflated = replace(_boot("A Elite", 65.0, "komanda.lv"), reference_price=300.0)
+    genuine = replace(_boot("B Elite", 65.0, "prodirectsport.ie"), reference_price=130.0)
+    memory = {inflated.url: _seen(65.0), genuine.url: _seen(100.0)}
+
+    body = render_shortlist(SHORTLIST_HUNT, [inflated, genuine], [], SHORTLIST_TABLE, memory=memory)
+    rows = body.split("\n- ")
+    inflated_row = next(r for r in rows if "A Elite" in r)
+
+    assert "shop says “was €300” — not a real markdown" in inflated_row
+    assert "%" not in inflated_row  # nothing is computed from the claim
+    assert "**−35% vs its usual €100 here (30 days)**" in next(r for r in rows if "B Elite" in r)
 
 
 def test_short_note_should_leave_a_normal_note_alone():

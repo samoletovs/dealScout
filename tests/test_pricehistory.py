@@ -428,6 +428,32 @@ def test_the_same_boot_at_two_retailers_should_share_one_price_history(tmp_path)
     assert memory.is_lowest is True  # cheapest this boot has been, across both shops
 
 
+def test_a_listing_reading_should_count_only_that_listing_s_own_sightings():
+    """The pooled reading answers "is this cheap for the boot?"; a markdown is about one
+    listing's past. komanda.lv's €120 weeks must not make another shop's steady €88 look
+    marked down — and that shop's sightings logged before the boot had a key still count.
+    """
+    boot = "adidas/predator//adult-flagship/adult"
+    mine = "https://unisportstore.com/predator"
+    dearer = [
+        o
+        for days in (21, 14, 7)
+        for o in observe([_product(source="komanda.lv", price=120.0)], now=NOW - timedelta(days=days),
+                         identify=_identify(boot))
+    ]
+    before_keys = [
+        Observation(url=mine, price=88.0, at=NOW - timedelta(days=days), source="unisportstore.com")
+        for days in (21, 14)
+    ]
+    fresh = _product(url=mine, source="unisportstore.com", price=88.0)
+    history = extend(extend({}, dearer + before_keys), observe([fresh], now=NOW, identify=_identify(boot)))
+
+    memory = summarise_all([fresh], history, NOW, identify=_identify(boot))[mine]
+
+    assert memory.median == 120.0  # the boot across shops
+    assert (memory.listing.observations, memory.listing.median) == (3, 88.0)  # this listing
+
+
 def test_a_boot_keyed_line_should_read_back_from_the_log_with_its_identity(tmp_path):
     boot = "adidas/predator//adult-flagship/adult"
     path = tmp_path / "prices.jsonl"

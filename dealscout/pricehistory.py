@@ -30,7 +30,7 @@ import json
 import logging
 import os
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import median
@@ -320,6 +320,11 @@ class PriceMemory:
     above_low: float | None = None  # ≥ 0
     above_median: float | None = None  # signed: negative means below the usual price
     days_at_price: float | None = None
+    # The same reading over this listing's own sightings only: what this shop was seen
+    # charging on this page. The boot-wide reading above pools every shop, which answers
+    # "is this cheap for the boot?"; this one is the honest counterpart to the shop's own
+    # "was" price, which is a claim about this listing's past (dealscout.discount).
+    listing: PriceMemory | None = None
 
 
 @dataclass(frozen=True)
@@ -681,17 +686,22 @@ def summarise_all(
     so a boot's memory draws on every retailer that has ever sold it — but the returned
     dict stays keyed on the URL, because that is what the renderer holds for each row. An
     unclassified boot (empty ``boot_key``) falls back to its own URL, exactly as before.
+
+    Each memory also carries ``listing``: the same reading over this URL's sightings alone,
+    including any logged before the boot had an identity (those are keyed on the URL).
     """
     limits = limits or HistoryConfig()
     memories: dict[str, PriceMemory] = {}
     for product in products:
         url = canonical_url(product.url)
         boot = (identify(product)[0] if identify else "") or url
-        memories[url] = summarise(
-            product.price,
-            history.get(boot, ()),
-            now,
-            limits.min_observations,
-            limits.min_span_days,
+        points = history.get(boot, ())
+        own = [p for p in points if p.url == url]
+        if boot != url:
+            own.extend(history.get(url, ()))
+        memory = summarise(
+            product.price, points, now, limits.min_observations, limits.min_span_days
         )
+        listing = summarise(product.price, own, now, limits.min_observations, limits.min_span_days)
+        memories[url] = replace(memory, listing=listing)
     return memories

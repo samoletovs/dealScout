@@ -40,6 +40,33 @@ class SizeOffer:
     reference_price: float | None = None  # this size's own "was" price — the shop's claim
 
 
+# The only prior-price benchmark that is the legal one: the lowest price the shop applied in
+# the 30 days before a reduction (Omnibus Art. 6a; Latvia allows 7 days for goods on sale
+# for less than 30). Zalando's "median price" and COS's "lowest historical price" are other
+# benchmarks and must be recorded as such, never as this one.
+LOWEST_PRIOR = "lowest-prior"
+
+
+@dataclass(frozen=True)
+class PriorPrice:
+    """A price the shop itself prints as its earlier price, e.g. "lowest in the last 30 days".
+
+    No reader fills this yet (roadmap 1.4), so it is absent on every product today. Only a
+    label that explicitly states the prior-price window may set ``benchmark=LOWEST_PRIOR``;
+    ``label`` keeps the shop's own wording as the evidence behind the number.
+    """
+
+    price: float
+    benchmark: str = LOWEST_PRIOR
+    days: int = 30
+    label: str = ""
+
+    @property
+    def is_legal_low(self) -> bool:
+        """True when this is the shop's legal prior price (L), not some other benchmark."""
+        return self.benchmark == LOWEST_PRIOR and 0 < self.days <= 30
+
+
 @dataclass(frozen=True)
 class Product:
     """A snapshot of a product as seen on a page or feed."""
@@ -50,7 +77,9 @@ class Product:
     # (`priced_size` names the size); otherwise it is the listing's price, which for a shop
     # that prices sizes separately is its cheapest size — and may belong to any of them.
     price: float
-    reference_price: float | None  # normal/RRP, for discount calculation
+    # The shop's struck-through "was" price. It is the shop's claim about itself: shown as
+    # such, never ranked on (see dealscout.discount for the prices that are).
+    reference_price: float | None
     currency: str
     url: str
     materials: dict[str, float] = field(default_factory=dict)  # e.g. {"wool": 1.0}
@@ -77,6 +106,7 @@ class Product:
     # kept, but it is never presented as a particular size's price.
     size_offers: tuple[SizeOffer, ...] = ()
     priced_size: str = ""  # the size `price` belongs to; "" = the listing's price
+    prior_price: PriorPrice | None = None  # the shop's printed 30-day low; no reader yet
 
 
 @dataclass(frozen=True)

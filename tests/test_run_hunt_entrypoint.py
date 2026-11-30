@@ -143,6 +143,67 @@ def test_a_hunt_should_report_and_remember_the_wanted_size_own_price(monkeypatch
     assert [(p.price, v.band) for p, v, _ in results] == [(95.0, "good")]
     assert [p.price for p in candidates] == [95.0]
 
+
+def test_our_own_price_log_should_order_the_email_not_the_shop_s_was_price(monkeypatch, tmp_path):
+    """Two boots at the same €65. One shop claims "was €300" but has charged €65 for three
+    weeks; the other claims "was €130" and charged €100 until today. Ranked on the claim the
+    first leads; ranked on what our log watched, the real markdown does."""
+    import asyncio
+    from datetime import UTC, datetime, timedelta
+
+    from dealscout.models import Product
+    from dealscout.pricehistory import Observation
+
+    def boot(title: str, url: str, was: float) -> Product:
+        return Product(
+            title=title, category="football_boots", price=65.0, reference_price=was,
+            currency="EUR", url=url, brand="adidas", source=url.split("/")[2],
+            sizes=frozenset({"37.33"}), sizes_known=True,
+        )
+
+    inflated = boot("adidas Predator Elite FG", "https://claims.example/predator", 300.0)
+    genuine = boot("adidas F50 Elite FG", "https://honest.example/f50", 130.0)
+    now = datetime.now(UTC)
+    seen = [
+        Observation(url=p.url, price=price, at=now - timedelta(days=days), source=p.source)
+        for p, price in ((inflated, 65.0), (genuine, 100.0))
+        for days in (21, 14, 7)
+    ]
+    prices = tmp_path / "prices"
+    prices.mkdir()
+    (prices / "seed.jsonl").write_text("".join(o.to_json() + "\n" for o in seen), encoding="utf-8")
+
+    hunt = run_hunt.Hunt(
+        id="boots", label="Boots", category="football_boots", sizes=("37.33",),
+        must_buy=70.0, good_offer=100.0,
+    )
+    sent: list[str] = []
+
+    async def _scout(*_a, **_kw):
+        return [inflated, genuine]
+
+    async def _no_feedback():
+        return []
+
+    async def _send(_subject, body):
+        sent.append(body)
+        return True
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DEALSCOUT_PRICE_HISTORY_DIR", str(prices))
+    monkeypatch.setattr(run_hunt, "load_config", lambda _p: {"scrape": {"delay_seconds": 0}})
+    monkeypatch.setattr(run_hunt, "load_hunts", lambda _c, _o="": [hunt])
+    monkeypatch.setattr(run_hunt, "scout", _scout)
+    monkeypatch.setattr(run_hunt, "read_feedback", _no_feedback)
+    monkeypatch.setattr(run_hunt, "send_email", _send)
+
+    findings = asyncio.run(run_hunt.run(Path("config.example.yaml")))
+
+    assert [p.url for p, _, _ in findings["boots"]] == [genuine.url, inflated.url]
+    [body] = sent
+    assert body.index("F50") < body.index("Predator")
+    assert "not a real markdown" in body
+
 def test_observe_only_hunt_logs_but_never_emails(monkeypatch, tmp_path):
     """An observe-only hunt feeds the price log for the whole range but must never reach the
     digest. Without the guard in run(), its always-deal boot becomes a finding and forces a

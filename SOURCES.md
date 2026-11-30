@@ -119,7 +119,7 @@ boot — carries a reference price of **€300**, which is the *adult* RRP for t
 genuine junior RRP is about €130. The same shape appears across its junior range: `Pred Elt
 Predator SG` at €264, `CopaP3Elt SG` at €252, `Predator Elite Juniors` at €260.
 
-Two consequences, and the first is live today:
+Two consequences; the first shaped the ranking until 2026-11-30:
 
 1. **Every discount computed from this source is overstated.** A junior boot at €60 against
    a €300 "was" reports as 80% off; against its real €130 RRP it is 54% off. The judge
@@ -129,7 +129,10 @@ Two consequences, and the first is live today:
    already says the right thing about this — *"the retailer's RRP is its own claim; this is
    the one that can be checked"* — and its observed-price log is the answer here, since a
    claim this shop makes about the past can be replaced by what this tool watched it charge.
-   **Not yet wired to the judge. This is the next piece of work on this source.**
+   **Wired 2026-11-30 (roadmap 0.4):** the hunt no longer ranks on a "was" price, and the
+   emails quote it only as the shop's claim. A markdown counts only against the shop's
+   printed 30-day low or this listing's own logged prices (`dealscout/discount.py`). The
+   `min_reference_price` gate still reads it, as tier evidence only.
 2. **It defeats an inference that otherwise looks obvious.** Both brands' adult Elite ranges
    start at EU 35–36 (measured: 116 adult Nike Elites span EU 35–49, 84 adult adidas Elites
    span EU 36–48), so retailers shelve small sizes of the adult flagship under "Kids" — this

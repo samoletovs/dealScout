@@ -9,6 +9,7 @@ import pytest
 from dealscout.collector import parse_shopify_products
 from dealscout.hunt import judge_hunt, priced_for, product_identity, resolve_attrs
 from dealscout.models import Hunt, Product
+from dealscout.pricehistory import PriceMemory
 
 OWNED_URL = (
     "https://www.sportsdirect.lv/"
@@ -304,6 +305,57 @@ def test_a_listing_price_should_still_be_judged_but_never_passed_off_as_the_size
 
     assert verdict.band == "must-buy"
     assert any("not stated for that size" in r for r in verdict.reasons)
+
+
+# --- the shop's "was" price is a claim, never a ranking signal (roadmap 0.4) -----------
+
+
+def _seen(usual: float) -> PriceMemory:
+    """Memory whose listing reading says this listing usually sold at ``usual``."""
+    listing = PriceMemory(observations=60, span_days=30.0, enough_history=True, median=usual)
+    return PriceMemory(observations=60, span_days=30.0, enough_history=False, listing=listing)
+
+
+def test_an_inflated_was_price_should_not_move_a_boot_up_the_list():
+    honest = judge_hunt(_product(reference_price=130.0), _hunt())
+    inflated = judge_hunt(_product(reference_price=300.0), _hunt())
+
+    assert inflated.score == honest.score
+
+
+def test_a_markdown_our_log_confirms_should_outrank_one_the_shop_only_claims():
+    claimed = judge_hunt(_product(reference_price=300.0), _hunt(), memory=_seen(65.0))
+    confirmed = judge_hunt(_product(reference_price=130.0), _hunt(), memory=_seen(100.0))
+
+    assert confirmed.score > claimed.score
+    assert any("35% below its usual €100" in r for r in confirmed.reasons)
+    assert any("not a real markdown" in r for r in claimed.reasons)
+
+
+def test_a_boot_that_is_simply_cheap_should_not_need_a_markdown_to_lead():
+    cheap = judge_hunt(_product(price=45.0, reference_price=None), _hunt())
+    claimed = judge_hunt(_product(price=95.0, reference_price=300.0), _hunt())
+
+    assert cheap.band == "must-buy"
+    assert cheap.score > claimed.score
+
+
+def test_a_claimed_discount_alone_should_not_clear_a_discount_floor():
+    hunt = _hunt(price={**BOOTS["price"], "min_discount_pct": 50})
+
+    verdict = judge_hunt(_product(price=95.0, reference_price=300.0), hunt)
+
+    assert verdict.is_deal is True
+    assert any("verify on click: discount" in r for r in verdict.reasons)
+
+
+def test_a_discount_floor_should_reject_what_our_own_log_shows_is_shallow():
+    hunt = _hunt(price={**BOOTS["price"], "min_discount_pct": 50})
+
+    verdict = judge_hunt(_product(price=95.0, reference_price=300.0), hunt, memory=_seen(100.0))
+
+    assert verdict.is_deal is False
+    assert "5% off its usual price here" in verdict.reasons[0]
 
 
 def test_collector_supplied_attributes_should_beat_a_guess_from_the_title():
