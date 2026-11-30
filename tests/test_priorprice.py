@@ -349,6 +349,7 @@ _LDJSON = (
         '<span class="compare-at-price">130,00 €</span>',  # Shopify themes
         '<span class="product__price product__price--compare">130,00 €</span>',
         '<span class="original-price">130,00 €</span>',
+        '<span class="text-sm line-through">130,00 €</span>',  # Tailwind
     ],
 )
 def test_a_was_price_the_page_marks_should_count_as_this_product_s_own(monkeypatch, was):
@@ -438,6 +439,53 @@ def test_a_low_should_belong_to_the_size_price_it_was_printed_beside(monkeypatch
     assert read_discount(wanted).prior_low == 100.0
     assert read_discount(other).prior_low is None
     assert observe([other])[0].prior_price is None
+
+
+def _two_sizes(box: str) -> str:
+    """EU 37⅓ on show at €69,99, was €99,99; EU 44 sells at €99,99, the same amount."""
+    return (
+        '<script type="application/ld+json">{"@type": "Product", "name": "adidas Predator Elite FG",'
+        ' "offers": [{"@type": "Offer", "size": "37.33", "price": "69.99", "priceCurrency": "EUR",'
+        ' "availability": "https://schema.org/InStock", "priceSpecification": {"price": "99.99"}},'
+        ' {"@type": "Offer", "size": "44", "price": "99.99", "priceCurrency": "EUR",'
+        ' "availability": "https://schema.org/InStock", "priceSpecification": {"price": "129.99"}}]}'
+        f"</script><div class='price'>{box}</div><p>Lowest price in the last 30 days: 79,99 €</p>"
+    )
+
+
+@pytest.mark.parametrize(
+    "box",
+    [
+        "<span>69,99 €</span> <s>99,99 €</s>",
+        # Magento 2: the special price, then the old price.
+        '<span class="special-price"><span class="price">69,99 €</span></span> '
+        '<span class="old-price"><span class="price">99,99 €</span></span>',
+        # Shopware 6: "with-list-price" sits on the current price, saying it has a list price.
+        '<p class="product-detail-price with-list-price">69,99 €*</p>'
+        '<span class="product-detail-list-price-wrapper"><span class="list-price-price">99,99 €*'
+        "</span></span>",
+    ],
+)
+def test_a_struck_price_another_size_sells_at_should_not_take_the_low(monkeypatch, box):
+    # The box prints the price on show and then its struck "was". EU 44 happens to sell at
+    # that "was" amount, but the low was printed for the price the box sells at.
+    _allow(monkeypatch, _two_sizes(box))
+    product = asyncio.run(collect(WatchItem("https://shop.example/p", "football_boots")))
+
+    assert product.prior_price.for_price == 69.99
+    assert read_discount(price_for_sizes(product, ["37.33"])).prior_low == 79.99
+    assert read_discount(price_for_sizes(product, ["44"])).prior_low is None
+
+
+def test_a_struck_price_alone_above_the_low_should_not_take_it(monkeypatch):
+    # The price on show is printed out of reach above; only its struck "was" sits over the
+    # low. EU 44 sells at that amount, yet the low was printed for some other price.
+    details = "<p>" + "Kangaroo leather upper, firm-ground studs. " * 10 + "</p>"
+    _allow(monkeypatch, _two_sizes(f"<span>69,99 €</span>{details}<s>99,99 €</s>"))
+
+    product = asyncio.run(collect(WatchItem("https://shop.example/p", "football_boots")))
+
+    assert product.prior_price is None
 
 
 # ------------------------------------------------------------------------- the price log

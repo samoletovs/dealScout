@@ -27,8 +27,10 @@ This module finds it in a page's visible text and nothing else. The rules:
   the saving. A was price is one the caller read, or an amount printed inside an element
   the page strikes through or marks as old, above the price: an empty "old-price" span or
   a struck "Sold out" does not make the next amount a was price.
-  ``PriorPrice.for_price`` records which price it was, so a size priced on its own is only
-  ever measured against a low printed beside that price.
+  ``PriorPrice.for_price`` records which price it was: the nearest one the page does not
+  mark as a was price, so a struck amount that another size happens to sell at never takes
+  the low. A size priced on its own is only ever measured against a low printed beside its
+  price.
 * **Only the first price box that prints a price is this product's.** A product page leads
   with its own price box. A related product at the same price further down cannot lend
   this one its low when a link to its own page comes before its price, or when it is
@@ -163,7 +165,8 @@ _AMOUNT_RE = re.compile(_AMOUNT, re.IGNORECASE)
 
 # How a page marks a "was" price: struck through, or a class or id that says so. These are
 # the tile reader's old-price classes, the product-page reader's RRP markers, the German
-# "UVP", and the list, compare-at and original prices of Shopware and Shopify themes. Bare
+# "UVP", the list, compare-at and original prices of Shopware and Shopify themes, and the
+# "line-through" utility class (Tailwind; Shopware 5's "price--line-through"). Bare
 # "compare" is left out: Magento's "Add to Compare" link is "tocompare". So is Magento 1's
 # "regular-price". It is the current price when nothing is reduced, and reading it as a
 # "was" would let a neighbour's price pass as this product's own.
@@ -175,7 +178,7 @@ _WAS_MARKERS = (
     "old-price", "oldprice", "price-old", "price--old", "was-price", "wasprice", "price-was",
     "price--was", "ticketprice", "rrp", "uvp", "list-price", "listprice", "compare-at",
     "compare_at", "compareat", "price--compare", "compare-price", "compareprice",
-    "original-price", "originalprice",
+    "original-price", "originalprice", "line-through",
 )
 # The reader's own marks: private-use characters, which no page prints. A link mark is set
 # where a link starts, since another product's tile links to its own page. A "was" element's
@@ -186,6 +189,8 @@ _LINK_MARK = "\ue001"
 _UNMARK = str.maketrans({_WAS_OPEN: " ", _WAS_CLOSE: " ", _LINK_MARK: " "})
 _WAS_MARKS = re.compile(f"[{_WAS_OPEN}{_WAS_CLOSE}]")
 _HREF = re.compile(r"\bhref\s*=", re.IGNORECASE)
+# "with-list-price" (Shopware) sits on the current price and says it has a list price.
+_MODIFIER = re.compile(r"(?:^|[^a-z0-9])(?:with|has)[-_]?$")
 _ELEMENT_REACH = 1500  # characters of markup a "was" element may hold; a longer one wraps more
 
 # A low ten times the price, or a tenth of it, is a misread, not a markdown.
@@ -209,7 +214,8 @@ def _names_was(token: str) -> bool:
 
     A marker counts where a part of the name starts: at the token's start, after a
     separator, or at a capital ("lblTicketPrice"). Inside a word it is another name:
-    "bold-price" is no old price, and "wishlist-price" no list price.
+    "bold-price" is no old price, and "wishlist-price" no list price. After "with" or "has"
+    it describes the current price, which comes with a was price ("with-list-price").
     """
     lower = token.lower()
     if lower in _WAS_TOKENS:
@@ -217,7 +223,8 @@ def _names_was(token: str) -> bool:
     for marker in _WAS_MARKERS:
         at = lower.find(marker)
         while at >= 0:
-            if at == 0 or not lower[at - 1].isalnum() or (at < len(token) and token[at].isupper()):
+            starts = at == 0 or not lower[at - 1].isalnum() or (at < len(token) and token[at].isupper())
+            if starts and not _MODIFIER.search(lower[:at]):
                 return True
             at = lower.find(marker, at + 1)
     return False
@@ -416,25 +423,31 @@ def _anchor(
     """
     top = max(floor, _block_top(text, label.start, [p[0] for p in prices]), label.start - _REACH)
     block = [p for p in prices if top <= p[0] and p[1] <= label.start]
-    for index in range(len(block) - 1, -1, -1):
-        start, end, value = block[index]
-        if not _near(value, sells):
-            continue
-        first = next(at for at, _, other in prices if _near(value, [other]))
-        if first < start and (first < top or _linked_between(links, first, start)):
-            return None
-        # The was prices this block prints, and the saving each makes, are its own too. A was
-        # price is above the price it was struck beside; a lower struck amount is not this one's.
-        was = {at: amount for at, _, amount in block if at in was_at and amount > value + _CENT}
-        mine = own | set(was.values()) | {w - value for w in was.values()}
-        line_end = text.find("\n", end)
-        line_end = len(text) if line_end < 0 else line_end
-        foreign = [
-            p for p in block[index + 1:]
-            if p[0] > line_end and p[0] not in was and not _near(p[2], mine)
-        ]
-        return None if foreign else value
-    return None
+    # The price the box sells at, never its struck "was", which may equal another size's own
+    # price: with only a "was" above the label, whose low it is cannot be told.
+    ours = [
+        index
+        for index, (at, _, value) in enumerate(block)
+        if _near(value, sells) and at not in was_at
+    ]
+    if not ours:
+        return None
+    index = ours[-1]
+    start, end, value = block[index]
+    first = next(at for at, _, other in prices if _near(value, [other]))
+    if first < start and (first < top or _linked_between(links, first, start)):
+        return None
+    # The was prices this block prints, and the saving each makes, are its own too. A was
+    # price is above the price it was struck beside; a lower struck amount is not this one's.
+    was = {at: amount for at, _, amount in block if at in was_at and amount > value + _CENT}
+    mine = own | set(was.values()) | {w - value for w in was.values()}
+    line_end = text.find("\n", end)
+    line_end = len(text) if line_end < 0 else line_end
+    foreign = [
+        p for p in block[index + 1:]
+        if p[0] > line_end and p[0] not in was and not _near(p[2], mine)
+    ]
+    return None if foreign else value
 
 
 def _positive(values: Iterable[float | None] | float | None) -> tuple[float, ...]:
