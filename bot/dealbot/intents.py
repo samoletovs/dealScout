@@ -23,6 +23,7 @@ from datetime import date
 
 from . import categories
 from .fields import (
+    alternative_sizes,
     clean_size,
     date_at,
     find_strong_date,
@@ -152,20 +153,32 @@ _PLAIN_SPLIT = re.compile(r"\s*(?:,|;|\s(?:and|un|и)\s)\s*", re.IGNORECASE)
 _LITERAL_SPLIT = re.compile(r"\s*[,;]\s*")
 
 # Needs: sizes, deadlines and prices read out of the sentence; the rest is the item.
-# Inside a size a comma is only ever a decimal comma, so "42,5,līdz 80 €" stops at "42,5".
-_SIZE_CHAR = r"(?:[\w./⅓⅔½-]|,(?=\d))"
+# Inside a size a comma is only a decimal comma with one digit, so "42,5,līdz 80 €" stops at
+# "42,5" and "50,52" is two sizes. Thirds may be written out: "37 1/3".
+_SIZE_CHAR = r"(?:[\w./⅓⅔½-]|,(?=\d(?!\d)))"
 _SIZE_VALUE = (
     r"(w ?\d{2}(?:[ /]?l ?\d{2})?"
+    r"|(?:(?:eu|uk|us|it|fr) ?)?\d{1,3} (?:[12]/3|1/2)(?![\w/])"
     r"|(?:eu|uk|us|it|fr) ?\d(?:" + _SIZE_CHAR + r"*[\w⅓⅔½])?"
     r"|[\w⅓⅔½](?:" + _SIZE_CHAR + r"{0,6}[\w⅓⅔½])?)"
 )
+# The keyword must end where its word ends: the "s" of "sizes" is not size S.
 _NEED_SIZE_AFTER = _re(
-    r"(?<![\w-])(?:size|izmērs|izmēru|izmērā|izm\.|размер|размера|р-р) ?[:=]? ?" + _SIZE_VALUE
+    r"(?<![\w-])(?:sizes|size|izmēri|izmērs|izmēru|izmērā|izm\.|размеры|размера|размер|р-р)"
+    r"(?!(?!\d)\w) ?[:=]? ?" + _SIZE_VALUE
 )
 _NEED_SIZE_BEFORE = _re(
-    r"(?<![\w-])((?:eu |uk |us )?\d{1,3}(?:[.,]\d{1,2}|⅓|⅔|½)?|[a-z]{1,4}(?:-[a-z]{1,4})?)"
+    r"(?<![\w/.,-])((?:eu |uk |us )?\d{1,3}(?:[.,]\d{1,2}|⅓|⅔|½| [12]/3| 1/2|/\d{1,3})?"
+    r"|[a-z]{1,4}(?:-[a-z]{1,4})?)"
     r"(?:-?го)?\.? (?:izmērs|izmēra|izmērā|izmēru|size|размер|размера)(?![\w-])"
 )
+# A choice of sizes ("M,L", "50, 52", "M or L", "42 или 43 размера") is a decision the person
+# hasn't made yet. Saving one of them would be a guess, so the whole phrase stays in the item.
+_SIZE_OR = r"(?:or|and|vai|jeb|un|или|либо|и)"
+_SIZE_JOIN = r"(?: ?[,;/] ?| " + _SIZE_OR + r" )"
+_SIZE_NEXT = _re(r"\.?" + _SIZE_JOIN + _SIZE_VALUE)
+_SIZE_PREVIOUS = _re(r"(?<![\w/.,-])" + _SIZE_VALUE + r"\.?" + _SIZE_JOIN + r"$")
+_SIZE_LIST_END = _re(r"\.?(?:$| ?[,;/)!?]| " + _SIZE_OR + r" )")
 _DEADLINE_LEAD = _re(
     r"(?<![\w-])(?:by|until|till|before|deadline|due|no later than|līdz|termiņš|ne vēlāk kā"
     r"|до|к|ко|не позже|срок(?: до)?) "
@@ -270,6 +283,20 @@ def _size(f: Folded) -> Intent | None:
 
 
 # ── needs ───────────────────────────────────────────────────────────
+def _size_choice(t: str, a: int, b: int, start: int) -> bool:
+    """Whether the size at ``t[a:b]`` is one of several on offer ("M,L", "42 или 43 размера")."""
+    previous = _SIZE_PREVIOUS.search(t, start, a)
+    if previous and alternative_sizes(previous.group(1), t[a:b]):
+        return True
+    following = _SIZE_NEXT.match(t, b)
+    if following is None or not alternative_sizes(t[a:b], following.group(1)):
+        return False
+    # "size 42, 45 €" is a size and a price: the second size must end the phrase.
+    end = following.end()
+    lead = end + 1 if t.startswith(" ", end) else end
+    return any(p.match(t, at) for p, at in ((_SIZE_LIST_END, end), (_PRICE_LEAD, lead), (_DEADLINE_LEAD, lead)))
+
+
 def _need(f: Folded, start: int, today: date) -> Intent:
     t = f.text
     spans: list[tuple[int, int]] = []
@@ -277,6 +304,8 @@ def _need(f: Folded, start: int, today: date) -> Intent:
     for pattern in (_NEED_SIZE_AFTER, _NEED_SIZE_BEFORE):
         match = pattern.search(t, start)
         if match:
+            if _size_choice(t, match.start(1), match.end(1), start):
+                break
             value = clean_size(f.original(match.start(1), match.end(1)))
             if value:
                 size = value

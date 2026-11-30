@@ -73,7 +73,7 @@ _EN: dict[str, str] = {
         "Which category? For example: shoe size 42, jacket size EU50, dress size 38.\n"
         "Categories: {categories}"
     ),
-    "err_size_value": "That doesn't look like a size. Examples: 42, EU50, M, M-L, 37⅓, W32 L34.",
+    "err_size_value": "That doesn't look like a size. Examples: 42 · 42,5 · EU50 · M · M-L · 37 1/3 · W32 L34.",
     "err_size_one": "One size at a time, please — e.g. shoe size 42.",
     "err_need_item": "Tell me what you need, e.g.: need wool jumper, size M, under €80, by 15 Dec",
     "err_need_fields": (
@@ -303,7 +303,7 @@ _LV: dict[str, str] = {
         "Kurai kategorijai? Piemēram: apavu izmērs 42, žaketes izmērs 50, kleitas izmērs 38.\n"
         "Kategorijas: {categories}"
     ),
-    "err_size_value": "Tas neizskatās pēc izmēra. Piemēri: 42, EU50, M, M-L, 37⅓, W32 L34.",
+    "err_size_value": "Tas neizskatās pēc izmēra. Piemēri: 42 · 42,5 · EU50 · M · M-L · 37 1/3 · W32 L34.",
     "err_size_one": "Pa vienam izmēram, lūdzu — piemēram, apavu izmērs 42.",
     "err_need_item": (
         "Uzraksti, kas vajadzīgs, piemēram: vajag vilnas džemperi, izmērs M, līdz 80 €, līdz 15.12."
@@ -547,7 +547,7 @@ _RU: dict[str, str] = {
         "Для какой категории? Например: размер обуви 42, размер пиджака 50, размер платья 38.\n"
         "Категории: {categories}"
     ),
-    "err_size_value": "Не похоже на размер. Примеры: 42, EU50, M, M-L, 37⅓, W32 L34.",
+    "err_size_value": "Не похоже на размер. Примеры: 42 · 42,5 · EU50 · M · M-L · 37 1/3 · W32 L34.",
     "err_size_one": "По одному размеру за раз — например, размер обуви 42.",
     "err_need_item": (
         "Напиши, что нужно, например: нужен шерстяной свитер, размер M, до 80 €, к 15 декабря"

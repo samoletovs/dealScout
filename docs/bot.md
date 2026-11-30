@@ -240,9 +240,10 @@ How it reads you:
 - **Size categories** are the engine's (`tee`, `shirt_casual`, `shirt_formal`, `knitwear`,
   `jacket`, `trousers`, `outerwear`, `shoes`, `accessory`) plus `dress`, `skirt` and `top`
   (blouse), each with English, Latvian and Russian names. Sizes are kept as written: `42`,
-  `EU50`, `M-L`, `37⅓`, `W32 L34`.
+  `42,5`, `EU50`, `M-L`, `37⅓`, `37 1/3`, `W32 L34`.
 - **Needs:** size, max price and deadline are optional. A part that isn't clearly one of them
-  stays in the item text (`jumper by Christmas`) rather than being guessed. A bare `10.5` is
+  stays in the item text (`jumper by Christmas`) rather than being guessed. So does a choice of
+  sizes (`size M or L`, `50, 52`): the bot won't pick one for you. A bare `10.5` is
   never read as a date; `līdz` / `до` mean a deadline before a date and a price before an amount.
 - **Pages:** only public websites (see [Privacy](#privacy)). A bare link is not saved; the bot
   suggests `watch <link>`.

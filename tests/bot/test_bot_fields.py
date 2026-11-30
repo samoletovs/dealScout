@@ -49,7 +49,9 @@ def test_other_common_size_forms_are_kept(raw):
     assert clean_size(raw) is not None
 
 
-@pytest.mark.parametrize("raw", ["big", "is", "", "x" * 20, "42!", "42, jacket 50", "42 jacket", "42, 43"])
+@pytest.mark.parametrize(
+    "raw", ["big", "is", "", "x" * 20, "42!", "42, jacket 50", "42 jacket", "42, 43", "42,43", "50,52"]
+)
 def test_words_and_junk_are_not_sizes(raw):
     assert clean_size(raw) is None
 
