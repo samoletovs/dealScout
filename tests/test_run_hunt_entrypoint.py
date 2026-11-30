@@ -191,7 +191,8 @@ def test_our_own_price_log_should_order_the_email_not_the_shop_s_was_price(monke
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DEALSCOUT_PRICE_HISTORY_DIR", str(prices))
-    monkeypatch.setattr(run_hunt, "load_config", lambda _p: {"scrape": {"delay_seconds": 0}})
+    no_fetching = {"scrape": {"delay_seconds": 0, "max_confirmations": 0}}
+    monkeypatch.setattr(run_hunt, "load_config", lambda _p: no_fetching)
     monkeypatch.setattr(run_hunt, "load_hunts", lambda _c, _o="": [hunt])
     monkeypatch.setattr(run_hunt, "scout", _scout)
     monkeypatch.setattr(run_hunt, "read_feedback", _no_feedback)
@@ -203,6 +204,55 @@ def test_our_own_price_log_should_order_the_email_not_the_shop_s_was_price(monke
     [body] = sent
     assert body.index("F50") < body.index("Predator")
     assert "not a real markdown" in body
+
+
+def test_a_size_price_drop_should_survive_a_size_less_hunt_seeing_the_same_listing(
+    monkeypatch, tmp_path
+):
+    """boots-archive watches every size of the same listings and runs after boots-junior.
+    Sharing one ledger entry per URL, its listing price overwrote the junior's EU 37.5
+    price, and the junior's real drop from €95 to €75 was never reported."""
+    import asyncio
+
+    from dealscout.models import Product, SizeOffer
+
+    def listing(own: float) -> Product:
+        return Product(
+            title="Nike Jr. Mercurial Superfly 10 Elite AG", category="football_boots",
+            price=own, reference_price=None, currency="EUR",
+            url="https://prodirectsport.example/products/superfly-10-elite-ag-jr",
+            brand="Nike", source="prodirectsport.example", sizes=frozenset({"37.5", "44"}),
+            sizes_known=True,
+            size_offers=(SizeOffer("37.5", own, True), SizeOffer("44", 150.0, True)),
+        )
+
+    junior = run_hunt.Hunt(
+        id="junior", category="football_boots", sizes=("37.5",), must_buy=70.0, good_offer=100.0
+    )
+    archive = run_hunt.Hunt(id="archive", category="football_boots", observe_only=True)
+    shelf: list[Product] = []
+
+    async def _scout(*_a, **_kw):
+        return list(shelf)
+
+    async def _no_feedback():
+        return []
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DEALSCOUT_PRICE_HISTORY_DIR", str(tmp_path / "prices"))
+    no_fetching = {"scrape": {"delay_seconds": 0, "max_confirmations": 0}}
+    monkeypatch.setattr(run_hunt, "load_config", lambda _p: no_fetching)
+    monkeypatch.setattr(run_hunt, "load_hunts", lambda _c, _o="": [junior, archive])
+    monkeypatch.setattr(run_hunt, "scout", _scout)
+    monkeypatch.setattr(run_hunt, "read_feedback", _no_feedback)
+
+    shelf[:] = [listing(95.0)]
+    asyncio.run(run_hunt.run(Path("config.example.yaml"), send=False))
+    shelf[:] = [listing(75.0)]
+    findings = asyncio.run(run_hunt.run(Path("config.example.yaml"), send=False))
+
+    [(product, _, change)] = findings["junior"]
+    assert (product.price, change.kind, change.previous_price) == (75.0, "price-drop", 95.0)
 
 def test_observe_only_hunt_logs_but_never_emails(monkeypatch, tmp_path):
     """An observe-only hunt feeds the price log for the whole range but must never reach the

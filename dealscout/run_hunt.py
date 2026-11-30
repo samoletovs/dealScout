@@ -34,6 +34,7 @@ from .monitor import (
     load_state,
     record,
     save_state,
+    scoped,
 )
 from .notify import feedback_base_url, read_feedback, render_hunt_report, send_email
 from .pricehistory import (
@@ -126,7 +127,7 @@ async def run_hunt(
         verdict = judge_hunt(product, hunt, vocab)
         if not verdict.is_deal:
             continue
-        change = classify(product, state, hunt.sizes, min_drop)
+        change = classify(product, state, hunt.sizes, min_drop, scope=hunt.id)
         if report_news_only and not change.is_news:
             continue
         results.append((product, verdict, change))
@@ -182,6 +183,8 @@ async def run(
     sections: list[str] = []
     logged: set[tuple[str, str]] = set()  # config ships several hunts; a shared product logs once
     for hunt in hunts:
+        # Each hunt prices a boot for its own size, so each keeps its own ledger entries.
+        state = scoped(state, hunt.id)
         results, candidates = await run_hunt(hunt, config, state, vocab, rejected)
         findings[hunt.id] = results
 
@@ -208,7 +211,7 @@ async def run(
         if hunt.observe_only:
             findings[hunt.id] = []
             logger.info("hunt %s: observe-only, logged %d price(s), not reported", hunt.id, len(fresh))
-            state = record(state, candidates, hunt.sizes)
+            state = record(state, candidates, hunt.sizes, scope=hunt.id)
             continue
 
         body = render_hunt_report(hunt, results, base, vocab, memory)
@@ -219,7 +222,7 @@ async def run(
         if results:
             sections.append(body)
 
-        state = record(state, candidates, hunt.sizes)
+        state = record(state, candidates, hunt.sizes, scope=hunt.id)
 
     state = forget_stale(state, int(monitor_conf.get("forget_after_days", DEFAULT_FORGET_AFTER_DAYS)))
     save_state(state, state_path)
