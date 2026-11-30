@@ -62,7 +62,11 @@ def _one_finding(monkeypatch, tmp_path, send_email):
         return []
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(run_hunt, "load_config", lambda _p: {"hunts": []})
+    monkeypatch.setattr(
+        run_hunt,
+        "load_config",
+        lambda _p: {"hunts": [], "scrape": {"delay_seconds": 0, "max_confirmations": 0}},
+    )
     monkeypatch.setattr(run_hunt, "load_hunts", lambda _c, _o="": [hunt])
     monkeypatch.setattr(run_hunt, "scout", _scout)
     monkeypatch.setattr(run_hunt, "read_feedback", _no_feedback)

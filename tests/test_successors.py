@@ -241,7 +241,11 @@ def _drive(monkeypatch, tmp_path, outbox: list, deliver: bool = True):
         return deliver
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(run_hunt, "load_config", lambda _p: {"hunts": []})
+    monkeypatch.setattr(
+        run_hunt,
+        "load_config",
+        lambda _p: {"hunts": [], "scrape": {"delay_seconds": 0, "max_confirmations": 0}},
+    )
     monkeypatch.setattr(run_hunt, "load_hunts", lambda _c, _o="": [HUNT])
     monkeypatch.setattr(run_hunt, "scout", _scout)
     monkeypatch.setattr(run_hunt, "read_feedback", _no_feedback)

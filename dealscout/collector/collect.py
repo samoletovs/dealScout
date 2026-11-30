@@ -18,7 +18,7 @@ from ..variants import extract_size_stock
 from .htmlproduct import parse_html_product
 from .ldjson import parse_ldjson_links, parse_ldjson_product, parse_ldjson_products
 from .links import parse_html_links
-from .priorprice import read_prior_price
+from .priorprice import read_for
 from .shopify import parse_shopify_products
 from .tiles import parse_product_tiles
 
@@ -69,8 +69,8 @@ async def collect(item: WatchItem, title_hint: str = "") -> Product | None:
     if hint and product.title.strip() and hint != product.title.strip():
         if product.title.strip().lower() in hint.lower():
             product = replace(product, title=hint)
-    # The shop's own 30-day low, read beside the price this page states.
-    prior = read_prior_price(html, product.price)
+    # The shop's own 30-day low, read only where it is printed beside this product's price.
+    prior = read_for(html, product)
     if prior is not None:
         product = replace(product, prior_price=prior)
     return product
@@ -196,12 +196,12 @@ async def enrich(product: Product, delay: float = 1.0) -> Product:
         updates["reference_price"] = stock.reference_price
     if product.prior_price is None:
         # A feed (Shopify JSON, GraphQL) never carries the printed 30-day low, so the page is
-        # where it is read. It belongs to the price that page states, which may not be the
-        # price this product carries once it is priced for one size.
+        # where it is read. It counts only beside one of this product's own prices, which
+        # the page and the feed both state; `for_price` records which one.
         page = parse_ldjson_product(html, product.url, product.category) or parse_html_product(
             html, product.url, product.category
         )
-        prior = read_prior_price(html, page.price) if page is not None else None
+        prior = read_for(html, product, *([page] if page is not None else []))
         if prior is not None:
             updates["prior_price"] = prior
     if not updates:
