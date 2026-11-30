@@ -230,10 +230,29 @@ def test_a_date_just_before_a_size_word_stays_a_date(message, item, deadline):
     assert (need.item, need.size, need.deadline) == (item, "42", deadline)
 
 
-def test_text_cut_out_of_a_need_never_joins_its_neighbours_into_a_date():
-    need = parse("need kids boots under 25 size 30 Dec 20", TODAY).need
+@pytest.mark.parametrize(
+    ("message", "item", "size"),
+    [
+        ("нужен свитер к 1.5. размера M/L", "свитер", "M/L"),
+        ("vajag zābakus uz 1.5. izmērā 42/43", "zābakus uz", "42/43"),
+    ],
+)
+def test_a_date_before_a_size_word_loses_to_any_size_after_it(message, item, size):
+    need = parse(message, TODAY).need
 
-    assert (need.item, need.size, need.max_price, need.deadline) == ("kids boots", "30", 25.0, "2026-12-20")
+    assert (need.item, need.size, need.deadline) == (item, size, "2027-05-01")
+
+
+def test_a_price_and_a_date_around_a_size_word_save_no_size():
+    need = parse("need boots under 20 size 15 Dec", TODAY).need
+
+    assert (need.item, need.size, need.max_price, need.deadline) == ("boots size", "", 20.0, "2026-12-15")
+
+
+def test_text_cut_out_of_a_need_never_joins_its_neighbours_into_a_date():
+    need = parse("need boots 2 size 42 Dec 20", TODAY).need
+
+    assert (need.item, need.size, need.deadline) == ("boots 2", "42", "2026-12-20")
 
 
 @pytest.mark.parametrize(
