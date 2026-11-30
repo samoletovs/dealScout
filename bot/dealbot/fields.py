@@ -19,7 +19,11 @@ _LETTER_SIZE = re.compile(r"^(?:\d?x{0,4}[sl]|m)(?:[-/](?:\d?x{0,4}[sl]|m))?$")
 # Cyrillic letters that look like the Latin size letters people mean.
 _LOOKALIKE = str.maketrans({"м": "m", "М": "M", "х": "x", "Х": "X", "ѕ": "s", "Ѕ": "S"})
 _SIZE_SYSTEMS = {"eu", "uk", "us", "it", "fr", "de", "int", "w", "l"}
-_STRAY_COMMA = re.compile(r"(?<!\d),|,(?!\d)")
+# A decimal comma carries one digit (37,5). "42,43" is two sizes written as a list.
+_STRAY_COMMA = re.compile(r"(?<!\d),|,(?!\d(?!\d))")
+_LEADING_NUMBER = re.compile(r"(?:(?:eu|uk|us|it|fr|w) ?)?(\d{1,3})(?![\dx])")
+# Neighbouring sizes sit within this many units (42/43, 50/52, 128/134); a size and a price don't.
+NEIGHBOURING_SIZES = 6
 
 
 def _size_token(token: str) -> bool:
@@ -47,6 +51,30 @@ def clean_size(value: str) -> str | None:
     if _STRAY_COMMA.search(text) or not all(_size_token(word) for word in text.split()):
         return None
     return text
+
+
+def _size_kind(size: str) -> int | str | None:
+    """'letters' for M or 3XL, the leading number for 42, EU 50 or W32 L34, else None."""
+    folded = size.casefold()
+    if _LETTER_SIZE.fullmatch(folded.replace(" ", "")):
+        return "letters"
+    number = _LEADING_NUMBER.match(folded)
+    return int(number.group(1)) if number else None
+
+
+def alternative_sizes(first: str, second: str) -> bool:
+    """Whether two sizes read as a choice between them ("M or L", "50, 52").
+
+    Both must be sizes of the same kind: two letter sizes, or two numbers close enough to be
+    neighbouring sizes. "42, 80" is a size and a price; "42, 2 pairs" is a size and a count.
+    """
+    a, b = clean_size(first), clean_size(second)
+    if a is None or b is None:
+        return False
+    kind_a, kind_b = _size_kind(a), _size_kind(b)
+    if isinstance(kind_a, int) and isinstance(kind_b, int):
+        return abs(kind_a - kind_b) <= NEIGHBOURING_SIZES
+    return kind_a == kind_b == "letters"
 
 
 # ── prices ─────────────────────────────────────────────────────────
