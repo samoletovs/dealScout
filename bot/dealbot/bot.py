@@ -412,7 +412,8 @@ class Bot:
         host = (urlsplit(url).hostname or "").removeprefix("www.")
         await self._send(chat_id, t(language, "check_running", host=host))
         report = await check_page(self._fetcher_factory(), url)
-        logs.event("page_checked", ok=report.ok, reason=report.reason or "none", platform=report.platform or "none")
+        platform = (report.platform or "none").replace("+", "_").replace(" ", "_")
+        logs.event("page_checked", ok=report.ok, reason=report.reason or "none", platform=platform)
         if not report.ok:
             return t(language, "check_bad", reason=t(language, f"fail_{report.reason}"))
         lines = [

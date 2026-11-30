@@ -77,7 +77,7 @@ MAX_POINTS = 120
 MAX_PRICE_ROWS = 800  # per member; the least recently seen go first
 
 # Page failures the chat words, beyond the fetcher's own codes.
-NOT_RECOGNISED, NO_PRICES = "not_recognised", "no_prices"
+NOT_RECOGNISED, NO_PRICES, UNREADABLE = "not_recognised", "no_prices", "unreadable"
 # A garment worth remembering a price for: shown, or relevant and maybe cheaper later.
 _REMEMBER = {"", PRICE, NO_BAND, OVER_NEED, SIZE}
 
@@ -557,6 +557,9 @@ async def run_wardrobe(
             readings[url] = await read_watched_page(fetcher, url, state)
         except FetchError:
             break
+        except Exception as exc:  # noqa: BLE001 — one odd page must not cost everyone their run
+            logs.event("wardrobe_page_error", logging.ERROR, error=type(exc).__name__)
+            readings[url] = PageResult(url, reason=UNREADABLE)
     report.deferred = len(order) - len(readings)
     report.read = sum(r.ok for r in readings.values())
     report.failed = sum(not r.ok for r in readings.values())
@@ -567,33 +570,19 @@ async def run_wardrobe(
             if result is not None and _still_watching(store, member.chat_id, page.url):
                 await _record(store, telegram, member, number, result, moment, report)
 
-    await _enrich(fetcher, members, readings, rules, today, report)
+    try:
+        await _enrich(fetcher, members, readings, rules, today, report)
+    except Exception as exc:  # noqa: BLE001 — cards from the listings still go out
+        logs.event("wardrobe_enrich_error", logging.ERROR, error=type(exc).__name__)
 
     sender = CardSender(store, telegram, now=lambda: moment, default_language=default_language)
     for member in members:
         if store.member(member.chat_id) is None or store.profile(member.chat_id) is None:
             continue  # removed or forgotten while the run was reading
-        judged = _judge_all(member, readings, rules, today)
-        if judged and not member.person.sizes and not member.person.needs:
-            await _hint_once(store, telegram, member, moment)
-            continue
-        candidates = sorted(_memories(store, member, judged, rules, moment).values(), key=lambda c: c.order)
-        cards = [c for c in (card_for(candidate, member.profile) for candidate in candidates) if c]
-        report.cards += len(cards)
-        if not cards:
-            continue
-        language = member.profile.language
-        pages_read = sum(1 for p in member.profile.pages if (readings.get(p.url) or PageResult(p.url)).ok)
-        batch = Batch(
-            feed=FEED,
-            feed_label=t(language, "wardrobe_label"),
-            kind="private",
-            summary=t(language, "wardrobe_summary", shown=min(len(cards), MAX_CARDS), found=len(cards),
-                      pages=pages_read),
-            cards=tuple(cards[:MAX_CARDS]),
-        )
-        delivery = await sender.deliver(batch, recipients=[member.chat_id], origin="private")
-        report.sent += delivery.sent
+        try:
+            await _deliver(store, telegram, sender, member, readings, rules, moment, report)
+        except Exception as exc:  # noqa: BLE001 — one member's failure must not cost the other theirs
+            logs.event("wardrobe_member_error", logging.ERROR, error=type(exc).__name__)
     report.requests = fetcher.requests
     logs.event(
         "wardrobe_run", members=report.members, pages=report.pages, read=report.read,
@@ -601,6 +590,35 @@ async def run_wardrobe(
         enriched=report.enriched, cards=report.cards, sent=report.sent, requests=report.requests,
     )
     return report
+
+
+async def _deliver(
+    store: Store, telegram: Telegram, sender: CardSender, member: _Member,
+    readings: dict[str, PageResult], rules: Rules, moment: datetime, report: RunReport,
+) -> None:
+    """Judge one member's pages, update their price memory and send their cards."""
+    today = moment.date()
+    judged = _judge_all(member, readings, rules, today)
+    if judged and not member.person.sizes and not member.person.needs:
+        await _hint_once(store, telegram, member, moment)
+        return
+    candidates = sorted(_memories(store, member, judged, rules, moment).values(), key=lambda c: c.order)
+    cards = [c for c in (card_for(candidate, member.profile) for candidate in candidates) if c]
+    report.cards += len(cards)
+    if not cards:
+        return
+    language = member.profile.language
+    pages_read = sum(1 for p in member.profile.pages if (readings.get(p.url) or PageResult(p.url)).ok)
+    batch = Batch(
+        feed=FEED,
+        feed_label=t(language, "wardrobe_label"),
+        kind="private",
+        summary=t(language, "wardrobe_summary", shown=min(len(cards), MAX_CARDS), found=len(cards),
+                  pages=pages_read),
+        cards=tuple(cards[:MAX_CARDS]),
+    )
+    delivery = await sender.deliver(batch, recipients=[member.chat_id], origin="private")
+    report.sent += delivery.sent
 
 
 _HINT_KEY = "member-hint"
@@ -656,6 +674,9 @@ async def check_page(fetcher: GuardedFetcher, url: str) -> CheckReport:
         result = await read_watched_page(fetcher, url)
     except FetchError as exc:
         return CheckReport(False, exc.reason)
+    except Exception as exc:  # noqa: BLE001 — the chat gets an answer, the log gets the type
+        logs.event("check_page_error", logging.ERROR, error=type(exc).__name__)
+        return CheckReport(False, UNREADABLE)
     reading = result.reading
     if not result.ok or reading is None:
         return CheckReport(False, result.reason or NOT_RECOGNISED, reading.platform if reading else "")
@@ -667,7 +688,7 @@ async def check_page(fetcher: GuardedFetcher, url: str) -> CheckReport:
         try:
             page = await fetcher.get(sample.url)
             on_page = bool(enrich(sample, page.text).materials)
-        except FetchError:
+        except Exception:  # noqa: BLE001 — "could not be checked" is the honest answer
             on_page = None
     return CheckReport(
         True, platform=reading.platform, currency=reading.currency or "?", products=len(products),

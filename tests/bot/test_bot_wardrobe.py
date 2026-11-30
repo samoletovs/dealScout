@@ -386,3 +386,24 @@ def test_pages_shows_each_pages_last_read(store, telegram, settings, clock):
     lines = telegram.last(WIFE).splitlines()
     assert "   ✅ прочитана 30.11.2026 · товаров: 2" in lines
     assert "   ⚠️ robots.txt сайта запрещает автоматическое чтение" in lines
+
+
+def test_one_page_that_breaks_the_reader_does_not_cost_anyone_their_run(store, telegram, clock, monkeypatch):
+    import dealbot.wardroberun as wardroberun
+
+    real = wardroberun.read_page
+
+    def fragile(body, url, currency=""):
+        if "eu-shop" in url:
+            raise RecursionError("odd markup")
+        return real(body, url, currency)
+
+    monkeypatch.setattr(wardroberun, "read_page", fragile)
+    _household(store)
+
+    report = _run(store, telegram, clock, _web())
+
+    assert "Qbrand Merino Crew" in _cards(telegram, OWNER)
+    assert report.failed == 2
+    assert "⚠️ I couldn't read page 3 (eu-shop.example.com): I could not make sense of the page's content." in \
+        "\n".join(telegram.texts(OWNER))
