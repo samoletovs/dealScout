@@ -71,7 +71,7 @@ def data_branch(tmp_path: Path) -> Path:
     _git(repo, "init", "-q", "-b", "price-history")
     seen: list[Observation] = []
     for chunk in range(6):
-        seen += _observations(date(2026, 10, 1) + timedelta(days=chunk * 10), 10, size="37.33")
+        seen += _observations(date(2026, 10, 1) + timedelta(days=chunk * 10), 10, size="44.5")
         kept = [o for o in seen if chunk < 5 or o.at.month == 11]
         rewrite_dir({o.url: [p for p in kept if p.url == o.url] for o in kept}, repo / "prices")
         _git(repo, "add", "-A", "prices")
@@ -197,7 +197,7 @@ def test_the_journal_should_never_publish_the_sizes_a_hunt_asked_for(
         p.read_text(encoding="utf-8") for p in (data_branch / "journal").rglob("*") if p.is_file()
     ]
 
-    assert written and not any("37.33" in text or '"size"' in text for text in written)
+    assert written and not any("44.5" in text or '"size"' in text for text in written)
 
 
 def test_closed_months_should_end_with_the_last_month_that_has_ended() -> None:
