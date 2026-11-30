@@ -147,6 +147,22 @@ def test_a_series_catching_up_on_a_counted_cut_should_not_count_it_again() -> No
     assert [(d.day, d.cuts) for d in shop_days(rows)] == [(date(2026, 9, 3), 1)]
 
 
+def test_a_cut_on_the_own_size_price_should_count_when_the_listing_read_is_stale() -> None:
+    # Read at a size's own price on most runs and at the listing price only now and then.
+    # On 10 Sep the listing read of 1 Sep predates the cut counted on 5 Sep, so the day's
+    # new markdown is read on the own-size price, against its read of 9 Sep.
+    rows = (
+        [_row(0, 100.0)]
+        + [_row(d, 120.0 if d < 4 else 108.0, basis=SIZE) for d in range(9)]
+        + [_row(9, 72.0), _row(9, 86.0, basis=SIZE)]
+    )
+
+    assert [(d.day, d.cuts, d.median_cut_pct) for d in shop_days(rows)] == [
+        (date(2026, 9, 5), 1, 10.0),
+        (date(2026, 9, 10), 1, 20.4),  # €108 to €86, not the stale listing read's €100 to €72
+    ]
+
+
 def test_a_listing_should_be_compared_once_and_on_one_basis_in_a_sale_window() -> None:
     window = SaleWindow("sale", date(2026, 9, 20), date(2026, 9, 21), date(2026, 9, 15))
     both = (
