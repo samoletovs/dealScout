@@ -101,7 +101,11 @@ def classify(
     except (TypeError, ValueError):
         prior_price = None
 
-    if prior_price and prior_price > 0:
+    # A size's own price and a listing's price are different measurements: a listing that
+    # prices sizes separately quotes its cheapest size, so going from one to the other is
+    # not a price change. Ledger entries from before the distinction were listing prices.
+    same_basis = bool(previous.get("size_priced")) == bool(product.priced_size)
+    if prior_price and prior_price > 0 and same_basis:
         drop = (prior_price - product.price) / prior_price * 100.0
         if drop >= min_drop_pct:
             return Change(product, "price-drop", prior_price)
@@ -139,6 +143,7 @@ def record(
                 "source": product.source,
                 "best_price": best,
                 "in_stock": in_stock(product, wanted_sizes),
+                "size_priced": bool(product.priced_size),
                 "last_seen": stamp,
             }
         )

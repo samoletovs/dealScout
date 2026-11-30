@@ -70,6 +70,25 @@ def test_should_stay_quiet_about_a_trivial_price_wobble():
     assert change.is_news is False
 
 
+def test_a_listing_price_after_a_size_price_should_not_read_as_a_price_drop():
+    # Last run read EU 37's own €89.95 off the product page; this run the page was not
+    # re-read, so only the listing's cheapest-size €44.95 is known. EU 37 did not get cheaper.
+    sized = _product(price=89.95, priced_size="37")
+    state = record({}, [sized], ("37",), now=NOW)
+
+    change = classify(_product(price=44.95), state, min_drop_pct=5.0)
+
+    assert change.kind != "price-drop"
+
+
+def test_a_size_price_should_still_report_its_own_drop():
+    state = record({}, [_product(price=95.0, priced_size="37")], ("37",), now=NOW)
+
+    change = classify(_product(price=70.0, priced_size="37"), state, min_drop_pct=5.0)
+
+    assert change.kind == "price-drop"
+
+
 def test_should_report_a_wanted_size_coming_back_into_stock():
     state = {URL: {"price": 65.0, "in_stock": False}}
     assert classify(_product(), state, wanted_sizes=("37", "37.5")).kind == "back-in-stock"
