@@ -327,9 +327,24 @@ def test_an_adult_signature_elite_should_not_pool_with_junior_boots_in_the_price
 
 
 def test_an_accented_signature_name_should_not_give_an_adult_takedown_a_junior_fit():
-    attrs = attrs_from_title("Nike Mercurial Vapor 16 Academy Vinícius Júnior FG", "football_boots")
+    # The vocabulary's "jr" fires here, so the accented name has to be removed as written.
+    attrs = attrs_from_title("Nike Mercurial Vapor 16 Academy Vinícius Jr FG", "football_boots")
 
     assert "fit" not in attrs
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        # sportsdirect.lv writes the audience last, in words the vocabulary does not know.
+        "Nike Mercurial Vapor 16 Club Vini Jr Juniors Firm Ground Football Boots",
+        "Nike Mercurial Vapor 16 Elite Vini Jr Juniors FG",
+        "Nike Mercurial Vapor 16 Academy Vini Jr. (GS) FG/MG",
+        "Nike Tiempo Legend 10 Club Kids of Immigrants Juniors FG",
+    ],
+)
+def test_a_junior_word_only_the_catalogue_knows_should_keep_the_junior_fit(title):
+    assert attrs_from_title(title, "football_boots")["fit"] == "junior"
 
 
 def test_a_config_s_own_junior_word_should_survive_the_false_friend_check():
