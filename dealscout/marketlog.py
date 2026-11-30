@@ -626,11 +626,14 @@ class RollupWrite:
 def write_rollups(directory: Path, rows: Sequence[Rollup], *, rebuild: bool = False) -> RollupWrite:
     """Write one ``YYYY-MM.jsonl`` per month, never replacing a month with less data.
 
-    Rollups are the durable record, so a rewrite may only add to them. If this run holds
-    fewer daily prices for a month than the stored file, the stored file is kept and the
-    month is reported in ``kept``. That happens when the run could not see the whole
-    history, for example after the data branch was squashed. ``rebuild`` overrides the
-    guard, for a deliberate recomputation after a fix.
+    Rollups are the durable record, so a rewrite may only add to them. A stored month is
+    replaced only if this run *covers* every stored (boot, shop) row: the row is present,
+    starts no later, ends no earlier and holds no fewer days or daily prices. Otherwise
+    the stored file is kept and the month is reported in ``kept``. That happens when the
+    run could not see the whole history, for example after the data branch was squashed
+    or on a ``--no-history`` run. In the open month, new days could otherwise outweigh
+    early days the run no longer sees. ``rebuild`` overrides the guard, for a deliberate
+    recomputation after a fix.
     """
     directory.mkdir(parents=True, exist_ok=True)
     by_month: dict[str, list[Rollup]] = {}
@@ -641,14 +644,18 @@ def write_rollups(directory: Path, rows: Sequence[Rollup], *, rebuild: bool = Fa
     for month, month_rows in sorted(by_month.items()):
         path = directory / f"{month}.jsonl"
         if path.exists() and not rebuild:
-            stored = sum(r.count for r in load_rollups_file(path))
-            fresh = sum(r.count for r in month_rows)
-            if fresh < stored:
+            fresh = {(r.key, r.shop): r for r in month_rows}
+            thinner = [
+                stored
+                for stored in load_rollups_file(path)
+                if not _covers(fresh.get((stored.key, stored.shop)), stored)
+            ]
+            if thinner:
                 logger.warning(
-                    "rollups %s: this run holds %d daily price(s), the stored file %d; keeping it",
+                    "rollups %s: this run holds less data than the stored file for %d "
+                    "(boot, shop) row(s); keeping the stored month",
                     month,
-                    fresh,
-                    stored,
+                    len(thinner),
                 )
                 kept.append(month)
                 continue
@@ -658,6 +665,17 @@ def write_rollups(directory: Path, rows: Sequence[Rollup], *, rebuild: bool = Fa
         write_atomic(path, body)
         written.append(month)
     return RollupWrite(tuple(written), tuple(kept))
+
+
+def _covers(fresh: Rollup | None, stored: Rollup) -> bool:
+    """True when a freshly computed rollup holds at least everything the stored one did."""
+    return (
+        fresh is not None
+        and fresh.first_day <= stored.first_day
+        and fresh.last_day >= stored.last_day
+        and fresh.days >= stored.days
+        and fresh.count >= stored.count
+    )
 
 
 def write_atomic(path: Path, text: str) -> None:

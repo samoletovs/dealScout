@@ -102,6 +102,16 @@ def test_an_older_rollups_low_should_still_be_the_low_to_beat() -> None:
     assert (low.previous_low, low.previous_low_day) == (100.0, None)
 
 
+def test_prior_history_should_count_a_day_seen_at_several_shops_once() -> None:
+    shops = ["a", "b", "c", "d", "e"]
+    old = rollups([_row(date(2026, 6, d), 150.0, url=s, shop=s) for d in (1, 2) for s in shops])
+
+    prior = prior_from_rollups(old, START)
+
+    assert prior[SUPERFLY_10] == (150.0, 2)
+    assert new_lows(_series([120.0]), prior=prior) == []  # two days of history, not ten
+
+
 # ----------------------------------------------------------------------- in-size stock
 
 
@@ -274,8 +284,5 @@ def test_lesson_should_compare_with_the_same_month_last_year_when_the_record_has
     with_record = render_lesson("2026-11", this_year, rollups(last_year + this_year), BOOTS)
 
     assert "Not in the record yet" in without
-    row = (
-        "| all brands · adult flagship · superseded generation "
-        "| €180 (n=900) | €150 (n=900) |"
-    )
+    row = "| all brands · adult flagship · superseded generation | €180 (n=900) | €150 (n=900) |"
     assert row in with_record, with_record
