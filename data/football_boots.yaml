@@ -221,6 +221,9 @@ brands:
               name: Hypervenom 4
               status: rumoured
               expected: "2027-05"
+              # As recorded by the 2026-11-29 research from a search snippet; the page was
+              # not fetched, and the unusual path is unverified. Re-source it before
+              # treating the date as settled.
               source: https://www.footyheadlines.com/2214853695/exclusive-reborn-nike-hypervenom-boots-called-nike-hypervenom-2027-hypervenom-4-high-cut-low-cut-launch-early-may-2027.html
           - gen: 2
             patterns: [phantom gx 2, phantom gx2]
@@ -373,6 +376,10 @@ brands:
         generations:
           # No successor: only colourway packs have leaked (1 Dec 2026, Jan 2027), and a
           # pack is not a generation, so it must never say the current F50 will clear.
+          # KNOWN GAP (2026-11 refresh): the F50 Hyperfast launched 7 May 2026 and is not
+          # modelled as its own generation, so it reads as this entry, year 2024. Splitting
+          # it would label every plain "F50 Elite" title, the way many shops list the
+          # current boot, as the superseded 2024 one. Revisit at the next refresh.
           - patterns: [f50]
             year: 2024
             launch_rrp_eur: 270

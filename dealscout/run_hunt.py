@@ -50,7 +50,7 @@ from .pricehistory import (
 )
 from .scout import scout
 from .spec import merge_vocab
-from .successors import SuccessorWatch
+from .successors import SuccessorWatch, successors_path
 
 logging.basicConfig(
     level=logging.INFO,
@@ -173,7 +173,7 @@ async def run(
     monitor_conf = config.get("monitor") or {}
     state_path = Path(monitor_conf.get("state_path") or DEFAULT_STATE_PATH)
     state = load_state(state_path)
-    watch = SuccessorWatch.load(state_path)
+    watch = SuccessorWatch.load(successors_path(config))
     limits = HistoryConfig.from_config(config)
     history = load_history_dir(limits.dir, limits.path)
 

@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 import dealscout.run_hunt as run_hunt
+import dealscout.run_shortlist as run_shortlist
 from dealscout.catalogue import classify
 from dealscout.collector.shopify import parse_shopify_products
 from dealscout.models import Change, Hunt, Product, Verdict
@@ -72,7 +73,7 @@ def _boot(title: str, **overrides) -> Product:
 
 
 def _watch(tmp_path: Path, now: datetime = NOW) -> SuccessorWatch:
-    return SuccessorWatch.load(tmp_path / "state" / "hunts.json", now=now)
+    return SuccessorWatch.load(tmp_path / "state" / "successors.json", now=now)
 
 
 def _seen_predator_27(tmp_path: Path) -> SuccessorWatch:
@@ -218,6 +219,13 @@ def test_nothing_the_watch_keeps_or_reports_should_carry_a_size(tmp_path):
 # -------------------------------------------------------- end to end, through run_hunt.run
 
 
+def _durable(monkeypatch, tmp_path) -> Path:
+    """The ledger where the workflows put it: on the checked-out price-history branch."""
+    ledger = tmp_path / "price-history" / "successors.json"
+    monkeypatch.setenv("DEALSCOUT_SUCCESSORS_PATH", str(ledger))
+    return ledger
+
+
 def _drive(monkeypatch, tmp_path, outbox: list, deliver: bool = True):
     """Run the hunt entrypoint against the fixture listing, with nothing worth buying."""
 
@@ -244,6 +252,7 @@ def _drive(monkeypatch, tmp_path, outbox: list, deliver: bool = True):
 
 def test_a_new_generation_should_be_emailed_once_and_only_once(monkeypatch, tmp_path):
     outbox: list = []
+    ledger = _durable(monkeypatch, tmp_path)
 
     _drive(monkeypatch, tmp_path, outbox)
     _drive(monkeypatch, tmp_path, outbox)
@@ -251,10 +260,12 @@ def test_a_new_generation_should_be_emailed_once_and_only_once(monkeypatch, tmp_
     ((subject, body),) = outbox
     assert subject == "dealScout: new generation sighted: Predator 27"
     assert body.count("🆕") == 1
+    assert list(json.loads(ledger.read_text(encoding="utf-8"))) == ["adidas/predator/27"]
 
 
 def test_an_undelivered_sighting_should_be_raised_again_next_run(monkeypatch, tmp_path):
     outbox: list = []
+    _durable(monkeypatch, tmp_path)
 
     with pytest.raises(run_hunt.EmailNotDelivered):
         _drive(monkeypatch, tmp_path, outbox, deliver=False)
@@ -262,3 +273,41 @@ def test_an_undelivered_sighting_should_be_raised_again_next_run(monkeypatch, tm
 
     ((subject, _),) = outbox
     assert "Predator 27" in subject
+
+
+def test_the_shortlist_should_word_by_the_ledger_and_never_write_it(monkeypatch, tmp_path):
+    ledger = _durable(monkeypatch, tmp_path)
+    watch = SuccessorWatch.load(ledger, now=NOW)
+    watch.sight(_listing(), CATEGORY)
+    before = watch.save().read_bytes()
+    boot = _boot(
+        "adidas Predator 26 Elite FG",
+        brand="adidas",
+        sizes=frozenset({"37.33"}),
+        sizes_known=True,
+    )
+    bodies: list[str] = []
+
+    async def _scout(*_a, **_kw):
+        return [boot]
+
+    async def _no_feedback():
+        return []
+
+    async def _send(_subject, body):
+        bodies.append(body)
+        return True
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(run_shortlist, "scout", _scout)
+    monkeypatch.setattr(run_shortlist, "load_config", lambda _p: {"scrape": {"delay_seconds": 0}})
+    monkeypatch.setattr(run_shortlist, "config_path", lambda: Path("config.example.yaml"))
+    monkeypatch.setattr(run_shortlist, "load_hunts", lambda _c, _o="": [HUNT])
+    monkeypatch.setattr(run_shortlist, "read_feedback", _no_feedback)
+    monkeypatch.setattr(run_shortlist, "send_email", _send)
+
+    assert asyncio.run(run_shortlist.main([])) == 0
+
+    (body,) = bodies
+    assert "superseded generation (2026) — successor Predator 27 seen 3 Dec 2026" in body
+    assert ledger.read_bytes() == before
