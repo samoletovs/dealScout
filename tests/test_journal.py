@@ -124,6 +124,47 @@ def test_a_shop_starting_to_price_sizes_should_not_read_as_a_price_change() -> N
     assert new_lows(stopped) == []
 
 
+def test_a_listing_read_on_both_bases_should_count_once_a_day() -> None:
+    # A shop that publishes per-size prices on its product pages gives a re-read listing
+    # both a listing price and a size's own price on one day. One cut, not two.
+    rows = []
+    for i in range(10):
+        rows += _series([100.0, 80.0], url=f"u{i}") + _series([120.0, 96.0], url=f"u{i}", basis=SIZE)
+
+    [day] = shop_days(rows)
+
+    assert (day.listed, day.cuts) == (10, 10)
+
+
+def test_a_series_catching_up_on_a_counted_cut_should_not_count_it_again() -> None:
+    # The listing price shows the cut on 3 Sep. The own-size price, read only on 1 and
+    # 5 Sep, shows the same cut on 5 Sep: it is the same markdown, seen late.
+    rows = _series([100.0, 100.0, 80.0, 80.0]) + [
+        _row(0, 120.0, basis=SIZE),
+        _row(4, 96.0, basis=SIZE),
+    ]
+
+    assert [(d.day, d.cuts) for d in shop_days(rows)] == [(date(2026, 9, 3), 1)]
+
+
+def test_a_listing_should_be_compared_once_and_on_one_basis_in_a_sale_window() -> None:
+    window = SaleWindow("sale", date(2026, 9, 20), date(2026, 9, 21), date(2026, 9, 15))
+    both = (
+        _series([100.0] * 12, url="both")
+        + [_row(date(2026, 9, 20), 100.0, url="both")]
+        + _series([120.0] * 12, url="both", basis=SIZE)
+        + [_row(date(2026, 9, 20), 100.0, url="both", basis=SIZE)]
+    )
+    # Listing prices before the sale, only a size's own price during it: nothing to compare.
+    switched = _series([100.0] * 12, url="switched") + [
+        _row(date(2026, 9, 20), 130.0, url="switched", basis=SIZE)
+    ]
+
+    result = compare_window(both + switched, window)
+
+    assert (result.compared, result.same, result.new_low) == (1, 1, 0)
+
+
 def test_stock_should_flip_across_a_change_of_price_basis() -> None:
     rows = [_row(0, 100.0, stock=True), _row(1, 130.0, stock=False, basis=SIZE)]
 

@@ -232,7 +232,8 @@ class Harvest:
 def harvest(data_dir: Path, shards: str = "prices", *, use_history: bool = True) -> Harvest:
     """Read every observation ever written to ``data_dir/shards``.
 
-    Two sources, merged and de-duplicated on ``(url, at, source)``:
+    Two sources, merged and de-duplicated on the sighting (listing, moment, source, price
+    basis and size):
 
     * the working tree, which is the current, pruned log;
     * with ``use_history``, every line any commit ever *added* under ``shards/``, which
@@ -243,7 +244,7 @@ def harvest(data_dir: Path, shards: str = "prices", *, use_history: bool = True)
     raises :class:`HistoryUnavailable`: its history looks complete and is not, which is
     exactly the silent loss this function exists to prevent.
     """
-    seen: dict[tuple[str, str, str], Observation] = {}
+    seen: dict[tuple[str, str, str, bool, str], Observation] = {}
     for points in load_history_dir(data_dir / shards, legacy_path=None).values():
         for observation in points:
             seen.setdefault(_identity(observation), observation)
@@ -282,8 +283,14 @@ def harvest(data_dir: Path, shards: str = "prices", *, use_history: bool = True)
     return Harvest(observations, from_history, commits, skipped)
 
 
-def _identity(observation: Observation) -> tuple[str, str, str]:
-    return (observation.url, observation.at.isoformat(), observation.source)
+def _identity(observation: Observation) -> tuple[str, str, str, bool, str]:
+    return (
+        observation.url,
+        observation.at.isoformat(),
+        observation.source,
+        observation.size_priced,
+        observation.size,
+    )
 
 
 def _parse_line(raw: str) -> Observation | None:

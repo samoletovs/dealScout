@@ -210,6 +210,21 @@ def test_harvest_should_read_only_the_tree_of_a_folder_that_is_not_a_checkout(
     assert [o.price for o in result.observations] == [150.0]
 
 
+def test_harvest_should_keep_one_listings_two_price_bases_from_the_same_run(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "copied"
+    (folder / "prices").mkdir(parents=True)
+    lines = [_obs(1, 150.0), _obs(1, 150.0, size="44.5", size_priced=True)]
+    (folder / "prices" / "2026-11.jsonl").write_text(
+        "".join(o.to_json() + "\n" for o in lines), encoding="utf-8"
+    )
+
+    result = harvest(folder)
+
+    assert sorted(o.size_priced for o in result.observations) == [False, True]
+
+
 def test_parse_log_should_return_only_added_observations_and_count_commits() -> None:
     added = _obs(2, 140.0).to_json()
     log = [

@@ -293,10 +293,10 @@ def test_prune_should_cap_each_listing_rather_than_the_boot_that_pools_them():
         )
     }
 
-    kept = prune(history, keep_days=180, max_points=50, now=NOW)
+    kept = prune(history, keep_days=180, max_points=30, now=NOW)
 
-    assert len(kept[boot]) == 120
-    assert kept[boot][0].at == NOW - timedelta(days=39)
+    assert len(kept[boot]) == 90  # thirty a listing, not thirty for the whole boot
+    assert kept[boot][0].at == NOW - timedelta(days=29)
 
 
 def test_configured_retention_should_keep_180_days_of_a_listing_seen_at_every_run():
@@ -457,6 +457,26 @@ def test_observe_should_not_let_a_listing_price_displace_a_sizes_own_price():
     )
 
     assert sorted((o.size_priced, o.price) for o in observations) == [(False, 80.0), (True, 120.0)]
+
+
+def test_the_next_run_should_read_back_both_sightings_observe_kept(tmp_path):
+    # A size's own price and a sibling colourway's listing price often cost the same. Both
+    # are logged, so the next run's load must not collapse them into one and prune the
+    # other from the log for good.
+    boot = "adidas/predator//adult-flagship/adult"
+    in_size = _product(url=f"{URL}-black", price=90.0, priced_size="37.33")
+    listing = _product(url=f"{URL}-white", price=90.0)
+    append_dir(
+        observe([in_size, listing], ("37.33",), now=NOW, identify=_identify(boot, "37.33")),
+        tmp_path,
+    )
+
+    history = load_history_dir(tmp_path, legacy_path=None)
+
+    assert sorted((o.url, o.size_priced) for o in history[boot]) == [
+        (f"{URL}-black", True),
+        (f"{URL}-white", False),
+    ]
 
 
 def test_the_same_boot_at_two_retailers_should_share_one_price_history(tmp_path):
