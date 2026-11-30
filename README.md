@@ -56,54 +56,36 @@ hunted, and publishes readable per-size stock. Check a candidate before adding i
 python -m dealscout.qualify www.example.com /collections/boots-sale
 ```
 
-### Google is weekly discovery, not the stock monitor
+### Google discovery is retired
 
-Google Shopping has not produced useful deals for the owner so far. It is a
-low-priority experiment, not the primary source. Direct retailer checks still
-run twice daily; the shortlist remains weekly and available on demand.
+Paid Google Shopping discovery (SerpApi) was **retired on 2026-11-30** by the owner's
+decision: it was not bringing value. Its nine weekly refreshes, from 3 October to
+28 November 2026, made 108 paid searches. They returned 3,928 results and **0**
+merchant links. Google answers with its own search and product pages, which this tool
+discards rather than paying again to resolve them. The review is recorded in
+[`SOURCES.md`](SOURCES.md) ("2026-11-30 — Google discovery retired").
 
-Only [`serpapi.yml`](.github/workflows/serpapi.yml) receives `SERPAPI_KEY`. Each
-Saturday it refreshes the general Shopping queries and enabled hunt queries,
-deduplicated across both sets. With the current two six-query sets this requests
-48-60 searches in a four/five-week month, rather than roughly 570.
+- `serpapi.enabled: false` in the config switches discovery off for every consumer.
+  Hunts and shortlists read no discovery cache. Direct retailer checks are unaffected:
+  hunts still run twice daily, and the shortlist runs weekly and on demand.
+- [`serpapi.yml`](.github/workflows/serpapi.yml) has no schedule. A manual run with
+  discovery off makes no paid request and fails, so it cannot pass for a quiet week.
+- The code (`discovery.py`, `serpsearch.py`, `run_serpapi.py`) stays, dormant and
+  tested, so the decision can be reversed. A revival needs a new owner decision
+  recorded in `SOURCES.md`, `serpapi.enabled: true`, the `SERPAPI_KEY` secret and the
+  schedule restored. Until the merchant-link problem is solved it would still find
+  nothing. Its budget rules are in [`AGENTS.md`](AGENTS.md) ("Paid discovery
+  contract"); the full operating notes it ran under came with
+  [#84](https://github.com/samoletovs/dealScout/pull/84) and remain in this file's history.
+- The last discovery state stays at `price-history/discovery/state.json` on the
+  `price-history` data branch, as evidence.
 
-- `serpapi.enabled: false` disables discovery everywhere, including hunts and
-  shortlists; direct sources continue.
-- `cycle_budget: 60` caps attempted searches by the **provider's renewal date**,
-  including failures that may already have cost a credit.
-- `account_reserve: 50` stops this project before it spends the shared account's
-  last 50 credits. Other applications must enforce their own budgets; this is
-  not a distributed lock on their requests.
-- `max_searches_per_refresh: 12` bounds even a manually triggered refresh.
-- The free Account API is checked before spending and after each search. Quota
-  exhaustion produces an explicit **Paused** status; network/API failures
-  produce **Failed** and a nonzero job exit, not "nothing on sale."
-- Cached links expire after eight days. Hunts/shortlists fetch live retailer
-  evidence from at most `scrape.link_budget` cached links per hunt: yesterday's
-  Google price or stock is never treated as today's observation.
-- Google-only search/product links are discarded, not mistaken for merchant
-  pages or resolved with more paid requests. Only canonical direct merchant
-  links are retained; query text and tracking/token parameters are not stored.
-  A successful query with no usable merchant links is still billable.
+### The newsletter digest is paused
 
-Discovery cache and attempt reservations live at
-`price-history/discovery/state.json` on the existing `price-history` data branch.
-All three workflows serialize data writers and save reservations even after a
-failed refresh. Missing checkout/corrupt state fails closed. Do not delete/reset
-that state to recover quota; wait for the account's renewal. A forced termination
-before the data-branch push can still lose that run's unpublished reservations;
-the account reserve is checked independently on the next run.
-
-Normal runs and `scan()` are cache-only even if a local key is present. To refresh
-intentionally without email:
-
-```bash
-python -m dealscout.run_serpapi --no-email
-```
-
-The job summary and `out/discovery-status.md` distinguish cached, disabled,
-paused and failed discovery. Cached-only reruns do not resend Shopping emails.
-See [the source priorities](SOURCES.md) for the non-Google direction.
+[`digest.yml`](.github/workflows/digest.yml) runs only when started by hand. No
+newsletter mailbox is configured, and brand favourites are moving to a household chat
+bot. Without the `DEALSCOUT_IMAP_*` secrets the digest now fails instead of reporting
+success after reading nothing. Restore its schedule once a mailbox is configured.
 
 ## Roadmap
 

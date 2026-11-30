@@ -53,20 +53,14 @@ def test_only_the_weekly_discovery_workflow_should_reference_the_serpapi_key() -
     assert _expression(refresh["env"]["SERPAPI_KEY"]) == "secrets.SERPAPI_KEY"
 
 
-def test_discovery_should_have_only_one_weekly_scheduled_refresh() -> None:
+def test_retired_discovery_should_run_only_when_a_person_dispatches_it() -> None:
+    # Retired on 2026-11-30 (SOURCES.md). A schedule, push or PR trigger here would
+    # resume spending credits without anyone deciding to.
     workflow = _workflow("serpapi.yml")
     triggers = workflow.get("on", workflow.get(True))
+
     assert isinstance(triggers, dict)
-    schedules = triggers["schedule"]
-    assert len(schedules) == 1
-
-    minute, hour, day, month, weekday = schedules[0]["cron"].split()
-
-    assert minute.isdigit() and 0 <= int(minute) < 60
-    assert hour.isdigit() and 0 <= int(hour) < 24
-    assert day == "*" and month == "*"
-    assert weekday.lower() in {"0", "1", "2", "3", "4", "5", "6", "7", "sun", "mon", "tue", "wed", "thu", "fri", "sat"}
-    assert "workflow_dispatch" in triggers
+    assert set(triggers) == {"workflow_dispatch"}
 
 
 @pytest.mark.parametrize("name", ["hunt.yml", "shortlist.yml"])

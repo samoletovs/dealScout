@@ -329,6 +329,9 @@ free-text search, which is exactly why discovery has to come from the sitemap.
 
 ## 2026-09-13 — priorities after the Google review
 
+> **Outcome, 2026-11-30:** paid discovery was retired. The stop-rule review below is
+> recorded in "2026-11-30 — Google discovery retired" at the end of this file.
+
 **Owner feedback: Google Shopping has produced no valuable deals.** Weekly SerpApi
 discovery is approved only as a low-priority, bounded experiment, not the primary source.
 This is a code/documentation review, not a fresh retailer survey: the historical prices
@@ -405,3 +408,39 @@ refreshes are skipped or fail:
 At that review, recommend retiring paid weekly discovery if it adds no such outcome;
 continuation needs an explicit value-based decision, not an automatically extended trial.
 No broad source integrations, subscriptions or schedule changes are part of this review.
+
+---
+
+## 2026-11-30 — Google discovery retired
+
+The stop-rule review above was due by **2026-10-11** and was never recorded. This is that
+review, done late and over the whole trial. The evidence comes from the history of
+`discovery/state.json` on the `price-history` branch and from the workflow logs.
+
+| Measure | Result |
+|---|---|
+| Weekly runs under the bounded contract | 12: three *Paused* with 0 account credits (2026-09-13, 09-19, 09-26), then nine *Updated* (2026-10-03 to 2026-11-28) |
+| Paid searches | **108**: 48 in the cycle renewing 2026-10-30, and 60 of 60 in the cycle renewing 2026-11-30 |
+| Results returned | 3,928 |
+| Merchant links cached | **0**. Every result pointed to a Google search or intermediary page and was discarded, as the contract requires |
+| What hunts and shortlists received | `hunt boots-junior: 0 live product(s) from 0 cached discovery link(s)` (shortlist, 2026-11-28) |
+| Discovery-exclusive, verified deals | **0** |
+| Owner-marked useful finds | **0**. In the owner's words, "it is not bringing value" |
+
+To continue, discovery needed at least one discovery-exclusive, verified merchant deal
+that the owner found useful. Nothing met that bar, so the outcome is **retire**. The
+answer was the same on 2026-10-11: two refreshes, 24 searches, 0 merchant links. The
+owner decided to retire it on 2026-11-30.
+
+What changed:
+
+- `serpapi.enabled: false` in `config.example.yaml`, the config CI runs. Hunts and
+  shortlists read no discovery cache. The direct retailer sources (Tier 1 above) are
+  unchanged and remain the stock monitor.
+- `serpapi.yml` has no schedule. A manual run with discovery off makes no paid request
+  and exits non-zero.
+- The code stays, dormant and tested, so the decision can be reversed. A revival needs a
+  new owner decision recorded here and a way to obtain merchant links. Paid link
+  resolution has not been approved, and without it a revival would repeat this result.
+- No scheduled run receives the `SERPAPI_KEY` repository secret any more, and with
+  discovery off no code reads it. Deleting it is an owner step.

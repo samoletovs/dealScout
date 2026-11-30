@@ -76,14 +76,22 @@ deal:
 
 # Brand tiers (status) — accept basket-or-better, reject worse. Resolve diffusion
 # lines to the sub-label (e.g. "Tommy Jeans" is worse-adjacent, not "Tommy Hilfiger").
+# Availability checked 2026-11-29 (menswear market research, chapter 4):
+#   - Ted Baker keeps its tier, but its EU webshop has paused shipping and lists no
+#     Baltic country; Zalando LV is the working route.
+#   - Removed: Banana Republic (no EU webshop or Baltic store found), Baltman (defunct;
+#     Baltika Group went bankrupt in Oct 2025) and Elegants (a Riga shoe atelier, not a
+#     menswear label).
 brands:
   worse:  [H&M, Zara, "Jack & Jones", "Only & Sons", Lee, "Levi's", "Tom Tailor", "s.Oliver", Reserved, Primark, "Pull & Bear", Uniqlo]
-  basket: [BOSS, "Massimo Dutti", "Ted Baker", Lacoste, "Banana Republic", Benetton, Sisley, GANT, "Tommy Hilfiger", "Polo Ralph Lauren", "Marc O'Polo", "Scotch & Soda", "Fred Perry", "Calvin Klein", COS, Arket]
+  basket: [BOSS, "Massimo Dutti", "Ted Baker", Lacoste, Benetton, Sisley, GANT, "Tommy Hilfiger", "Polo Ralph Lauren", "Marc O'Polo", "Scotch & Soda", "Fred Perry", "Calvin Klein", COS, Arket]
   better: [Sunspel, "Luca Faloni", "A.P.C.", Asket, NN07, "Norse Projects", Sandro, "Paul Smith", "Emporio Armani", Zegna, "Loro Piana", "Brunello Cucinelli"]
-  local:  [Pappus, Tines, Woolish, Sangar, GaujaGauja, Baltman, Elegants, "Amber Linen"]  # Baltic quality finds (report)
+  local:  [Pappus, Tines, Woolish, Sangar, GaujaGauja, "Amber Linen"]  # Baltic quality finds (report)
 
-# Where to hunt bargains (ship to Latvia)
-channels: [zalando-lounge.lv, booztlet, theoutnet, vinted.lv, aboutyou]
+# Where to hunt bargains (ship to Latvia). `theoutnet` was removed on 2026-11-30: THE
+# OUTNET's assets were sold to The O Group on 30 Apr 2026, and delivery to Latvia has
+# not been verified since. Re-add it only once that is checked.
+channels: [zalando-lounge.lv, booztlet, vinted.lv, aboutyou]
 
 # Watch-list — specific items to track. Replace with real product URLs.
 watch:
@@ -91,10 +99,14 @@ watch:
     category: knitwear
     note: "example — replace with a real product URL"
 
-# Low-priority weekly discovery. Only run_serpapi refreshes it; hunt/shortlist
-# reuse links and fetch current retailer evidence. No paid plan is required.
+# Google Shopping discovery (SerpApi): RETIRED on 2026-11-30. Nine weekly refreshes made
+# 108 paid searches and cached 0 merchant links (see SOURCES.md). Off here means off for
+# every consumer: hunts and shortlists read no discovery cache, and a manual refresh
+# searches nothing and fails. The settings below are kept so a revival is a decision,
+# not a rewrite; when on, only run_serpapi refreshes, and hunts/shortlists reuse the
+# links but fetch current retailer evidence.
 serpapi:
-  enabled: true
+  enabled: false
   cycle_budget: 60           # conservative attempts, including client-side failures
   account_reserve: 50        # leave shared-account credits for other consumers
   max_searches_per_refresh: 12
@@ -377,7 +389,7 @@ hunts:
         graphql: "https://sportland.lv/graphql"
         origin: "https://sportland.lv"
         match: "boots|cleats"
-    queries:                     # SerpApi (dormant without SERPAPI_KEY) — costs 1 search each
+    queries:                     # Google discovery: retired, read only if serpapi.enabled
       - "Nike Mercurial Superfly 10 Elite junior AG"
       - "Nike Mercurial Vapor 16 Elite junior football boots"
       - "Nike Phantom Elite junior football boots"

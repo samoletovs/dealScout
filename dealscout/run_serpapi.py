@@ -3,6 +3,10 @@
 Dormant unless SERPAPI_KEY is set and config `serpapi.enabled: true`. Because Google
 Shopping carries no fabric composition, the judge is run with the natural-fibre gate
 off — these are candidates whose fabric/logo the human confirms on click.
+
+Paid discovery is retired and switched off (see SOURCES.md). A run while it is off exits
+non-zero: refreshing is this entrypoint's only job, so a run that searched nothing must
+not pass as a week that found nothing.
 """
 
 from __future__ import annotations
@@ -28,11 +32,17 @@ logging.basicConfig(
 logger = logging.getLogger("dealscout.serpapi")
 
 
+class DiscoveryDisabled(RuntimeError):
+    """A refresh was requested while `serpapi.enabled` is off, so nothing was searched."""
+
+
 async def run(config_path: Path, *, send: bool = True) -> list[tuple[Product, Verdict]]:
     """Refresh weekly discovery, then optionally email new Shopping candidates."""
     config = load_config(config_path)
     status = await Discovery(config).refresh()
     write_status(status)
+    if status.startswith("Disabled:"):
+        raise DiscoveryDisabled(status)
     if not status.startswith("Updated:"):
         return []
     candidates = await scan(config)
@@ -88,6 +98,12 @@ def main(argv: list[str] | None = None) -> int:
         logger.info("config.local.yaml not found — using %s", config_path)
     try:
         asyncio.run(run(config_path, send=not opts.no_email))
+    except DiscoveryDisabled:
+        logger.error(
+            "paid discovery is switched off (serpapi.enabled: false), so this refresh "
+            "searched nothing; see SOURCES.md"
+        )
+        return 1
     except DiscoveryError as exc:
         write_status(f"Failed: {exc}. Direct retailer sources remain active.")
         return 1

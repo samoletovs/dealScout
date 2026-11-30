@@ -1,8 +1,14 @@
 name: dealScout digest
 
+# Manual only until a newsletter mailbox is configured. From August to November 2026 this
+# ran every three days with no DEALSCOUT_IMAP_* secrets set. All 35 runs reported success,
+# and every log that survives says "mailbox not configured … skipping run". The dedicated
+# Gmail was disabled by Google in July 2026 (see .env.example), and brand favourites are
+# moving to the household chat bot. The entrypoint now fails when it cannot read the
+# mailbox, so a run without the secrets is red, not green. Restore the schedule
+# (`cron: "0 7 */3 * *"`) once the secrets point at a working mailbox.
+
 on:
-  schedule:
-    - cron: "0 7 */3 * *" # every 3 days at 07:00 UTC
   workflow_dispatch:
 
 jobs:

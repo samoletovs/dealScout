@@ -1,11 +1,19 @@
-name: dealScout scan (SerpApi)
+name: dealScout scan (SerpApi) — retired
 
-# The only workflow allowed to refresh paid discovery. Hunts and shortlists reuse
-# these links but fetch current prices/stock directly from retailers.
+# RETIRED on 2026-11-30 by the owner's decision: paid Google discovery was not bringing
+# value. Its nine weekly refreshes (2026-10-03 to 2026-11-28) made 108 paid searches and
+# cached 0 merchant links. Google answers with its own search and product pages, and this
+# tool discards those rather than paying again to resolve them. The review and its
+# evidence are recorded in SOURCES.md.
+#
+# The workflow is kept without a schedule, so the decision can be reversed. It is still
+# the only workflow allowed to refresh paid discovery. A manual run against a config with
+# `serpapi.enabled: false` makes no paid request and fails, so a refresh that searched
+# nothing cannot look like a quiet week. Reviving it needs an owner decision recorded in
+# SOURCES.md, `serpapi.enabled: true`, the SERPAPI_KEY secret and the weekly schedule
+# restored here (it was `cron: "0 5 * * 6"`, Saturdays, before the hunt and shortlist).
 
 on:
-  schedule:
-    - cron: "0 5 * * 6" # Saturdays, before the hunt and shortlist
   workflow_dispatch:
     inputs:
       email:

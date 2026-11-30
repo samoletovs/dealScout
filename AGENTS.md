@@ -27,10 +27,10 @@ Personal bargain-hunting wardrobe assistant. A **co-pilot, not an autopilot**: d
 - `dealscout/monitor.py` — the seen-products ledger: classifies a sighting as new / price-drop / back-in-stock / seen, so a cron reports news rather than repeating itself.
 - `dealscout/pricehistory.py` — price memory: an append-only log of one observation per product per run, read back as an honest `PriceMemory` ("cheapest seen in 45 days" / "not enough history yet"). The retailer's RRP is its own claim; this is the one that can be checked.
 - `dealscout/run.py` — watch-list entrypoint: load → collect → judge → notify.
-- `dealscout/run_digest.py` — digest entrypoint: read inbox → parse → judge → email digest.
+- `dealscout/run_digest.py` — digest entrypoint: read inbox → parse → judge → email digest. Fails when the mailbox is not configured or its login fails; `digest.yml` is manual-only until a mailbox is configured.
 - `dealscout/serpsearch.py` — cache-only Google Shopping result mapping and filters; `serpapi.enabled` is the shared off switch.
 - `dealscout/discovery.py` — the only paid-search client: weekly refresh, account reserve, renewal-bound attempt budget, locked atomic state and cache-only reads.
-- `dealscout/run_serpapi.py` — weekly discovery refresh → judge (fibre off, fabric verified on click) → notify; `--no-email` for explicit verification.
+- `dealscout/run_serpapi.py` — weekly discovery refresh → judge (fibre off, fabric verified on click) → notify; `--no-email` for explicit verification. Discovery is retired, so a run with `serpapi.enabled: false` searches nothing and exits non-zero.
 - `dealscout/eval.py` — golden-set scorer (drift scorecard). Cases in `evals/golden.yaml` are scored by the wardrobe judge, or — when they name a `hunt:` — by `judge_hunt`. `expected.attrs` pins the attributes behind a verdict so a case cannot pass for the wrong reason. Run `python -m dealscout.eval`.
 
 ## Where the owner's real profile lives
@@ -43,7 +43,13 @@ The design brief and the filled personal profile (sizes, preferences, budget ban
 - Tests: `pytest` (AAA, one behaviour per test, mock external calls).
 - Golden path: GitHub Actions cron for v1; Azure Functions + Cosmos later. Managed identity, no API keys.
 
-## Paid discovery contract
+## Paid discovery contract (retired)
+
+Google discovery was retired on 2026-11-30 by the owner's decision: nine weekly
+refreshes cached 0 merchant links (see `SOURCES.md`). It is switched off
+(`serpapi.enabled: false`) and unscheduled, and its code is kept dormant. Do not
+re-enable it or restore its schedule without a new owner decision recorded in
+`SOURCES.md`. If it is revived, these rules still apply:
 
 - Only the weekly discovery workflow receives `SERPAPI_KEY`; hunt and shortlist
   must never issue search requests, even if a local caller supplies a key.

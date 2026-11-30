@@ -27,8 +27,13 @@ async def run(config_path: Path) -> str:
     config = load_config(config_path)
     status = health()
     if status == "not_configured":
-        logger.warning("mailbox not configured (DEALSCOUT_IMAP_USER/PASS) — skipping run")
-        return ""
+        # This used to log a warning and return, so the scheduled workflow went green every
+        # three days for months without reading a single newsletter.
+        raise SystemExit(
+            "dealScout cannot read the newsletter mailbox: DEALSCOUT_IMAP_USER/PASS are not "
+            "set, so no newsletter was read and no digest was written. Set the mailbox "
+            "secrets before running or scheduling the digest."
+        )
     if status == "auth_failed":
         raise SystemExit(
             "dealScout cannot log into the mailbox — deals are NOT being monitored. "
