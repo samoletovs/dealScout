@@ -407,3 +407,19 @@ def test_one_page_that_breaks_the_reader_does_not_cost_anyone_their_run(store, t
     assert report.failed == 2
     assert "⚠️ I couldn't read page 3 (eu-shop.example.com): I could not make sense of the page's content." in \
         "\n".join(telegram.texts(OWNER))
+
+
+def test_state_and_prices_are_kept_only_while_they_mean_something(store, telegram, clock):
+    _household(store, him_pages=(SHOP_SALE, EU_SALE))
+    _run(store, telegram, clock, _web())
+    eu_key = __import__("dealbot.wardroberun", fromlist=["page_key"]).page_key(EU_SALE)
+    assert eu_key in store.page_states(OWNER)
+
+    store.save_profile(OWNER, replace(store.profile(OWNER), pages=[Page(SHOP_SALE)]))
+    clock.advance(days=200)
+    web = _web()
+    web.routes[SHOP_JSON] = json_body({"products": []})
+    _run(store, telegram, clock, web)
+
+    assert eu_key not in store.page_states(OWNER)  # unwatched: its state is gone
+    assert store.prices(OWNER) == {}  # nothing seen for 200 days: no prices kept

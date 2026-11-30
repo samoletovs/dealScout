@@ -367,13 +367,22 @@ class _Member:
     states: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
-def _active(store: Store) -> list[_Member]:
+def _active(store: Store, now: datetime) -> list[_Member]:
+    """Members whose pages the run reads. A page someone stopped watching loses its state."""
     members = {m.chat_id for m in store.members()}
     found = []
     for chat_id, profile in store.profiles():
-        if chat_id not in members or profile.paused or FEED in profile.muted or not profile.pages:
+        if chat_id not in members:
             continue
-        found.append(_Member(chat_id, profile, person_of(profile), store.page_states(chat_id)))
+        states = store.page_states(chat_id)
+        watched = {page_key(page.url) for page in profile.pages} | {_HINT_KEY}
+        for key in [k for k in states if k not in watched]:
+            store.drop_page_state(chat_id, key)
+            del states[key]
+        if profile.paused or FEED in profile.muted or not profile.pages:
+            _prune_prices(store, chat_id, store.prices(chat_id), now)
+            continue
+        found.append(_Member(chat_id, profile, person_of(profile), states))
     return found
 
 
@@ -508,15 +517,16 @@ def _memories(
         candidates[key] = Candidate(refound, delivered(refound.product or priced, today), memory, change, before)
     for key, data in touched.items():
         store.save_price(member.chat_id, key, data, now)
-    _prune_prices(store, member.chat_id, {**rows, **touched})
+    _prune_prices(store, member.chat_id, {**rows, **touched}, now)
     return candidates
 
 
-def _prune_prices(store: Store, chat_id: str, rows: dict[str, dict[str, Any]]) -> None:
-    if len(rows) <= MAX_PRICE_ROWS:
-        return
-    oldest = sorted(rows, key=lambda k: str(rows[k].get("last_seen") or ""))
-    for key in oldest[: len(rows) - MAX_PRICE_ROWS]:
+def _prune_prices(store: Store, chat_id: str, rows: dict[str, dict[str, Any]], now: datetime) -> None:
+    """Forget garments not seen for 180 days, then the least recently seen beyond the cap."""
+    cutoff = iso(now - timedelta(days=KEEP_DAYS))
+    stale = {k for k, row in rows.items() if str(row.get("last_seen") or "") < cutoff}
+    fresh = sorted((k for k in rows if k not in stale), key=lambda k: str(rows[k].get("last_seen") or ""))
+    for key in [*stale, *fresh[: max(0, len(fresh) - MAX_PRICE_ROWS)]]:
         store.drop_price(chat_id, key)
 
 
@@ -536,7 +546,7 @@ async def run_wardrobe(
     moment = now()
     today = moment.date()
     report = RunReport()
-    members = _active(store)
+    members = _active(store, moment)
     report.members = len(members)
 
     # Each distinct page once, longest-waiting first.
