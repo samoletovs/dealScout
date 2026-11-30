@@ -213,6 +213,8 @@ _STATUS_LABEL = {
     "superseded": "superseded generation",
     "discontinued": "discontinued generation",
     "evergreen": "evergreen model — outside the tier ladder",
+    # The catalogue lists it as expected; a row only exists once a shop is selling it.
+    "upcoming": "new generation",
 }
 
 
@@ -230,6 +232,10 @@ def tier_phrase(attrs: dict, *, gloss: bool = True) -> str:
     The generation phrase is also tightened here: "current generation (2024)" reads on a
     phone as just "2024", so a *current* generation is quoted as the bare year, and only a
     superseded/discontinued one spends words on the qualifier that changes the decision.
+
+    A row the successor watch has re-worded as superseded carries ``superseded_by``, and
+    the reason is printed with it. The data still calls that generation current, and the
+    reader should be told why the report does not.
     """
     tier = str(attrs.get("tier") or "")
     label = _TIER_LABEL.get(tier) if gloss else (
@@ -239,6 +245,7 @@ def tier_phrase(attrs: dict, *, gloss: bool = True) -> str:
         return ""
     status = str(attrs.get("generation_status") or "")
     year = attrs.get("generation_year")
+    why = f" — {attrs['superseded_by']}" if attrs.get("superseded_by") else ""
     if not gloss:
         # Compact form for the shortlist row.
         if status == "current":
@@ -246,11 +253,11 @@ def tier_phrase(attrs: dict, *, gloss: bool = True) -> str:
         status_word = _STATUS_LABEL.get(status)
         if not status_word:
             return label
-        return f"{label} · {status_word}{f' ({year})' if year else ''}"
+        return f"{label} · {status_word}{f' ({year})' if year else ''}{why}"
     status_word = _STATUS_LABEL.get(status)
     if not status_word:
         return label
-    return f"{label} · {status_word}{f' ({year})' if year else ''}"
+    return f"{label} · {status_word}{f' ({year})' if year else ''}{why}"
 
 
 def tier_legend(attrs_seen: list[dict]) -> str:

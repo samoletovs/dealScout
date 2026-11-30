@@ -14,7 +14,8 @@ single source of truth for:
 - silo / model line
 - generation and model **year**
 - **launch RRP** (`launch_rrp_eur`)
-- generation **status** (`current` / `superseded` / `discontinued` / `evergreen`)
+- generation **status** (`current` / `superseded` / `discontinued` / `evergreen`, plus
+  `upcoming` for an expected successor that has no year or launch RRP yet)
 - the tier vocabulary and all the title-parsing machinery
 
 `data/broom/` owns the **site-only** fields the classifier has no use for:

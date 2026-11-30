@@ -20,11 +20,28 @@
 # by `last_verified`. It WILL rot — a "current" generation becomes "superseded" the moment
 # its successor ships, with no code change and no error. When a status looks wrong, check
 # this date before suspecting the parser. Refresh the statuses, bump the date.
-last_verified: "2026-08"
+#
+# SUCCESSORS
+# A current generation may name what is due to replace it, in `expected_successor`:
+#   name      the boot as it is expected to be sold. This same catalogue must read it as a
+#             generation entered with `status: upcoming`, so the day a tracked shop lists
+#             it the hunt knows it as the new generation rather than "generation unknown".
+#   status    how sure we are: confirmed (announced by the brand), rumoured (a leak) or
+#             inferred (our own reading of the brand's launch cycle).
+#   expected  when: a year (2028), a month (2027-05) or a window (2026-12/2027-01).
+#   source    the URL that says so.
+# An `upcoming` generation carries no year and no launch RRP: those are facts nobody has
+# yet. The first sighting of one at a tracked shop raises a single alert that its
+# predecessor will now clear, and from then on the reports CALL the predecessor
+# superseded and say why. Nothing here is rewritten automatically: the statuses stay as
+# verified until someone re-checks them, flips them and bumps `last_verified`.
+last_verified: "2026-11"
 category: football_boots
 source: >-
   Nike & adidas football boot taxonomy research (Aug 2026): Footy Headlines naming-system
   articles, Pro:Direct boot-tier guides, Unisport, Fútbol Emotion and brand product pages.
+  Current generations re-checked and successors added from the 2026-11-29 market research
+  (docs/market/03-football-boots.md): Footy Headlines leaks and Nike's launch cycle.
 
 # --- Title normalisation, applied before anything is matched -------------------------
 #
@@ -91,10 +108,11 @@ noise:
    blueprint, pure victory, chaos vs control, attack pack, break em]
 
 # Retailers write the same generation in Roman or Arabic. Folded to Arabic before any
-# generation is matched, so "Superfly XI" and "Superfly 11" are one boot.
+# generation is matched, so "Superfly XI" and "Superfly 11" are one boot. `xviii` is here
+# for the inferred Vapor 18 below, which Roman-numbering shops would write "Vapor XVIII".
 roman_numerals:
   {i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10,
-   xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15, xvi: 16, xvii: 17}
+   xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15, xvi: 16, xvii: 17, xviii: 18}
 
 # --- Brands ---------------------------------------------------------------------------
 #
@@ -137,11 +155,22 @@ brands:
       mercurial superfly:
         patterns: [mercurial superfly, superfly]
         generations:
+          # Inferred, not leaked: Nike has launched a new Mercurial every two years, timed to
+          # a tournament (2022, Jul 2024, 1 Jun 2026). That points at 2028 and, by Nike's
+          # own numbering, at "Superfly 12".
+          - gen: 12
+            patterns: [superfly 12]
+            status: upcoming
           - gen: 11
             patterns: [superfly 11]
             year: 2026
             launch_rrp_eur: 295
             status: current
+            expected_successor:
+              name: Superfly 12
+              status: inferred
+              expected: "2028"
+              source: https://about.nike.com/en/newsroom/releases/built-for-speed-nike-unveils-new-mercurial-vapor-and-superfly-football-boots
           - gen: 10
             patterns: [superfly 10]
             year: 2024
@@ -156,11 +185,20 @@ brands:
       mercurial vapor:
         patterns: [mercurial vapor, vapor]
         generations:
+          # Inferred from the same two-year Mercurial cycle as Superfly 12.
+          - gen: 18
+            patterns: [vapor 18]
+            status: upcoming
           - gen: 17
             patterns: [vapor 17]
             year: 2026
             launch_rrp_eur: 260
             status: current
+            expected_successor:
+              name: Vapor 18
+              status: inferred
+              expected: "2028"
+              source: https://about.nike.com/en/newsroom/releases/built-for-speed-nike-unveils-new-mercurial-vapor-and-superfly-football-boots
           - gen: 16
             patterns: [vapor 16]
             year: 2024
@@ -179,6 +217,11 @@ brands:
             year: 2025
             launch_rrp_eur: 265
             status: current
+            expected_successor:
+              name: Hypervenom 4
+              status: rumoured
+              expected: "2027-05"
+              source: https://www.footyheadlines.com/2214853695/exclusive-reborn-nike-hypervenom-boots-called-nike-hypervenom-2027-hypervenom-4-high-cut-low-cut-launch-early-may-2027.html
           - gen: 2
             patterns: [phantom gx 2, phantom gx2]
             year: 2024
@@ -197,9 +240,20 @@ brands:
             year: 2021
             launch_rrp_eur: 280
             status: discontinued
+      # Leaked to replace the Phantom in early May 2027, reviving the Hypervenom name.
+      # Declared AFTER `phantom` on purpose: an old "Hypervenom Phantom III Elite" names
+      # both lines and must stay a Phantom, exactly as it reads today.
+      hypervenom:
+        patterns: [hypervenom]
+        generations:
+          - gen: 4
+            patterns: [hypervenom 4, hypervenom 2027]
+            status: upcoming
       tiempo:
         patterns: [tiempo maestro, tiempo legend, tiempo]
         generations:
+          # No successor: only colourways and a "27-28 New Season" pack (Jul 2027) have
+          # leaked, and a pack is not a generation.
           - patterns: [tiempo maestro, maestro]
             year: 2026
             launch_rrp_eur: 240
@@ -282,12 +336,20 @@ brands:
       predator:
         patterns: [predator]
         generations:
+          - gen: 27
+            patterns: [predator 27]
+            status: upcoming
           - gen: 26
             patterns: [predator 26, wales bonner]
             year: 2026
             launch_rrp_eur: 280
             status: current
             note: "Wales Bonner collab lists at €320-350 — a genuine Elite, priced up"
+            expected_successor:
+              name: Predator 27
+              status: rumoured
+              expected: "2026-12/2027-01"
+              source: https://www.footyheadlines.com/2026/02/exclusive-next-gen-adidas-predator-2027.html
           - gen: 25
             patterns: [predator 25]
             year: 2025
@@ -309,6 +371,8 @@ brands:
       f50:
         patterns: [f50, x crazyfast, x speedportal]
         generations:
+          # No successor: only colourway packs have leaked (1 Dec 2026, Jan 2027), and a
+          # pack is not a generation, so it must never say the current F50 will clear.
           - patterns: [f50]
             year: 2024
             launch_rrp_eur: 270
@@ -332,6 +396,18 @@ brands:
             year: 1979
             launch_rrp_eur: 140
             status: evergreen
+      # The leaked replacement for Copa: adidas reviving the adiPure name. It gets its own
+      # line rather than another Copa number, so its prices never pool with Copa's. It is
+      # declared BEFORE `copa`, so a title naming both reads as the new boot. No
+      # generation number has leaked, so there is one unnumbered entry. A numbered title
+      # from the old adiPure range ("adiPure IV") falls through to "generation unknown",
+      # because a stated number is never answered by an unnumbered entry. The old
+      # "adiPure 11Pro" names no tier the ladder knows, so it can never count as a sighting.
+      adipure:
+        patterns: [adipure]
+        generations:
+          - patterns: [adipure]
+            status: upcoming
       copa:
         patterns: [copa pure, copa]
         generations:
@@ -340,12 +416,20 @@ brands:
           # Elite FG and SG both €240 across a full 39–44 grid, while the Copa Pure 2
           # Elite is down to a single size at €184 — a current boot and a clearing one.
           # Reported to be the LAST Copa: adidas is bringing the Adipure name back for
-          # 2027, at which point this line needs a new entry rather than another number.
+          # 2027, entered above as the upcoming `adipure` line rather than another number.
           - gen: 4
             patterns: [copa pure 4]
             year: 2026
             launch_rrp_eur: 240
             status: current
+            expected_successor:
+              name: adiPURE
+              status: rumoured
+              expected: "2026-12/2027-01"
+              # No primary link recorded: the 2026-11-29 research saw this leak only in
+              # search snippets. Re-source it to the original report before treating it
+              # as settled.
+              source: https://github.com/samoletovs/dealScout/blob/1edcc5e468c9f3322aac40612192866533dfabc7/docs/market/03-football-boots.md#current-generation-and-what-comes-next-29-nov-2026
           - gen: 3
             patterns: [copa pure 3]
             year: 2024
