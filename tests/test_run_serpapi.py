@@ -71,7 +71,6 @@ def test_dispatch_with_the_shipped_config_searches_nothing_and_fails(monkeypatch
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SERPAPI_KEY", "present-but-retired")
     monkeypatch.delenv("DEALSCOUT_DISCOVERY_PATH", raising=False)
-    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     paid = AsyncMock(side_effect=AssertionError("retired discovery made a paid request"))
     monkeypatch.setattr(discovery, "_get_json", paid)
     send = AsyncMock()
