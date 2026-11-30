@@ -1,0 +1,203 @@
+"""The plain-language parser: English, Latvian and Russian, plus slash commands."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+from dealbot.intents import parse
+
+TODAY = date(2026, 11, 30)
+
+
+@pytest.mark.parametrize(
+    ("message", "action", "expected"),
+    [
+        ("add Sunspel, Asket", "brands_add", {"names": ("Sunspel", "Asket")}),
+        ("pievieno Sunspel, Asket", "brands_add", {"names": ("Sunspel", "Asket")}),
+        ("добавь Sunspel, Asket", "brands_add", {"names": ("Sunspel", "Asket")}),
+        ("I like COS", "brands_add", {"names": ("COS",)}),
+        ("man patīk COS", "brands_add", {"names": ("COS",)}),
+        ("мне нравится COS", "brands_add", {"names": ("COS",)}),
+        ("avoid Zara, H&M", "avoid_add", {"names": ("Zara", "H&M")}),
+        ("I don't like Zara", "avoid_add", {"names": ("Zara",)}),
+        ("man nepatīk Zara", "avoid_add", {"names": ("Zara",)}),
+        ("izvairies no Zara", "avoid_add", {"names": ("Zara",)}),
+        ("мне не нравится Zara", "avoid_add", {"names": ("Zara",)}),
+        ("избегай Zara", "avoid_add", {"names": ("Zara",)}),
+        ("stop avoiding Zara", "avoid_remove", {"names": ("Zara",)}),
+        ("vairs neizvairies no Zara", "avoid_remove", {"names": ("Zara",)}),
+        ("больше не избегай Zara", "avoid_remove", {"names": ("Zara",)}),
+        ("remove COS", "brands_remove", {"names": ("COS",)}),
+        ("noņem COS", "brands_remove", {"names": ("COS",)}),
+        ("убери COS", "brands_remove", {"names": ("COS",)}),
+        ("brands", "brands_list", {}),
+        ("zīmoli", "brands_list", {}),
+        ("бренды", "brands_list", {}),
+        ("shoe size 42", "size_set", {"category": "shoes", "size": "42"}),
+        ("my jacket size is EU50", "size_set", {"category": "jacket", "size": "EU50"}),
+        ("apavu izmērs 42", "size_set", {"category": "shoes", "size": "42"}),
+        ("apavu izmers 42", "size_set", {"category": "shoes", "size": "42"}),
+        ("mans apavu izmērs ir 42", "size_set", {"category": "shoes", "size": "42"}),
+        ("размер обуви 42", "size_set", {"category": "shoes", "size": "42"}),
+        ("у меня размер обуви 42", "size_set", {"category": "shoes", "size": "42"}),
+        ("размер пиджака 50", "size_set", {"category": "jacket", "size": "50"}),
+        ("shoes 42", "size_set", {"category": "shoes", "size": "42"}),
+        ("dress size 38", "size_set", {"category": "dress", "size": "38"}),
+        ("kleitas izmērs 38", "size_set", {"category": "dress", "size": "38"}),
+        ("размер юбки 40", "size_set", {"category": "skirt", "size": "40"}),
+        ("blūzes izmērs M", "size_set", {"category": "top", "size": "M"}),
+        ("dress shirt size 41", "size_set", {"category": "shirt_formal", "size": "41"}),
+        ("remove shoe size", "size_clear", {"category": "shoes"}),
+        ("dzēs apavu izmēru", "size_clear", {"category": "shoes"}),
+        ("удали размер обуви", "size_clear", {"category": "shoes"}),
+        ("remove need 2", "need_remove", {"number": 2}),
+        ("izsvītro 2", "need_remove", {"number": 2}),
+        ("вычеркни 2", "need_remove", {"number": 2}),
+        ("unwatch 2", "page_remove", {"number": 2}),
+        ("noņem lapu 2", "page_remove", {"number": 2}),
+        ("убери страницу 2", "page_remove", {"number": 2}),
+        ("profile", "profile", {}),
+        ("ko tu par mani zini", "profile", {}),
+        ("что ты обо мне знаешь", "profile", {}),
+        ("forget me", "forget", {}),
+        ("aizmirsti mani", "forget", {}),
+        ("забудь меня", "forget", {}),
+        ("pause", "pause", {}),
+        ("pauze", "pause", {}),
+        ("пауза", "pause", {}),
+        ("resume", "resume", {}),
+        ("turpini", "resume", {}),
+        ("продолжай", "resume", {}),
+        ("latviski", "language", {"language": "lv"}),
+        ("по-русски", "language", {"language": "ru"}),
+        ("english", "language", {"language": "en"}),
+        ("help", "help", {}),
+        ("palīdzība", "help", {}),
+        ("помощь", "help", {}),
+    ],
+)
+def test_plain_language_in_three_languages(message, action, expected):
+    intent = parse(message, TODAY)
+
+    assert intent.action == action
+    for field, value in expected.items():
+        assert getattr(intent, field) == value
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "need wool jumper, size M, under €80, by 15 Dec",
+        "vajag vilnas džemperi, izmērs M, līdz 80 €, līdz 15.12.",
+        "нужен шерстяной свитер, размер M, до 80 €, к 15 декабря",
+        "need wool jumper size M under 80 eur by 15.12",
+    ],
+)
+def test_a_need_reads_item_size_price_and_deadline_in_every_language(message):
+    intent = parse(message, TODAY)
+
+    assert intent.action == "need_add"
+    assert intent.need.item in ("wool jumper", "vilnas džemperi", "шерстяной свитер")
+    assert (intent.need.size, intent.need.max_price, intent.need.deadline) == ("M", 80.0, "2026-12-15")
+
+
+def test_negation_is_never_read_as_its_positive_form():
+    for message in ("man nepatīk COS", "мне не нравится COS", "I don't like COS"):
+        assert parse(message, TODAY).action == "avoid_add"
+
+
+def test_a_deletion_request_must_be_the_whole_message():
+    assert parse("forget me", TODAY).action == "forget"
+    assert parse("forget COS", TODAY).action == "unknown"
+    assert parse("удали COS", TODAY).action == "brands_remove"
+
+
+@pytest.mark.parametrize("message", ["Sunspel", "ну не знаю", "hmm", "maybe later"])
+def test_chatter_is_not_guessed_into_an_edit(message):
+    assert parse(message, TODAY).action == "unknown"
+
+
+def test_plain_language_splits_on_and_but_slash_commands_keep_brand_names_whole():
+    assert parse("add Sunspel and Asket", TODAY).names == ("Sunspel", "Asket")
+    assert parse("/brands add Marks and Spencer, A.P.C.", TODAY).names == ("Marks and Spencer", "A.P.C.")
+
+
+def test_a_size_without_a_category_asks_which_one():
+    assert (parse("size 42", TODAY).action, parse("size 42", TODAY).error) == ("unknown", "size_category")
+
+
+def test_two_sizes_in_one_message_are_refused_rather_than_half_saved():
+    intent = parse("shoe size 42 and jacket 50", TODAY)
+
+    assert (intent.action, intent.error) == ("unknown", "size_one")
+
+
+def test_an_unreadable_deadline_stays_in_the_item_instead_of_being_guessed():
+    need = parse("need jumper by Christmas", TODAY).need
+
+    assert need.item == "jumper by Christmas"
+    assert need.deadline == ""
+
+
+def test_a_bare_decimal_is_not_taken_for_a_date():
+    need = parse("vajag zābakus 10.5", TODAY).need
+
+    assert need.deadline == ""
+    assert "10.5" in need.item
+
+
+def test_latvian_lidz_means_a_date_before_a_date_and_a_price_before_a_price():
+    by_date = parse("vajag mēteli līdz 15.12.", TODAY).need
+    by_price = parse("vajag mēteli līdz 80 €", TODAY).need
+
+    assert (by_date.deadline, by_date.max_price) == ("2026-12-15", None)
+    assert (by_price.deadline, by_price.max_price) == ("", 80.0)
+
+
+def test_a_page_keeps_its_url_case_and_note():
+    intent = parse("watch https://www.COS.com/Sale?x=1 COS sale", TODAY)
+
+    assert (intent.action, intent.url, intent.note) == ("page_add", "https://www.COS.com/Sale?x=1", "COS sale")
+    assert parse("seko https://www.cos.com/sale", TODAY).action == "page_add"
+    assert parse("следи за https://www.cos.com/sale", TODAY).action == "page_add"
+
+
+def test_a_bare_link_is_a_hint_not_a_saved_page():
+    assert parse("https://www.cos.com/sale", TODAY).action == "url_hint"
+
+
+@pytest.mark.parametrize(
+    ("command", "action", "expected"),
+    [
+        ("/size apavi 42", "size_set", {"category": "shoes", "size": "42"}),
+        ("/size shoes clear", "size_clear", {"category": "shoes"}),
+        ("/needs remove 3", "need_remove", {"number": 3}),
+        ("/pages remove 3", "page_remove", {"number": 3}),
+        ("/pages add https://example.com/x a note", "page_add", {"url": "https://example.com/x", "note": "a note"}),
+        ("/language lv", "language", {"language": "lv"}),
+        ("/mute boots-junior", "mute", {"feed": "boots-junior"}),
+        ("/unmute boots-junior", "unmute", {"feed": "boots-junior"}),
+        ("/invite", "invite_link", {}),
+        ("/invite @Wife_Handle", "invite", {"target": "wife_handle"}),
+        ("/revoke 123456789", "revoke", {"target": "123456789"}),
+        ("/start abcDEF123", "start", {"payload": "abcDEF123"}),
+        ("/help@dealscout_test_bot", "help", {}),
+        ("/frobnicate", "unknown", {"error": "command"}),
+    ],
+)
+def test_slash_commands(command, action, expected):
+    intent = parse(command, TODAY)
+
+    assert intent.action == action
+    for field, value in expected.items():
+        assert getattr(intent, field) == value
+
+
+def test_positional_needs_command_keeps_empty_fields_empty():
+    full = parse("/needs add wool jumper; M; 80; 2026-12-15", TODAY).need
+    partial = parse("/needs add wool jumper; ; 80", TODAY).need
+
+    assert (full.item, full.size, full.max_price, full.deadline) == ("wool jumper", "M", 80.0, "2026-12-15")
+    assert (partial.size, partial.max_price, partial.deadline) == ("", 80.0, "")
+    assert parse("/needs add wool jumper; M; lots", TODAY).error == "need_fields"

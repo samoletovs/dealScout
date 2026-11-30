@@ -1,0 +1,702 @@
+"""Every sentence the bot says, in English, Latvian and Russian.
+
+``tests/bot/test_bot_i18n.py`` checks that all three languages have the same keys and the same
+``{placeholders}``, so a reply can never crash or fall silent in one language only.
+"""
+
+from __future__ import annotations
+
+from .settings import LANGUAGES
+
+_EN: dict[str, str] = {
+    "welcome": (
+        "👋 Hi! I'm dealScout's household assistant — an automated bot, not a person. I post "
+        "deals as cards with 👍 / 👎 / ✅ Bought buttons, and I keep your favourite brands, "
+        "sizes, needs and the pages you want watched.\n"
+        "Try: add Sunspel, Asket · shoe size 42 · need wool jumper, size M, under €80\n"
+        "/help lists everything. /profile shows what I store; /forget deletes it."
+    ),
+    "welcome_back": "👋 Welcome back. /help lists what I can do.",
+    "stranger": (
+        "This is a private household bot. If someone invited you, send them this number: "
+        "{chat_id}"
+    ),
+    "stranger_bad_link": (
+        "That invite link has expired or was already used — ask for a new one. "
+        "Your number: {chat_id}"
+    ),
+    "help": (
+        "I keep your shopping profile and post deals as cards.\n\n"
+        "Brands\n"
+        "• add Sunspel, Asket — favourites\n"
+        "• avoid Zara — never show\n"
+        "• remove COS — from either list\n"
+        "• stop avoiding Zara\n"
+        "Sizes\n"
+        "• shoe size 42 · jacket size EU50 · dress size 38\n"
+        "• remove shoe size\n"
+        "Needs\n"
+        "• need wool jumper, size M, under €80, by 15 Dec\n"
+        "• remove need 1\n"
+        "Pages\n"
+        "• watch https://… — a sale or archive page\n"
+        "• unwatch 1\n"
+        "Cards\n"
+        "• 👍 / 👎 / ✅ Bought under each card\n"
+        "• /why — why the last card was sent\n"
+        "• /bought — your purchases\n"
+        "• pause / resume · /mute — feeds\n"
+        "You\n"
+        "• /profile — everything I store · /forget — delete it\n"
+        "• /language en | lv | ru"
+    ),
+    "help_admin": (
+        "Admin\n"
+        "• /invite — one-time invite link\n"
+        "• /invite @username · /invite 123456789\n"
+        "• /users — who has access\n"
+        "• /revoke 123456789 — remove access and data"
+    ),
+    "unknown": (
+        "I didn't understand that. Try:\n"
+        "• add Sunspel · avoid Zara\n"
+        "• shoe size 42\n"
+        "• need wool jumper, size M, under €80, by 15 Dec\n"
+        "• watch https://…\n"
+        "/help lists everything."
+    ),
+    "unknown_command": "I don't know that command. /help lists them.",
+    "non_text": "I only read text messages. /help lists what I understand.",
+    "url_hint": "To watch this page for sales, send:\nwatch {url}",
+    "err_size_category": (
+        "Which category? For example: shoe size 42, jacket size EU50, dress size 38.\n"
+        "Categories: {categories}"
+    ),
+    "err_size_value": "That doesn't look like a size. Examples: 42, EU50, M, M-L, 37⅓, W32 L34.",
+    "err_size_one": "One size at a time, please — e.g. shoe size 42.",
+    "err_need_item": "Tell me what you need, e.g.: need wool jumper, size M, under €80, by 15 Dec",
+    "err_need_fields": (
+        "Use: /needs add item; size; max price; deadline — e.g. "
+        "/needs add wool jumper; M; 80; 2026-12-15. Leave a field empty to skip it."
+    ),
+    "err_brands_usage": "Use: /brands add Sunspel, Asket — or /brands remove COS",
+    "err_avoid_usage": "Use: /avoid add Zara — or /avoid remove Zara",
+    "err_needs_usage": "Use: /needs · /needs add item; size; max price; deadline · /needs remove 1",
+    "err_pages_usage": "Use: /pages · /pages add https://… note · /pages remove 1",
+    "err_language_usage": "Use: /language en · /language lv · /language ru",
+    "err_mute_usage": "Use: /mute — list feeds · /mute <feed> · /unmute <feed>",
+    "err_invite_usage": "Use: /invite — one-time link · /invite @username · /invite 123456789",
+    "err_revoke_usage": "Use: /revoke 123456789 — or /revoke @username for a pending invite",
+    "brands_added": "❤️ Added to favourites: {names}",
+    "brands_already": "ℹ️ Already in favourites: {names}",
+    "brands_moved": "↔️ Moved from avoid to favourites: {names}",
+    "refused": "⚠️ Not saved (list full, or not a brand name): {names}",
+    "avoid_added": "🚫 Won't show: {names}",
+    "avoid_already": "ℹ️ Already avoided: {names}",
+    "avoid_moved": "↔️ Moved from favourites to avoid: {names}",
+    "brands_removed": "🗑 Removed from favourites: {names}",
+    "avoid_removed": "✅ Showing again: {names}",
+    "not_listed": "ℹ️ Not in your lists: {names}",
+    "not_avoided": "ℹ️ Not on your avoid list: {names}",
+    "brands_list": "❤️ Favourites: {brands}\n🚫 Avoid: {avoid}",
+    "size_set": "📏 {category}: {size}",
+    "size_was": " (was {old})",
+    "size_same": "📏 {category} is already {size}.",
+    "size_cleared": "📏 {category}: cleared.",
+    "size_none": "📏 No size was set for {category}.",
+    "sizes_head": "📏 Sizes:",
+    "sizes_empty": "📏 No sizes yet. Example: shoe size 42",
+    "need_added": "📝 Added need {n}: {need}",
+    "needs_full": "📝 Your needs list is full ({max}). Remove one first: remove need 1",
+    "need_removed": "✔️ Removed need {n}: {item}",
+    "need_missing": "There is no need number {n}. /needs lists them.",
+    "needs_head": "📝 Needs:",
+    "needs_empty": "📝 No needs yet. Example: need wool jumper, size M, under €80, by 15 Dec",
+    "need_size": "size {size}",
+    "need_price": "max {price}",
+    "need_deadline": "by {date}",
+    "page_added": "🔗 Watching page {n}: {url}",
+    "page_already": "🔗 Already watching page {n}: {url}",
+    "pages_full": "🔗 You already watch {max} pages. Remove one first: unwatch 1",
+    "page_rejected": "🔗 I can't watch that link: {reason}.",
+    "reason_scheme": "only http(s) links",
+    "reason_credentials": "it contains a login",
+    "reason_port": "it uses a non-standard port",
+    "reason_public": "only public websites",
+    "reason_unresolvable": "I couldn't find that website",
+    "reason_too_long": "the link is too long",
+    "page_removed": "🔗 Stopped watching page {n}: {url}",
+    "page_missing": "There is no such page. /pages lists them.",
+    "pages_head": "🔗 Watched pages:",
+    "pages_empty": "🔗 No watched pages yet. Example: watch https://www.cos.com/en_eur/men/sale",
+    "wardrobe_note": (
+        "ℹ️ Brands, sizes, needs and pages feed the private wardrobe run, which is being added "
+        "next. Today I post the football boots hunt."
+    ),
+    "paused": "⏸ Paused. No cards until you write: resume",
+    "already_paused": "⏸ Already paused. Write resume to continue.",
+    "resumed": "▶️ Resumed. Cards will arrive again.",
+    "already_running": "▶️ I'm already sending cards.",
+    "language_set": "🌐 I'll reply in English.",
+    "forget_confirm": (
+        "This deletes your profile (brands, sizes, needs, pages), the cards I sent you, your "
+        "ratings and your purchases. Your access stays. Delete everything?"
+    ),
+    "btn_forget_yes": "🗑 Yes, delete",
+    "btn_forget_no": "Cancel",
+    "forget_done": (
+        "🧹 Deleted your profile, cards, ratings and purchases. You still have access — write "
+        "anything to start again."
+    ),
+    "forget_cancelled": "Nothing deleted.",
+    "why_none": "I haven't sent you a card yet.",
+    "why": "Last card: {title}\nFeed: {feed}\nSent: {date}\nWhy: {reasons}\n{url}",
+    "bought_none": "No purchases recorded yet. Tap ✅ Bought under a card.",
+    "bought_head": "✅ Purchases:",
+    "muted": "🔕 Muted «{feed}». /unmute {feed_id} to undo.",
+    "mute_already": "🔕 «{feed}» is already muted.",
+    "unmuted": "🔔 Unmuted «{feed}».",
+    "unmute_already": "🔔 «{feed}» isn't muted.",
+    "feeds_head": "Feeds (🔕 = muted):",
+    "feeds_empty": "No feeds have posted yet.",
+    "feeds_hint": "/mute <feed> · /unmute <feed>",
+    "admin_only": "Only an admin can do that.",
+    "invite_link": (
+        "✉️ One-time invite link, valid {hours} h:\n{link}\n"
+        "Forward it to the person you are inviting; they press Start. /users shows who has access."
+    ),
+    "invite_no_link": "I couldn't read my own @username from Telegram. Use /invite @username instead.",
+    "invite_added": "✅ Invited {who}. Access starts with their first message to me.",
+    "invite_already": "ℹ️ {who} already has access or an invite.",
+    "revoke_member": "🚫 Removed {who} and deleted their data.",
+    "revoke_invite": "🚫 Cancelled the invite for {who}.",
+    "revoke_admin": "Admins are set in the app settings (DEALBOT_ADMINS) and can't be removed here.",
+    "revoke_missing": "ℹ️ {who} has no access or invite.",
+    "users_head": "👥 Access",
+    "users_invites": "✉️ Pending invites: {names}",
+    "users_codes": "🔗 Unused invite links: {n}",
+    "via_admin": "admin",
+    "via_link": "invite link",
+    "via_handle": "@username invite",
+    "via_id": "id invite",
+    "profile_head": "👤 Your profile",
+    "profile_language": "🌐 Language: {language}",
+    "profile_paused": "⏸ Cards paused",
+    "profile_muted": "🔕 Muted feeds: {feeds}",
+    "profile_ratings": "Ratings: 👍 {up} · 👎 {down} · ✅ {bought}",
+    "profile_footer": "I also keep the cards I sent you and your taps on them. /forget deletes all of it.",
+    "toast_up": "👍 Noted",
+    "toast_down": "👎 Noted — won't show it again",
+    "toast_bought": "✅ Saved to your purchases",
+    "toast_gone": "This card has expired.",
+    "toast_muted": "🔕 Muted",
+    "toast_unmuted": "🔔 Unmuted",
+    "band_must-buy": "🟢 Buy now",
+    "band_good": "🟡 Worth it",
+    "change_new": "🆕 New",
+    "change_price-drop": "📉 Price drop",
+    "change_back-in-stock": "🔄 Back in stock",
+    "was_claim": "shop's \"was\" {was} (its claim)",
+    "prev_price": "📉 {prev} last time",
+    "landed": "🚚 {landed} with delivery",
+    "size_ok": "📏 EU {sizes} in stock",
+    "size_unknown": "❔ size not stated — check on the page",
+    "btn_up": "👍",
+    "btn_down": "👎",
+    "btn_bought": "✅ Bought",
+    "header_count": "{count} card(s)",
+    "header_dupes": "{count} already in this chat at the same price — not repeated.",
+    "btn_mute": "🔕 Mute this feed",
+    "btn_unmute": "🔔 Unmute",
+    "cmd_profile": "What I store about you",
+    "cmd_brands": "Favourite and avoided brands",
+    "cmd_sizes": "Your sizes",
+    "cmd_needs": "What you need to buy",
+    "cmd_pages": "Watched sale pages",
+    "cmd_why": "Why the last card was sent",
+    "cmd_bought": "Your purchases",
+    "cmd_pause": "Pause cards",
+    "cmd_resume": "Resume cards",
+    "cmd_mute": "Feeds you can mute",
+    "cmd_language": "Language: en, lv, ru",
+    "cmd_help": "Everything I understand",
+    "cmd_forget": "Delete what I store about you",
+}
+
+_LV: dict[str, str] = {
+    "welcome": (
+        "👋 Sveiki! Esmu dealScout mājsaimniecības palīgs — automātisks bots, nevis cilvēks. "
+        "Sūtu piedāvājumus kartītēs ar pogām 👍 / 👎 / ✅ Nopirkts un glabāju tavus mīļākos "
+        "zīmolus, izmērus, vajadzības un lapas, kurām sekot.\n"
+        "Pamēģini: pievieno Sunspel, Asket · apavu izmērs 42 · vajag vilnas džemperi, izmērs M, "
+        "līdz 80 €\n"
+        "/help — visas iespējas. /profile — ko glabāju; /forget — izdzēst to."
+    ),
+    "welcome_back": "👋 Prieks tevi atkal redzēt. /help — ko es protu.",
+    "stranger": (
+        "Šis ir privāts mājsaimniecības bots. Ja kāds tevi uzaicināja, nosūti viņam šo numuru: "
+        "{chat_id}"
+    ),
+    "stranger_bad_link": (
+        "Šī ielūguma saite ir beigusies vai jau izmantota — palūdz jaunu. Tavs numurs: {chat_id}"
+    ),
+    "help": (
+        "Glabāju tavu iepirkšanās profilu un sūtu piedāvājumus kartītēs.\n\n"
+        "Zīmoli\n"
+        "• pievieno Sunspel, Asket — izlase\n"
+        "• nepatīk Zara — nerādīt\n"
+        "• noņem COS — no jebkura saraksta\n"
+        "• vairs neizvairies no Zara\n"
+        "Izmēri\n"
+        "• apavu izmērs 42 · žaketes izmērs 50 · kleitas izmērs 38\n"
+        "• dzēs apavu izmēru\n"
+        "Vajadzības\n"
+        "• vajag vilnas džemperi, izmērs M, līdz 80 €, līdz 15.12.\n"
+        "• izsvītro 1\n"
+        "Lapas\n"
+        "• seko https://… — izpārdošanas vai arhīva lapa\n"
+        "• noņem lapu 1\n"
+        "Kartītes\n"
+        "• 👍 / 👎 / ✅ Nopirkts zem katras kartītes\n"
+        "• /why — kāpēc atsūtīju pēdējo kartīti\n"
+        "• /bought — tavi pirkumi\n"
+        "• pauze / turpini · /mute — plūsmas\n"
+        "Tu\n"
+        "• /profile — viss, ko glabāju · /forget — dzēst to\n"
+        "• /language en | lv | ru"
+    ),
+    "help_admin": (
+        "Administratoram\n"
+        "• /invite — vienreizēja ielūguma saite\n"
+        "• /invite @lietotājvārds · /invite 123456789\n"
+        "• /users — kam ir piekļuve\n"
+        "• /revoke 123456789 — atņemt piekļuvi un dzēst datus"
+    ),
+    "unknown": (
+        "Nesapratu. Pamēģini:\n"
+        "• pievieno Sunspel · nepatīk Zara\n"
+        "• apavu izmērs 42\n"
+        "• vajag vilnas džemperi, izmērs M, līdz 80 €, līdz 15.12.\n"
+        "• seko https://…\n"
+        "/help — visas iespējas."
+    ),
+    "unknown_command": "Šādu komandu nezinu. /help parāda visas.",
+    "non_text": "Lasu tikai teksta ziņas. /help — ko saprotu.",
+    "url_hint": "Lai sekotu šai lapai, uzraksti:\nseko {url}",
+    "err_size_category": (
+        "Kurai kategorijai? Piemēram: apavu izmērs 42, žaketes izmērs 50, kleitas izmērs 38.\n"
+        "Kategorijas: {categories}"
+    ),
+    "err_size_value": "Tas neizskatās pēc izmēra. Piemēri: 42, EU50, M, M-L, 37⅓, W32 L34.",
+    "err_size_one": "Pa vienam izmēram, lūdzu — piemēram, apavu izmērs 42.",
+    "err_need_item": (
+        "Uzraksti, kas vajadzīgs, piemēram: vajag vilnas džemperi, izmērs M, līdz 80 €, līdz 15.12."
+    ),
+    "err_need_fields": (
+        "Formāts: /needs add lieta; izmērs; maks. cena; termiņš — piemēram, "
+        "/needs add vilnas džemperis; M; 80; 2026-12-15. Lauku var atstāt tukšu."
+    ),
+    "err_brands_usage": "Formāts: /brands add Sunspel, Asket — vai /brands remove COS",
+    "err_avoid_usage": "Formāts: /avoid add Zara — vai /avoid remove Zara",
+    "err_needs_usage": (
+        "Formāts: /needs · /needs add lieta; izmērs; maks. cena; termiņš · /needs remove 1"
+    ),
+    "err_pages_usage": "Formāts: /pages · /pages add https://… piezīme · /pages remove 1",
+    "err_language_usage": "Formāts: /language en · /language lv · /language ru",
+    "err_mute_usage": "Formāts: /mute — plūsmu saraksts · /mute <plūsma> · /unmute <plūsma>",
+    "err_invite_usage": (
+        "Formāts: /invite — vienreizēja saite · /invite @lietotājvārds · /invite 123456789"
+    ),
+    "err_revoke_usage": "Formāts: /revoke 123456789 — vai /revoke @lietotājvārds neizmantotam ielūgumam",
+    "brands_added": "❤️ Pievienoju izlasei: {names}",
+    "brands_already": "ℹ️ Jau izlasē: {names}",
+    "brands_moved": "↔️ Pārcēlu no «Nerādīt» uz izlasi: {names}",
+    "refused": "⚠️ Nesaglabāju (saraksts ir pilns vai tas nav zīmola nosaukums): {names}",
+    "avoid_added": "🚫 Vairs nerādīšu: {names}",
+    "avoid_already": "ℹ️ Jau sarakstā «Nerādīt»: {names}",
+    "avoid_moved": "↔️ Pārcēlu no izlases uz «Nerādīt»: {names}",
+    "brands_removed": "🗑 Izņēmu no izlases: {names}",
+    "avoid_removed": "✅ Atkal rādīšu: {names}",
+    "not_listed": "ℹ️ Nav tavos sarakstos: {names}",
+    "not_avoided": "ℹ️ Nav sarakstā «Nerādīt»: {names}",
+    "brands_list": "❤️ Izlase: {brands}\n🚫 Nerādīt: {avoid}",
+    "size_set": "📏 {category}: {size}",
+    "size_was": " (iepriekš {old})",
+    "size_same": "📏 {category}: jau {size}.",
+    "size_cleared": "📏 {category}: izdzēsu.",
+    "size_none": "📏 {category}: izmērs nebija norādīts.",
+    "sizes_head": "📏 Izmēri:",
+    "sizes_empty": "📏 Izmēru vēl nav. Piemērs: apavu izmērs 42",
+    "need_added": "📝 Pievienoju vajadzību {n}: {need}",
+    "needs_full": "📝 Vajadzību saraksts ir pilns ({max}). Vispirms izsvītro kādu: izsvītro 1",
+    "need_removed": "✔️ Izsvītroju {n}: {item}",
+    "need_missing": "Vajadzības nr. {n} nav. /needs parāda sarakstu.",
+    "needs_head": "📝 Vajadzības:",
+    "needs_empty": (
+        "📝 Vajadzību vēl nav. Piemērs: vajag vilnas džemperi, izmērs M, līdz 80 €, līdz 15.12."
+    ),
+    "need_size": "izmērs {size}",
+    "need_price": "līdz {price}",
+    "need_deadline": "termiņš {date}",
+    "page_added": "🔗 Sekoju lapai {n}: {url}",
+    "page_already": "🔗 Lapai {n} jau sekoju: {url}",
+    "pages_full": "🔗 Tu jau seko {max} lapām. Vispirms noņem kādu: noņem lapu 1",
+    "page_rejected": "🔗 Šai saitei nevaru sekot: {reason}.",
+    "reason_scheme": "der tikai http(s) saites",
+    "reason_credentials": "saitē ir pieteikšanās dati",
+    "reason_port": "saitē ir nestandarta ports",
+    "reason_public": "der tikai publiskas vietnes",
+    "reason_unresolvable": "neatradu šādu vietni",
+    "reason_too_long": "saite ir pārāk gara",
+    "page_removed": "🔗 Vairs nesekoju lapai {n}: {url}",
+    "page_missing": "Šādas lapas nav. /pages parāda sarakstu.",
+    "pages_head": "🔗 Lapas, kurām sekoju:",
+    "pages_empty": "🔗 Lapu vēl nav. Piemērs: seko https://www.cos.com/en_eur/men/sale",
+    "wardrobe_note": (
+        "ℹ️ Zīmolus, izmērus, vajadzības un lapas izmantos privātā garderobes meklēšana, ko "
+        "pievienos nākamo. Pagaidām sūtu futbola buču meklēšanas rezultātus."
+    ),
+    "paused": "⏸ Pauze. Kartītes nesūtīšu, kamēr neuzrakstīsi: turpini",
+    "already_paused": "⏸ Jau ir pauze. Uzraksti «turpini», lai turpinātu.",
+    "resumed": "▶️ Turpinu. Kartītes atkal nāks.",
+    "already_running": "▶️ Kartītes jau sūtu.",
+    "language_set": "🌐 Turpmāk atbildēšu latviski.",
+    "forget_confirm": (
+        "Tiks izdzēsts tavs profils (zīmoli, izmēri, vajadzības, lapas), tev sūtītās kartītes, "
+        "vērtējumi un pirkumi. Piekļuve paliks. Dzēst visu?"
+    ),
+    "btn_forget_yes": "🗑 Jā, dzēst",
+    "btn_forget_no": "Atcelt",
+    "forget_done": (
+        "🧹 Izdzēsu tavu profilu, kartītes, vērtējumus un pirkumus. Piekļuve tev saglabājas — "
+        "uzraksti jebko, lai sāktu no jauna."
+    ),
+    "forget_cancelled": "Neko neizdzēsu.",
+    "why_none": "Vēl neesmu sūtījis nevienu kartīti.",
+    "why": "Pēdējā kartīte: {title}\nPlūsma: {feed}\nNosūtīta: {date}\nKāpēc: {reasons}\n{url}",
+    "bought_none": "Pirkumu vēl nav. Spied ✅ Nopirkts zem kartītes.",
+    "bought_head": "✅ Pirkumi:",
+    "muted": "🔕 Izslēdzu «{feed}». /unmute {feed_id} — ieslēgt atpakaļ.",
+    "mute_already": "🔕 «{feed}» jau ir izslēgta.",
+    "unmuted": "🔔 Ieslēdzu «{feed}».",
+    "unmute_already": "🔔 «{feed}» nav izslēgta.",
+    "feeds_head": "Plūsmas (🔕 = izslēgta):",
+    "feeds_empty": "Neviena plūsma vēl nav sūtījusi kartītes.",
+    "feeds_hint": "/mute <plūsma> · /unmute <plūsma>",
+    "admin_only": "To var tikai administrators.",
+    "invite_link": (
+        "✉️ Vienreizēja ielūguma saite, derīga {hours} h:\n{link}\n"
+        "Pārsūti to cilvēkam, kuru aicini; viņam jāspiež Start. /users parāda, kam ir piekļuve."
+    ),
+    "invite_no_link": (
+        "Neizdevās nolasīt manu @lietotājvārdu no Telegram. Izmanto /invite @lietotājvārds."
+    ),
+    "invite_added": "✅ Uzaicināju {who}. Piekļuve sāksies ar pirmo ziņu man.",
+    "invite_already": "ℹ️ {who} jau ir piekļuve vai ielūgums.",
+    "revoke_member": "🚫 Atņēmu piekļuvi {who} un izdzēsu datus.",
+    "revoke_invite": "🚫 Atcēlu ielūgumu {who}.",
+    "revoke_admin": (
+        "Administratori ir norādīti lietotnes iestatījumos (DEALBOT_ADMINS), un šeit tos noņemt "
+        "nevar."
+    ),
+    "revoke_missing": "ℹ️ {who} nav ne piekļuves, ne ielūguma.",
+    "users_head": "👥 Piekļuve",
+    "users_invites": "✉️ Neizmantoti ielūgumi: {names}",
+    "users_codes": "🔗 Neizmantotas ielūguma saites: {n}",
+    "via_admin": "administrators",
+    "via_link": "ielūguma saite",
+    "via_handle": "@lietotājvārda ielūgums",
+    "via_id": "id ielūgums",
+    "profile_head": "👤 Tavs profils",
+    "profile_language": "🌐 Valoda: {language}",
+    "profile_paused": "⏸ Kartītes apturētas",
+    "profile_muted": "🔕 Izslēgtās plūsmas: {feeds}",
+    "profile_ratings": "Vērtējumi: 👍 {up} · 👎 {down} · ✅ {bought}",
+    "profile_footer": "Glabāju arī tev sūtītās kartītes un tavus vērtējumus. /forget to visu izdzēš.",
+    "toast_up": "👍 Pierakstīju",
+    "toast_down": "👎 Pierakstīju — vairs nerādīšu",
+    "toast_bought": "✅ Saglabāju pirkumos",
+    "toast_gone": "Šī kartīte vairs nav aktuāla.",
+    "toast_muted": "🔕 Izslēgts",
+    "toast_unmuted": "🔔 Ieslēgts",
+    "band_must-buy": "🟢 Pērc tagad",
+    "band_good": "🟡 Vērts apsvērt",
+    "change_new": "🆕 Jauns",
+    "change_price-drop": "📉 Cena kritās",
+    "change_back-in-stock": "🔄 Atkal pieejams",
+    "was_claim": "veikala \"bija\" {was} (tā apgalvojums)",
+    "prev_price": "📉 iepriekš {prev}",
+    "landed": "🚚 {landed} ar piegādi",
+    "size_ok": "📏 EU {sizes} ir pieejams",
+    "size_unknown": "❔ izmērs nav norādīts — pārbaudi lapā",
+    "btn_up": "👍",
+    "btn_down": "👎",
+    "btn_bought": "✅ Nopirkts",
+    "header_count": "Kartītes: {count}",
+    "header_dupes": "{count} jau ir šajā čatā par to pašu cenu — neatkārtoju.",
+    "btn_mute": "🔕 Izslēgt šo plūsmu",
+    "btn_unmute": "🔔 Ieslēgt",
+    "cmd_profile": "Ko par tevi glabāju",
+    "cmd_brands": "Izlase un «Nerādīt»",
+    "cmd_sizes": "Tavi izmēri",
+    "cmd_needs": "Ko vajag nopirkt",
+    "cmd_pages": "Lapas, kurām sekoju",
+    "cmd_why": "Kāpēc atsūtīju pēdējo kartīti",
+    "cmd_bought": "Tavi pirkumi",
+    "cmd_pause": "Apturēt kartītes",
+    "cmd_resume": "Atsākt kartītes",
+    "cmd_mute": "Plūsmas, ko var izslēgt",
+    "cmd_language": "Valoda: en, lv, ru",
+    "cmd_help": "Viss, ko saprotu",
+    "cmd_forget": "Dzēst, ko par tevi glabāju",
+}
+
+_RU: dict[str, str] = {
+    "welcome": (
+        "👋 Привет! Я помощник dealScout для семьи — автоматический бот, а не человек. "
+        "Присылаю предложения карточками с кнопками 👍 / 👎 / ✅ Куплено и храню твои любимые "
+        "бренды, размеры, список покупок и страницы, за которыми слежу.\n"
+        "Попробуй: добавь Sunspel, Asket · размер обуви 42 · нужен шерстяной свитер, размер M, "
+        "до 80 €\n"
+        "/help — все возможности. /profile — что я храню; /forget — удалить."
+    ),
+    "welcome_back": "👋 С возвращением. /help — что я умею.",
+    "stranger": (
+        "Это частный семейный бот. Если тебя пригласили, отправь пригласившему этот номер: "
+        "{chat_id}"
+    ),
+    "stranger_bad_link": (
+        "Эта ссылка-приглашение истекла или уже использована — попроси новую. Твой номер: "
+        "{chat_id}"
+    ),
+    "help": (
+        "Храню твой профиль покупок и присылаю предложения карточками.\n\n"
+        "Бренды\n"
+        "• добавь Sunspel, Asket — избранное\n"
+        "• избегай Zara — не показывать\n"
+        "• убери COS — из любого списка\n"
+        "• больше не избегай Zara\n"
+        "Размеры\n"
+        "• размер обуви 42 · размер пиджака 50 · размер платья 38\n"
+        "• удали размер обуви\n"
+        "Список покупок\n"
+        "• нужен шерстяной свитер, размер M, до 80 €, к 15 декабря\n"
+        "• вычеркни 1\n"
+        "Страницы\n"
+        "• следи за https://… — страница распродажи или архива\n"
+        "• убери страницу 1\n"
+        "Карточки\n"
+        "• 👍 / 👎 / ✅ Куплено под каждой карточкой\n"
+        "• /why — почему пришла последняя карточка\n"
+        "• /bought — твои покупки\n"
+        "• пауза / продолжай · /mute — ленты\n"
+        "Ты\n"
+        "• /profile — всё, что я храню · /forget — удалить\n"
+        "• /language en | lv | ru"
+    ),
+    "help_admin": (
+        "Администратору\n"
+        "• /invite — одноразовая ссылка-приглашение\n"
+        "• /invite @имя · /invite 123456789\n"
+        "• /users — у кого есть доступ\n"
+        "• /revoke 123456789 — убрать доступ и данные"
+    ),
+    "unknown": (
+        "Не понял. Попробуй:\n"
+        "• добавь Sunspel · избегай Zara\n"
+        "• размер обуви 42\n"
+        "• нужен шерстяной свитер, размер M, до 80 €, к 15 декабря\n"
+        "• следи за https://…\n"
+        "/help — все возможности."
+    ),
+    "unknown_command": "Такой команды не знаю. /help покажет все.",
+    "non_text": "Я читаю только текст. /help — что я понимаю.",
+    "url_hint": "Чтобы следить за этой страницей, напиши:\nследи за {url}",
+    "err_size_category": (
+        "Для какой категории? Например: размер обуви 42, размер пиджака 50, размер платья 38.\n"
+        "Категории: {categories}"
+    ),
+    "err_size_value": "Не похоже на размер. Примеры: 42, EU50, M, M-L, 37⅓, W32 L34.",
+    "err_size_one": "По одному размеру за раз — например, размер обуви 42.",
+    "err_need_item": (
+        "Напиши, что нужно, например: нужен шерстяной свитер, размер M, до 80 €, к 15 декабря"
+    ),
+    "err_need_fields": (
+        "Формат: /needs add вещь; размер; макс. цена; срок — например, "
+        "/needs add шерстяной свитер; M; 80; 2026-12-15. Поле можно оставить пустым."
+    ),
+    "err_brands_usage": "Формат: /brands add Sunspel, Asket — или /brands remove COS",
+    "err_avoid_usage": "Формат: /avoid add Zara — или /avoid remove Zara",
+    "err_needs_usage": "Формат: /needs · /needs add вещь; размер; макс. цена; срок · /needs remove 1",
+    "err_pages_usage": "Формат: /pages · /pages add https://… заметка · /pages remove 1",
+    "err_language_usage": "Формат: /language en · /language lv · /language ru",
+    "err_mute_usage": "Формат: /mute — список лент · /mute <лента> · /unmute <лента>",
+    "err_invite_usage": "Формат: /invite — одноразовая ссылка · /invite @имя · /invite 123456789",
+    "err_revoke_usage": "Формат: /revoke 123456789 — или /revoke @имя для неиспользованного приглашения",
+    "brands_added": "❤️ Добавил в избранное: {names}",
+    "brands_already": "ℹ️ Уже в избранном: {names}",
+    "brands_moved": "↔️ Перенёс из «Не показывать» в избранное: {names}",
+    "refused": "⚠️ Не сохранил (список полон или это не название бренда): {names}",
+    "avoid_added": "🚫 Больше не покажу: {names}",
+    "avoid_already": "ℹ️ Уже в «Не показывать»: {names}",
+    "avoid_moved": "↔️ Перенёс из избранного в «Не показывать»: {names}",
+    "brands_removed": "🗑 Убрал из избранного: {names}",
+    "avoid_removed": "✅ Снова показываю: {names}",
+    "not_listed": "ℹ️ Нет в твоих списках: {names}",
+    "not_avoided": "ℹ️ Нет в «Не показывать»: {names}",
+    "brands_list": "❤️ Избранное: {brands}\n🚫 Не показывать: {avoid}",
+    "size_set": "📏 {category}: {size}",
+    "size_was": " (было {old})",
+    "size_same": "📏 {category}: уже {size}.",
+    "size_cleared": "📏 {category}: удалил.",
+    "size_none": "📏 {category}: размер не был задан.",
+    "sizes_head": "📏 Размеры:",
+    "sizes_empty": "📏 Размеров пока нет. Пример: размер обуви 42",
+    "need_added": "📝 Добавил в список ({n}): {need}",
+    "needs_full": "📝 Список полон ({max}). Сначала вычеркни что-нибудь: вычеркни 1",
+    "need_removed": "✔️ Вычеркнул {n}: {item}",
+    "need_missing": "Пункта {n} нет. /needs покажет список.",
+    "needs_head": "📝 Нужно купить:",
+    "needs_empty": "📝 Список пуст. Пример: нужен шерстяной свитер, размер M, до 80 €, к 15 декабря",
+    "need_size": "размер {size}",
+    "need_price": "до {price}",
+    "need_deadline": "срок {date}",
+    "page_added": "🔗 Слежу за страницей {n}: {url}",
+    "page_already": "🔗 Уже слежу (страница {n}): {url}",
+    "pages_full": "🔗 Ты уже следишь за {max} страницами. Сначала убери одну: убери страницу 1",
+    "page_rejected": "🔗 За этой ссылкой следить не могу: {reason}.",
+    "reason_scheme": "подходят только ссылки http(s)",
+    "reason_credentials": "в ссылке есть логин",
+    "reason_port": "в ссылке нестандартный порт",
+    "reason_public": "подходят только публичные сайты",
+    "reason_unresolvable": "не нашёл такой сайт",
+    "reason_too_long": "ссылка слишком длинная",
+    "page_removed": "🔗 Больше не слежу за страницей {n}: {url}",
+    "page_missing": "Такой страницы нет. /pages покажет список.",
+    "pages_head": "🔗 Страницы, за которыми слежу:",
+    "pages_empty": "🔗 Страниц пока нет. Пример: следи за https://www.cos.com/en_eur/men/sale",
+    "wardrobe_note": (
+        "ℹ️ Бренды, размеры, список и страницы будет использовать личный поиск по гардеробу — "
+        "его добавляют следующим. Пока присылаю находки по футбольным бутсам."
+    ),
+    "paused": "⏸ Пауза. Карточки не пришлю, пока не напишешь: продолжай",
+    "already_paused": "⏸ Уже на паузе. Напиши «продолжай», чтобы продолжить.",
+    "resumed": "▶️ Продолжаю. Карточки снова будут приходить.",
+    "already_running": "▶️ Карточки и так приходят.",
+    "language_set": "🌐 Теперь отвечаю по-русски.",
+    "forget_confirm": (
+        "Удалю твой профиль (бренды, размеры, список, страницы), отправленные тебе карточки, "
+        "оценки и покупки. Доступ останется. Удалить всё?"
+    ),
+    "btn_forget_yes": "🗑 Да, удалить",
+    "btn_forget_no": "Отмена",
+    "forget_done": (
+        "🧹 Удалил твой профиль, карточки, оценки и покупки. Доступ остался — напиши что угодно, "
+        "чтобы начать заново."
+    ),
+    "forget_cancelled": "Ничего не удалил.",
+    "why_none": "Я ещё не присылал карточек.",
+    "why": "Последняя карточка: {title}\nЛента: {feed}\nОтправлена: {date}\nПочему: {reasons}\n{url}",
+    "bought_none": "Покупок пока нет. Нажми ✅ Куплено под карточкой.",
+    "bought_head": "✅ Покупки:",
+    "muted": "🔕 Отключил «{feed}». /unmute {feed_id} — включить обратно.",
+    "mute_already": "🔕 «{feed}» уже отключена.",
+    "unmuted": "🔔 Включил «{feed}».",
+    "unmute_already": "🔔 «{feed}» не отключена.",
+    "feeds_head": "Ленты (🔕 = отключена):",
+    "feeds_empty": "Ни одна лента ещё ничего не присылала.",
+    "feeds_hint": "/mute <лента> · /unmute <лента>",
+    "admin_only": "Это может только администратор.",
+    "invite_link": (
+        "✉️ Одноразовая ссылка-приглашение, действует {hours} ч:\n{link}\n"
+        "Перешли её тому, кого приглашаешь; ему нужно нажать Start. /users покажет, у кого есть "
+        "доступ."
+    ),
+    "invite_no_link": "Не удалось узнать моё @имя в Telegram. Используй /invite @имя.",
+    "invite_added": "✅ Пригласил {who}. Доступ появится с первым сообщением мне.",
+    "invite_already": "ℹ️ У {who} уже есть доступ или приглашение.",
+    "revoke_member": "🚫 Убрал доступ {who} и удалил данные.",
+    "revoke_invite": "🚫 Отменил приглашение для {who}.",
+    "revoke_admin": (
+        "Администраторы задаются в настройках приложения (DEALBOT_ADMINS), здесь их убрать нельзя."
+    ),
+    "revoke_missing": "ℹ️ У {who} нет ни доступа, ни приглашения.",
+    "users_head": "👥 Доступ",
+    "users_invites": "✉️ Ожидают: {names}",
+    "users_codes": "🔗 Неиспользованных ссылок: {n}",
+    "via_admin": "администратор",
+    "via_link": "ссылка-приглашение",
+    "via_handle": "приглашение по @имени",
+    "via_id": "приглашение по id",
+    "profile_head": "👤 Твой профиль",
+    "profile_language": "🌐 Язык: {language}",
+    "profile_paused": "⏸ Карточки на паузе",
+    "profile_muted": "🔕 Отключённые ленты: {feeds}",
+    "profile_ratings": "Оценки: 👍 {up} · 👎 {down} · ✅ {bought}",
+    "profile_footer": "Ещё храню отправленные тебе карточки и твои оценки. /forget удалит всё это.",
+    "toast_up": "👍 Записал",
+    "toast_down": "👎 Записал — больше не покажу",
+    "toast_bought": "✅ Сохранил в покупках",
+    "toast_gone": "Эта карточка устарела.",
+    "toast_muted": "🔕 Отключено",
+    "toast_unmuted": "🔔 Включено",
+    "band_must-buy": "🟢 Брать сейчас",
+    "band_good": "🟡 Стоит взять",
+    "change_new": "🆕 Новое",
+    "change_price-drop": "📉 Цена снизилась",
+    "change_back-in-stock": "🔄 Снова в наличии",
+    "was_claim": "«было» по версии магазина: {was}",
+    "prev_price": "📉 в прошлый раз {prev}",
+    "landed": "🚚 {landed} с доставкой",
+    "size_ok": "📏 EU {sizes} в наличии",
+    "size_unknown": "❔ размер не указан — проверь на странице",
+    "btn_up": "👍",
+    "btn_down": "👎",
+    "btn_bought": "✅ Куплено",
+    "header_count": "Карточек: {count}",
+    "header_dupes": "{count} уже есть в этом чате по той же цене — не повторяю.",
+    "btn_mute": "🔕 Отключить ленту",
+    "btn_unmute": "🔔 Включить",
+    "cmd_profile": "Что я о тебе храню",
+    "cmd_brands": "Избранное и «Не показывать»",
+    "cmd_sizes": "Твои размеры",
+    "cmd_needs": "Что нужно купить",
+    "cmd_pages": "Страницы, за которыми слежу",
+    "cmd_why": "Почему пришла последняя карточка",
+    "cmd_bought": "Твои покупки",
+    "cmd_pause": "Поставить карточки на паузу",
+    "cmd_resume": "Возобновить карточки",
+    "cmd_mute": "Ленты, которые можно отключить",
+    "cmd_language": "Язык: en, lv, ru",
+    "cmd_help": "Всё, что я понимаю",
+    "cmd_forget": "Удалить то, что я храню",
+}
+
+MESSAGES: dict[str, dict[str, str]] = {"en": _EN, "lv": _LV, "ru": _RU}
+LANGUAGE_NAMES = {"en": "English", "lv": "latviešu", "ru": "русский"}
+# The order of the Telegram command menu.
+MENU = (
+    "profile", "brands", "sizes", "needs", "pages", "why", "bought", "pause", "resume", "mute",
+    "language", "help", "forget",
+)
+
+
+def t(language: str, key: str, /, **values: object) -> str:
+    """The sentence ``key`` in ``language`` (English when unknown), with values filled in."""
+    catalogue = MESSAGES.get(language if language in LANGUAGES else "en", _EN)
+    template = catalogue.get(key) or _EN[key]
+    return template.format(**values) if values else template
+
+
+def pick_language(code: str | None, default: str = "en") -> str:
+    """Telegram's language_code → a language the bot speaks."""
+    base = (code or "").split("-", 1)[0].casefold()
+    if base in LANGUAGES:
+        return base
+    if base in ("uk", "be", "kk"):  # Russian is the closest the household chat offers
+        return "ru"
+    return default if default in LANGUAGES else "en"
+
+
+def commands(language: str) -> list[tuple[str, str]]:
+    return [(name, t(language, f"cmd_{name}")) for name in MENU]
