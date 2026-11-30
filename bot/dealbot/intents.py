@@ -162,16 +162,22 @@ _SIZE_VALUE = (
     r"|(?:eu|uk|us|it|fr) ?\d(?:" + _SIZE_CHAR + r"*[\w⅓⅔½])?"
     r"|[\w⅓⅔½](?:" + _SIZE_CHAR + r"{0,6}[\w⅓⅔½])?)"
 )
-# The keyword must end where its word ends: the "s" of "sizes" is not size S.
-_NEED_SIZE_AFTER = _re(
+# A size word, with the size after it ("size 42", "размер 42") or before it ("42 размера",
+# "42. izmērā", "M size"). The word must end where its word ends: the "s" of "sizes" is not size S.
+_NEED_SIZE_WORD = _re(
     r"(?<![\w-])(?:sizes|size|izmēri|izmērs|izmēru|izmērā|izm\.|размеры|размера|размер|р-р)"
-    r"(?!(?!\d)\w) ?[:=]? ?" + _SIZE_VALUE
+    r"(?!(?!\d)\w)"
 )
+_NEED_SIZE_AFTER = _re(r" ?[:=]? ?" + _SIZE_VALUE)
 _NEED_SIZE_BEFORE = _re(
     r"(?<![\w/.,-])((?:eu |uk |us )?\d{1,3}(?:[.,]\d{1,2}|⅓|⅔|½| [12]/3| 1/2|/\d{1,3})?"
-    r"|[a-z]{1,4}(?:-[a-z]{1,4})?)"
-    r"(?:-?го)?\.? (?:izmērs|izmēra|izmērā|izmēru|size|размер|размера)(?![\w-])"
+    r"|[a-z]{1,4}(?:-[a-z]{1,4})?)(?:-?го)?\.? $"
 )
+# Words a size may come before, and the ones it usually does come before.
+_SIZE_WORD_BEFORE = frozenset(fold(w) for w in ("izmērs", "izmērā", "izmēru", "size", "размер", "размера"))
+_SIZE_WORD_FOLLOWS = frozenset(fold(w) for w in ("izmērā", "размера"))
+# Longest text a size and its trimmings can take up beside a word or another size.
+_SIZE_REACH = 40
 # A choice of sizes ("M,L", "50, 52", "M or L", "42 или 43 размера") is a decision the person
 # hasn't made yet. Saving one of them would be a guess, so the whole phrase stays in the item.
 # The other size must be plainly a size: "31.12." is a date, "39.90", "45eur" and "45 €" prices.
@@ -181,9 +187,15 @@ _PLAIN_SIZE = (
     r"((?:(?:eu|uk|us|it|fr) ?)?\d{1,3}(?:[.,]\d|⅓|⅔|½| [12]/3| 1/2)?|w ?\d{2}(?: ?l ?\d{2})?"
     r"|\d?x{0,4}[sl]|m)(?![\w/⅓⅔½-]|[.,]\d)"
 )
+_PLAIN = _re(_PLAIN_SIZE)
 _SIZE_NEXT = _re(r"\.?" + _SIZE_JOIN + _PLAIN_SIZE)
 _SIZE_PREVIOUS = _re(r"(?<![\w/.,⅓⅔½-])" + _PLAIN_SIZE + r"\.?" + _SIZE_JOIN + r"$")
 _PRICE_AFTER = _re(r" ?(?:€|eur|euro|eiro|евро|%)(?!\w)")
+_COUNT_AFTER = _re(
+    r" ?(?:pairs|pair|pcs|pieces|piece|gab|pāri|pārus|pāris|шт|штук|штуки|пар|пары|пара)(?![\w-])"
+)
+# What marks text already read. Not a space or a letter, so nothing reads across it.
+_BLOT = "\x00"
 _DEADLINE_LEAD = _re(
     r"(?<![\w-])(?:by|until|till|before|deadline|due|no later than|līdz|termiņš|ne vēlāk kā"
     r"|до|к|ко|не позже|срок(?: до)?) "
@@ -288,30 +300,71 @@ def _size(f: Folded) -> Intent | None:
 
 
 # ── needs ───────────────────────────────────────────────────────────
-def _really_a_size(t: str, other: re.Match[str], start: int, today: date) -> bool:
-    """A size-shaped neighbour that is a price ("до 45", "45 €"), a share or a date is not a size."""
-    a, b = other.span(1)
-    if _PRICE_AFTER.match(t, b) or date_at(t, a, today, named=True):
+def _really_a_size(t: str, a: int, b: int, start: int, today: date) -> bool:
+    """Whether size-shaped ``t[a:b]`` is one: not a price ("до 45", "45 €"), a count or a date."""
+    if _PRICE_AFTER.match(t, b) or _COUNT_AFTER.match(t, b) or date_at(t, a, today, named=True):
         return False
-    return not any(lead.end(1) == b for lead in _PRICE_LEAD.finditer(t, start, b))
+    return not any(lead.end(1) == b for lead in _PRICE_LEAD.finditer(t, max(start, a - _SIZE_REACH), b))
+
+
+def _plainly_a_size(t: str, a: int, b: int, start: int, today: date) -> bool:
+    return _PLAIN.fullmatch(t, a, b) is not None and _really_a_size(t, a, b, start, today)
+
+
+def _need_size(f: Folded, start: int, today: date) -> tuple[tuple[int, int], int, int, str] | None:
+    """The size beside the first size word that has one: (span to cut, start, end, size).
+
+    When something size-shaped sits on both sides of the word ("42 размера 15.12.", "2 size 42
+    shirts"), the side that is plainly a size wins, and if both are, the word's usual order.
+    """
+    t = f.text
+    for word in _NEED_SIZE_WORD.finditer(t, start):
+        sides: list[tuple[tuple[int, int], int, int]] = []
+        after = _NEED_SIZE_AFTER.match(t, word.end())
+        if after:
+            sides.append(((word.start(), after.end()), *after.span(1)))
+        if word.group(0) in _SIZE_WORD_BEFORE:
+            before = _NEED_SIZE_BEFORE.search(t, max(start, word.start() - _SIZE_REACH), word.start())
+            if before:
+                sides.append(((before.start(), word.end()), *before.span(1)))
+        sizes = [(cut, a, b, value) for cut, a, b in sides if (value := clean_size(f.original(a, b)))]
+        if len(sizes) == 2:
+            plain = [found for found in sizes if _plainly_a_size(t, found[1], found[2], start, today)]
+            if len(plain) == 1:
+                return plain[0]
+            return sizes[1] if word.group(0) in _SIZE_WORD_FOLLOWS else sizes[0]
+        if sizes:
+            return sizes[0]
+    return None
 
 
 def _size_choice(t: str, a: int, b: int, start: int, today: date) -> tuple[int, int] | None:
     """Where the choice of sizes around ``t[a:b]`` lies ("M or L", "42 или 43 размера"), if any."""
     first, last = a, b
-    previous = _SIZE_PREVIOUS.search(t, start, a)
-    if previous and _really_a_size(t, previous, start, today) and alternative_sizes(t[a:b], previous.group(1)):
+    previous = _SIZE_PREVIOUS.search(t, max(start, a - _SIZE_REACH), a)
+    if (
+        previous
+        and _really_a_size(t, *previous.span(1), start, today)
+        and alternative_sizes(t[a:b], previous.group(1))
+    ):
         first = previous.start(1)
     following = _SIZE_NEXT.match(t, last)
-    while following and _really_a_size(t, following, start, today) and alternative_sizes(t[a:b], following.group(1)):
+    while (
+        following
+        and _really_a_size(t, *following.span(1), start, today)
+        and alternative_sizes(t[a:b], following.group(1))
+    ):
         last = following.end(1)
         following = _SIZE_NEXT.match(t, last)
     return (first, last) if (first, last) != (a, b) else None
 
 
 def _masked(t: str, spans: list[tuple[int, int]], start: int) -> str:
-    """``t`` with everything before ``start`` and inside ``spans`` blanked; positions are kept."""
-    return "".join(" " if i < start or any(a <= i < b for a, b in spans) else ch for i, ch in enumerate(t))
+    """``t`` with everything before ``start`` and inside ``spans`` blotted out; positions are kept.
+
+    A blot is not a space, so a number before it and a month after it never join into a date.
+    """
+    return "".join(_BLOT if i < start or any(a <= i < b for a, b in spans) else ch for i, ch in enumerate(t))
 
 
 def _need(f: Folded, start: int, today: date) -> Intent:
@@ -320,18 +373,15 @@ def _need(f: Folded, start: int, today: date) -> Intent:
     # A choice of sizes stays in the item, but is never read again as a date or a price.
     choices: list[tuple[int, int]] = []
     size = ""
-    for pattern in (_NEED_SIZE_AFTER, _NEED_SIZE_BEFORE):
-        match = pattern.search(t, start)
-        if match:
-            choice = _size_choice(t, match.start(1), match.end(1), start, today)
-            if choice:
-                choices.append(choice)
-                break
-            value = clean_size(f.original(match.start(1), match.end(1)))
-            if value:
-                size = value
-                spans.append((match.start(), match.end()))
-                break
+    found_size = _need_size(f, start, today)
+    if found_size:
+        cut, a, b, value = found_size
+        choice = _size_choice(t, a, b, start, today)
+        if choice:
+            choices.append(choice)
+        else:
+            size = value
+            spans.append(cut)
 
     # Each later reading sees only text no earlier one took: "size 10.5." is not also 10 May.
     deadline: date | None = None

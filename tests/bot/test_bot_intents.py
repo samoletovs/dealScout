@@ -187,12 +187,35 @@ def test_a_choice_of_sizes_stays_in_the_need_instead_of_one_being_picked(message
         ("vajag kurpes izmērs 37, 31.12.", "37", "kurpes", None, "2026-12-31"),
         ("need jeans size W32 L34, 31.12.", "W32 L34", "jeans", None, "2026-12-31"),
         ("need kids boots size 16, 15 Dec", "16", "kids boots", None, "2026-12-15"),
+        ("need socks size 3, 2 pairs", "3", "socks, 2 pairs", None, ""),
     ],
 )
-def test_a_price_or_date_beside_a_size_is_not_taken_for_a_second_size(message, size, item, max_price, deadline):
+def test_a_price_count_or_date_beside_a_size_is_not_taken_for_a_second_size(message, size, item, max_price, deadline):
     need = parse(message, TODAY).need
 
     assert (need.item, need.size, need.max_price, need.deadline) == (item, size, max_price, deadline)
+
+
+@pytest.mark.parametrize(
+    ("message", "size", "item", "deadline"),
+    [
+        ("нужны ботинки 42 размера 15.12.", "42", "ботинки", "2026-12-15"),
+        ("нужны ботинки 28 размера 15 декабря", "28", "ботинки", "2026-12-15"),
+        ("нужны ботинки 42 размера 2 пары", "42", "ботинки 2 пары", ""),
+        ("vajag zābakus 42. izmērā 15.12.", "42", "zābakus", "2026-12-15"),
+        ("need 2 size 42 shirts", "42", "2 shirts", ""),
+    ],
+)
+def test_the_size_on_the_side_of_its_word_that_holds_one_is_saved(message, size, item, deadline):
+    need = parse(message, TODAY).need
+
+    assert (need.item, need.size, need.deadline) == (item, size, deadline)
+
+
+def test_text_cut_out_of_a_need_never_joins_its_neighbours_into_a_date():
+    need = parse("need kids boots under 25 size 30 Dec 20", TODAY).need
+
+    assert (need.item, need.size, need.max_price, need.deadline) == ("kids boots", "30", 25.0, "2026-12-20")
 
 
 @pytest.mark.parametrize(

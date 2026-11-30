@@ -241,7 +241,8 @@ How it reads you:
   `jacket`, `trousers`, `outerwear`, `shoes`, `accessory`) plus `dress`, `skirt` and `top`
   (blouse), each with English, Latvian and Russian names. Sizes are kept as written: `42`,
   `42,5`, `EU50`, `M-L`, `37⅓`, `37 1/3`, `W32 L34`.
-- **Needs:** size, max price and deadline are optional. A part that isn't clearly one of them
+- **Needs:** size, max price and deadline are optional. A size may come before its word, as
+  Latvian and Russian put it (`42. izmērā`, `42 размера`). A part that isn't clearly one of them
   stays in the item text (`jumper by Christmas`) rather than being guessed. So does a choice of
   sizes (`size M or L`, `50, 52`): the bot won't pick one for you. A bare `10.5` is
   never read as a date; `līdz` / `до` mean a deadline before a date and a price before an amount.
