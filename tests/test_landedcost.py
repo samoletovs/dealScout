@@ -234,6 +234,17 @@ def test_an_unrecognised_route_is_an_error_not_a_silent_default():
         quote(100, shipping=10, terms=ImportTerms(zone="non-EU", route="drone"), on=ON)
 
 
+def test_a_quote_without_a_delivered_price_ranks_after_every_quote_with_one():
+    # Anything that ranks finds by quote (the shortlist, the wardrobe runs) shares this
+    # rule: an undetermined quote's floor is only what is certain, so it never outranks
+    # a delivered price, however low that floor is.
+    unknown = quote(80, shipping=15, terms=ImportTerms(zone="non-EU", route="unknown"), on=ON)
+    priced = quote(110, shipping=7, terms=ImportTerms(zone="EU"), on=ON)
+
+    assert unknown.floor < priced.floor
+    assert sorted([unknown, priced], key=lambda q: q.rank_key) == [priced, unknown]
+
+
 # --- the shipped rules ------------------------------------------------------------------
 
 

@@ -151,7 +151,7 @@ def rank_key(product: Product, delivery: Delivery, on: date | None = None) -> tu
     """
     quoted = import_quote(product, delivery, on)
     if quoted is not None:
-        return bool(quoted.undetermined), quoted.floor
+        return quoted.rank_key
     return False, _price_plus_delivery(product, delivery)
 
 

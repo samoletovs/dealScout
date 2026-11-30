@@ -198,11 +198,15 @@ class ImportTerms:
 class LandedCost:
     """A delivered price with its working: parts, assumptions, and what is not known.
 
-    ``floor`` is the sum of the known parts and is always a lower bound, so it is safe to
-    rank by. ``total`` is set only when nothing is unknown. ``undetermined`` names the
-    reason no delivered price can be given at all (an unknown import route, an unrecorded
-    duty rate). The floor is then price plus delivery, or, when the parcel certainly
-    pays VAT and the EU fee and only its duty is unknown, ``at_least``: those included.
+    ``floor`` is the sum of the known parts and is always a lower bound. ``total`` is set
+    only when nothing is unknown. ``undetermined`` names the reason no delivered price can
+    be given at all (an unknown import route, an unrecorded duty rate). The floor is then
+    price plus delivery, or, when the parcel certainly pays VAT and the EU fee and only
+    its duty is unknown, ``at_least``: those included.
+
+    Rank by :attr:`rank_key`, not by the floor alone. A quote whose delivered price is
+    undetermined sorts after every quote that has one, so what is not known never makes a
+    find look cheaper; the floor orders quotes only within each of those two groups.
     """
 
     floor: float
@@ -217,6 +221,11 @@ class LandedCost:
     @property
     def known(self) -> bool:
         return self.total is not None
+
+    @property
+    def rank_key(self) -> tuple[bool, float]:
+        """``(delivered price unknown, floor)``: sort ascending to rank finds by this quote."""
+        return bool(self.undetermined), self.floor
 
     def phrase(self) -> str:
         """The delivered price as a reader should see it: a figure, a floor, or unknown."""
@@ -244,7 +253,8 @@ def _undetermined(
     assumptions: list[str],
     at_least: float | None = None,
 ) -> LandedCost:
-    """A quote with no delivered price. Ranked on ``at_least`` when that is certain."""
+    """A quote with no delivered price. Its floor is ``at_least`` when that is certain,
+    and it still ranks after every quote with a price (:attr:`LandedCost.rank_key`)."""
     parts: list[tuple[str, float]] = [("goods", price)]
     if shipping is not None:
         parts.append(("delivery", shipping))
@@ -349,7 +359,7 @@ def _outside_eu(
 
     def duty_unknown(reason: str) -> LandedCost:
         # The route is known and is not duties-paid, so VAT and the EU fee are certain
-        # and only the duty is open: rank on what is certain, not on the bare price.
+        # and only the duty is open: the floor is what is certain, not the bare price.
         at_least = (customs_value + fee) * (1 + rules.vat_rate)
         return _undetermined(price, shipping, reason, assumptions, at_least)
 
