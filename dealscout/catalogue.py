@@ -41,6 +41,12 @@ superseded adult flagship at 60% off is the best find this tool can make; the sa
 discount on an eight-year-old junior boot usually is not. Both are surfaced, labelled,
 and left to the human.
 
+Status also looks one step ahead. A current generation can name its ``expected_successor``
+(confirmed, rumoured or inferred, with a source). The successor is entered as an
+``upcoming`` generation, so the first shop to list it is read as the new boot rather than
+as "generation unknown", and :mod:`dealscout.successors` can say its predecessor will now
+clear. The data itself is never rewritten by a sighting.
+
 The knowledge lives in ``data/<category>.yaml``, not here, so a new season or a new brand
 is a data edit rather than a release. That file also carries ``last_verified``: generation
 status is a snapshot of one season and **will** go stale silently, so a status that looks
@@ -52,7 +58,7 @@ from __future__ import annotations
 import functools
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -69,8 +75,16 @@ UNKNOWN = "unknown"
 
 #: Every tier a catalogue can return. ``unknown`` is a value, not the absence of one.
 TIERS: tuple[str, ...] = (ADULT_FLAGSHIP, JUNIOR_FLAGSHIP, TAKEDOWN, UNKNOWN)
+UPCOMING = "upcoming"
 #: Generation statuses. ``evergreen`` covers boots outside the tier ladder (Copa Mundial).
-STATUSES: tuple[str, ...] = ("current", "superseded", "discontinued", "evergreen")
+#: ``upcoming`` is a generation expected to replace a current one but not yet verified on
+#: sale, so it carries no year and no launch RRP.
+STATUSES: tuple[str, ...] = ("current", "superseded", "discontinued", "evergreen", UPCOMING)
+#: How sure the catalogue is that a successor is coming: announced by the brand, leaked, or
+#: our own reading of the brand's launch cycle.
+EVIDENCE: tuple[str, ...] = ("confirmed", "rumoured", "inferred")
+#: When a successor is expected: a year, a month, or a window between two of them.
+_WINDOW = re.compile(r"^\d{4}(-(0[1-9]|1[0-2]))?(/\d{4}(-(0[1-9]|1[0-2]))?)?$")
 
 #: Attributes the catalogue owns outright. Where a catalogue exists for a category these
 #: REPLACE the vocabulary's reading rather than merging with it — including the right to
@@ -126,6 +140,41 @@ class BootTier:
         return attrs
 
 
+@dataclass(frozen=True)
+class Successor:
+    """A generation the catalogue expects to replace a current one.
+
+    Read from ``expected_successor`` on the current generation. ``line`` and ``generation``
+    say where the catalogue files the successor itself, and they are found by classifying
+    its ``name``: the hunt reads a shop's title by exactly the same rules, so the two cannot
+    disagree about which boot is the new one.
+    """
+
+    brand: str
+    name: str  # as it is expected to be sold, e.g. "Predator 27"
+    evidence: str  # confirmed | rumoured | inferred — `status:` in the data file
+    expected: str  # "2028", "2027-05" or a window "2026-12/2027-01"
+    source: str  # the URL that says so
+    line: str  # where the successor is filed, e.g. "predator" or "hypervenom"
+    generation: str  # its generation number; "" when it has none (adiPURE)
+    replaces_line: str
+    replaces_generation: str
+    replaces_name: str  # e.g. "Predator 26"
+
+    @property
+    def key(self) -> str:
+        """A stable identity for the successor generation, shaped like a boot key's head."""
+        return f"{self.brand}/{self.line}/{self.generation}"
+
+
+def display_name(pattern: str) -> str:
+    """A catalogue pattern as a reader would write it: 'phantom gx 2' -> 'Phantom GX 2'."""
+    return " ".join(
+        word.upper() if len(word) <= 2 and word.isalpha() else word.capitalize()
+        for word in str(pattern).split()
+    )
+
+
 def _token(text: str) -> re.Pattern[str]:
     """Boundary-safe matcher for a catalogue token.
 
@@ -161,6 +210,9 @@ class Catalogue:
     #: order at the end of :meth:`normalise`. Defaulted so a hand-built Catalogue — and
     #: every catalogue that needs no repairs — stays valid without naming them.
     title_rewrites: tuple[tuple[str, str], ...] = ()
+    #: Expected successors of current generations, already checked against this catalogue
+    #: by :func:`build`. Empty for a catalogue that expects none.
+    successors: tuple[Successor, ...] = ()
 
     # -- normalisation ---------------------------------------------------------------
 
@@ -426,6 +478,25 @@ class Catalogue:
     def status_values(self) -> frozenset[str]:
         return frozenset(STATUSES)
 
+    def successor_matching(self, reading: BootTier) -> Successor | None:
+        """The expected successor this reading *is*, or None.
+
+        Only an ``upcoming`` reading can be one, and only the record filed under the same
+        brand, line and generation answers it. A colourway pack of a current boot reads as
+        that boot, so it can never be mistaken for the generation that replaces it.
+        """
+        if reading.status != UPCOMING:
+            return None
+        return next(
+            (
+                s
+                for s in self.successors
+                if (s.brand, s.line, s.generation)
+                == (reading.brand, reading.line, reading.generation)
+            ),
+            None,
+        )
+
 
 def _as_tuple(value: object) -> tuple[str, ...]:
     if not isinstance(value, (list, tuple)):
@@ -450,7 +521,7 @@ def build(data: dict[str, Any]) -> Catalogue:
             logger.warning("title_rewrite %r is not a valid regex (%s) — skipping", pattern, exc)
             continue
         rewrites.append((str(pattern), str(replacement)))
-    return Catalogue(
+    catalogue = Catalogue(
         category=str(data.get("category") or ""),
         last_verified=str(data.get("last_verified") or ""),
         brands={str(k).lower(): (v or {}) for k, v in (data.get("brands") or {}).items()},
@@ -461,6 +532,70 @@ def build(data: dict[str, Any]) -> Catalogue:
             str(k).lower(): str(v) for k, v in (data.get("roman_numerals") or {}).items()
         },
         title_rewrites=tuple(rewrites),
+    )
+    return replace(catalogue, successors=_successors(catalogue))
+
+
+def _successors(catalogue: Catalogue) -> tuple[Successor, ...]:
+    """Every valid ``expected_successor`` in the catalogue, in data-file order."""
+    found: list[Successor] = []
+    for brand, spec in catalogue.brands.items():
+        for line, line_spec in (spec.get("lines") or {}).items():
+            for generation in (line_spec or {}).get("generations") or []:
+                if isinstance(generation, dict) and generation.get("expected_successor"):
+                    successor = _successor(catalogue, brand, line, generation)
+                    if successor is not None:
+                        found.append(successor)
+    return tuple(found)
+
+
+def _successor(catalogue: Catalogue, brand: str, line: str, generation: dict) -> Successor | None:
+    """One ``expected_successor``, checked, or None with a warning that says why.
+
+    A broken entry must not take the catalogue down with it. Like a bad title rewrite, it
+    is skipped loudly. The name has to read as an ``upcoming`` generation in this same
+    catalogue: a successor the hunt could never recognise in a shop's title would be a
+    watch that cannot fire.
+    """
+    raw = generation["expected_successor"]
+    patterns = [str(p) for p in generation.get("patterns") or []]
+    predecessor = display_name(patterns[0]) if patterns else line
+    if not isinstance(raw, dict):
+        logger.warning("expected_successor of %s is not a mapping — skipping", predecessor)
+        return None
+    name = str(raw.get("name") or "").strip()
+    evidence = str(raw.get("status") or "").strip().lower()
+    expected = str(raw.get("expected") or "").strip()
+    source = str(raw.get("source") or "").strip()
+    reading = catalogue.classify(f"{brand} {name}") if name else BootTier()
+
+    problems = []
+    if str(generation.get("status") or "") != "current":
+        problems.append("it is not on a current generation")
+    if reading.status != UPCOMING:
+        problems.append(f"{name!r} does not read as an upcoming generation")
+    if evidence not in EVIDENCE:
+        problems.append(f"status {evidence!r} is not one of {', '.join(EVIDENCE)}")
+    if not _WINDOW.match(expected):
+        problems.append(f"expected {expected!r} is not a year, a month or a window")
+    if not source.startswith(("https://", "http://")):
+        problems.append("it has no source URL")
+    if problems:
+        logger.warning(
+            "expected_successor of %s skipped: %s", predecessor, "; ".join(problems)
+        )
+        return None
+    return Successor(
+        brand=brand,
+        name=name,
+        evidence=evidence,
+        expected=expected,
+        source=source,
+        line=reading.line,
+        generation=reading.generation,
+        replaces_line=line,
+        replaces_generation=str(generation.get("gen") or ""),
+        replaces_name=predecessor,
     )
 
 

@@ -6,9 +6,12 @@ here is a case that answer got wrong, or a case the replacement must not get wro
 
 from __future__ import annotations
 
+import logging
 import textwrap
+from pathlib import Path
 
 import pytest
+import yaml
 
 from dealscout.catalogue import (
     ADULT_FLAGSHIP,
@@ -586,3 +589,141 @@ def test_the_price_inference_should_still_work_in_the_direction_it_can():
     komanda.lv lists "adidas Predator Elite LL FG" at 130 in EU 36-38 with no junior word
     anywhere. Inferring from price adds information; it does not contradict any."""
     assert _tier("adidas Predator Elite LL FG", "adidas", rrp=130.0) == JUNIOR_FLAGSHIP
+
+
+# ------------------------------------------------------------- expected successors (1.3)
+#
+# A current generation can name the boot due to replace it. The successor is entered as an
+# `upcoming` generation, so the day a shop lists it, it is read as the new boot rather than
+# as "generation unknown". None of this may move a boot that exists today.
+
+
+@pytest.mark.parametrize(
+    ("title", "line", "generation"),
+    [
+        ("adidas Predator 27 Elite FG", "predator", "27"),
+        ("adidas adiPURE Elite FG", "adipure", ""),
+        ("Nike Hypervenom 4 Elite FG", "hypervenom", "4"),
+        ("Nike Mercurial Superfly XII Elite FG", "mercurial superfly", "12"),
+        ("Nike Mercurial Vapor XVIII Elite AG", "mercurial vapor", "18"),
+    ],
+)
+def test_an_expected_successor_should_read_as_its_own_upcoming_generation(title, line, generation):
+    reading = classify(title, CATEGORY)
+
+    assert (reading.tier, reading.line, reading.generation, reading.status) == (
+        ADULT_FLAGSHIP,
+        line,
+        generation,
+        "upcoming",
+    )
+
+
+def test_a_successor_listed_without_its_brand_should_still_be_placed():
+    # teamsport.lv lists Nike boots without the word Nike. With no `hypervenom` line this
+    # read as unknown, and `require_stated: [tier]` would have dropped the new boot.
+    reading = classify("ZM HYPERVENOM 4 ELITE FG", CATEGORY)
+
+    assert (reading.brand, reading.tier) == ("nike", ADULT_FLAGSHIP)
+
+
+def test_an_old_hypervenom_phantom_should_stay_a_phantom():
+    # It names both lines; the new `hypervenom` line must not claim it.
+    assert classify("Nike Hypervenom Phantom III Elite DF FG", CATEGORY).line == "phantom"
+
+
+def test_a_numbered_boot_from_the_old_adipure_range_should_not_read_as_the_new_one():
+    assert classify("adidas adiPure IV TRX FG", CATEGORY).status == ""
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "adidas Predator 26 Elite FG",
+        "adidas Copa Pure 4 Elite FG",
+        "Nike Phantom 6 Elite FG",
+        "Nike Mercurial Superfly 11 Elite FG",
+        "Nike Mercurial Vapor 17 Elite FG",
+    ],
+)
+def test_naming_a_successor_should_not_age_the_boot_it_will_replace(title):
+    # Only a sighting may change how a report words it, and never the data.
+    assert classify(title, CATEGORY).status == "current"
+
+
+def test_every_shipped_successor_should_be_usable(caplog):
+    """A broken entry is skipped with a warning, so a typo would silently disarm a watch.
+    Every upcoming generation must also be somebody's successor: an orphan could be read
+    in a shop's title but would never raise an alert."""
+    with caplog.at_level(logging.WARNING, logger="dealscout.catalogue"):
+        catalogue = build(yaml.safe_load(Path("data/football_boots.yaml").read_text("utf-8")))
+
+    assert not caplog.records, [r.getMessage() for r in caplog.records]
+    named = {s.key for s in catalogue.successors}
+    upcoming = {
+        f"{brand}/{line}/{generation.get('gen') or ''}"
+        for brand, spec in catalogue.brands.items()
+        for line, line_spec in (spec.get("lines") or {}).items()
+        for generation in line_spec.get("generations") or []
+        if generation.get("status") == "upcoming"
+    }
+    assert upcoming and upcoming == named
+
+
+def _with_successor(entry: dict, status: str = "current") -> dict:
+    return {
+        "category": "boots",
+        "brands": {
+            "nike": {
+                "flagship": ["elite"],
+                "lines": {
+                    "phantom": {
+                        "patterns": ["phantom"],
+                        "generations": [
+                            {"gen": 7, "patterns": ["phantom 7"], "status": "upcoming"},
+                            {
+                                "gen": 6,
+                                "patterns": ["phantom 6"],
+                                "status": status,
+                                "expected_successor": entry,
+                            },
+                        ],
+                    }
+                },
+            }
+        },
+    }
+
+
+_GOOD = {
+    "name": "Phantom 7",
+    "status": "rumoured",
+    "expected": "2027-05",
+    "source": "https://example.com/leak",
+}
+
+
+def test_a_well_formed_successor_should_point_back_at_what_it_replaces():
+    (successor,) = build(_with_successor(_GOOD)).successors
+
+    assert (successor.line, successor.generation) == ("phantom", "7")
+    assert (successor.replaces_name, successor.replaces_generation) == ("Phantom 6", "6")
+
+
+@pytest.mark.parametrize(
+    ("entry", "status"),
+    [
+        ({**_GOOD, "name": "Phantom 9"}, "current"),  # not a generation the catalogue knows
+        ({**_GOOD, "status": "probably"}, "current"),
+        ({**_GOOD, "expected": "spring 2027"}, "current"),
+        ({**_GOOD, "expected": "2027-13"}, "current"),
+        ({**_GOOD, "source": ""}, "current"),
+        (_GOOD, "superseded"),  # its successor has already been verified
+    ],
+)
+def test_a_successor_that_cannot_be_trusted_should_be_skipped_loudly(entry, status, caplog):
+    with caplog.at_level(logging.WARNING, logger="dealscout.catalogue"):
+        catalogue = build(_with_successor(entry, status))
+
+    assert catalogue.successors == ()
+    assert "expected_successor" in caplog.text

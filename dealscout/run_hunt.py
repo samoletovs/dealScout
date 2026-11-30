@@ -50,6 +50,7 @@ from .pricehistory import (
 )
 from .scout import scout
 from .spec import merge_vocab
+from .successors import SuccessorWatch
 
 logging.basicConfig(
     level=logging.INFO,
@@ -172,6 +173,7 @@ async def run(
     monitor_conf = config.get("monitor") or {}
     state_path = Path(monitor_conf.get("state_path") or DEFAULT_STATE_PATH)
     state = load_state(state_path)
+    watch = SuccessorWatch.load(state_path)
     limits = HistoryConfig.from_config(config)
     history = load_history_dir(limits.dir, limits.path)
 
@@ -187,6 +189,7 @@ async def run(
         state = scoped(state, hunt.id)
         results, candidates = await run_hunt(hunt, config, state, vocab, rejected)
         findings[hunt.id] = results
+        watch.sight(candidates, hunt.category)
 
         # Log this run's prices before rendering, so "cheapest seen" is a claim about the
         # price in front of the reader rather than about the previous run's.
@@ -214,7 +217,7 @@ async def run(
             state = record(state, candidates, hunt.sizes, scope=hunt.id)
             continue
 
-        body = render_hunt_report(hunt, results, base, vocab, memory)
+        body = render_hunt_report(hunt, watch.mark(results, hunt, vocab), base, vocab, memory)
         out = Path("out") / f"hunt-{hunt.id}.md"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(body, encoding="utf-8")
@@ -228,19 +231,26 @@ async def run(
     save_state(state, state_path)
     rewrite_dir(prune(history, limits.keep_days, limits.max_points), limits.dir)
 
+    # A new generation leads the email: it changes what every older boot below is worth.
+    sighted = watch.write_report(Path("out"))
+    if sighted:
+        sections.insert(0, sighted)
     total = sum(len(v) for v in findings.values())
-    if total and send:
-        subject = f"dealScout: {total} new find(s)"
-        if not await send_email(subject, "\n\n---\n\n".join(sections)):
+    news = total + len(watch.alerts)
+    if news and send:
+        subject = " · ".join(filter(None, (f"{total} new find(s)" if total else "", watch.headline())))
+        if not await send_email(f"dealScout: {subject}", "\n\n---\n\n".join(sections)):
             # This ran twice a day for months and never reached anybody: the courier
             # secrets were unset, so `send_email` logged a warning and returned False,
             # and this line discarded it. The workflow then exited 0 and GitHub drew a
             # green tick. Finding boots nobody is told about is not a successful run.
-            raise EmailNotDelivered(total)
-    elif total:
-        logger.info("%d new find(s) — not sending, as asked", total)
+            raise EmailNotDelivered(news)
+    elif news:
+        logger.info("%d new find(s) — not sending, as asked", news)
     else:
         logger.info("nothing new across %d hunt(s) — staying quiet", len(hunts))
+    # Only once delivered (or deliberately not sent): an undelivered sighting is raised again.
+    watch.save()
     return findings
 
 
