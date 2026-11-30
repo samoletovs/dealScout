@@ -745,10 +745,11 @@ def write_weeks(
         path = directory / f"{week.name}.json"
         if path.exists() and not rebuild:
             continue
-        write_atomic(
+        changed = write_atomic(
             path, json.dumps(week_to_dict(week, catalogue), indent=1, ensure_ascii=False) + "\n"
         )
-        written.append(week.name)
+        if changed:
+            written.append(week.name)
     return written
 
 

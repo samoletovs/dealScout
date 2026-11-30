@@ -276,7 +276,8 @@ def test_rollup_files_should_be_identical_when_rewritten_from_the_same_data(tmp_
     write_rollups(tmp_path, rows)
     first = (tmp_path / "2026-11.jsonl").read_text(encoding="utf-8")
 
-    write_rollups(tmp_path, rows)
+    again = write_rollups(tmp_path, rows)
 
+    assert again.written == () and again.kept == ()
     assert (tmp_path / "2026-11.jsonl").read_text(encoding="utf-8") == first
     assert json.loads(first.splitlines()[0])["prices"] == [[140.0, 1], [150.0, 1]]
