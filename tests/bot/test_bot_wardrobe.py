@@ -502,3 +502,13 @@ def test_a_size_that_was_only_unstated_for_a_day_is_not_back_in_stock(store, tel
     dresses = [m["text"] for m in telegram.messages if m["chat_id"] == WIFE and "Linen Dress" in m["text"]]
     assert len(dresses) == 1 and dresses[0].startswith("🆕 Новое")  # she reads Russian
     assert not any("Снова в наличии" in t for t in telegram.texts(WIFE))
+
+
+def test_every_word_the_chat_knows_for_a_category_places_a_need_in_that_category():
+    from dealbot import categories
+    from dealbot.wardroberun import need_category
+
+    misplaced = [(c.key, alias, need_category(alias)) for c in categories.CATEGORIES for alias in c.aliases
+                 if need_category(alias) != c.key]
+
+    assert misplaced == []

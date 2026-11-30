@@ -45,7 +45,8 @@ CATEGORIES = (
 )
 
 # Keywords per category. Multi-word phrases are matched before single words, so "dress
-# shirt" is a formal shirt and "shirt dress" a dress. A trailing "*" matches word endings.
+# shirt" is a formal shirt and "shirt dress" a dress. A "*" ending any word of a phrase
+# matches that word's endings ("lietišķ* krekl*" is "lietišķais krekls" and "lietišķie krekli").
 _STRONG: dict[str, tuple[str, ...]] = {
     "dress": (
         "dress", "dresses", "shirt dress", "t shirt dress", "knit dress", "gown",
@@ -75,7 +76,8 @@ _STRONG: dict[str, tuple[str, ...]] = {
         "felpa", "cardigan",
     ),
     "shirt_formal": (
-        "dress shirt", "formal shirt", "business shirt", "smart shirt", "lietišķ* krekl*",
+        "dress shirt", "dress shirts", "formal shirt", "formal shirts", "business shirt",
+        "business shirts", "smart shirt", "smart shirts", "lietišķ* krekl*",
         "formāl* krekl*", "классическ* рубашк*", "делов* рубашк*", "businesshemd",
         "chemise habillée", "camicia elegante",
     ),
@@ -128,9 +130,12 @@ _PRIORITY = (
 _WORD = re.compile(r"[^\W\d_]+")
 
 
-def _compile(table: dict[str, tuple[str, ...]]) -> dict[str, list[tuple[tuple[str, ...], bool]]]:
+Pattern = tuple[tuple[str, bool], ...]  # each word, folded, and whether it is a stem
+
+
+def _compile(table: dict[str, tuple[str, ...]]) -> dict[str, list[Pattern]]:
     return {
-        key: [(tuple(fold(w.rstrip("*")).split()), w.endswith("*")) for w in words]
+        key: [tuple((fold(word.rstrip("*")), word.endswith("*")) for word in phrase.split()) for phrase in words]
         for key, words in table.items()
     }
 
@@ -139,22 +144,22 @@ _STRONG_PATTERNS = _compile(_STRONG)
 _WEAK_PATTERNS = _compile(_WEAK)
 
 
-def _named(words: list[str], patterns: dict[str, list[tuple[tuple[str, ...], bool]]]) -> dict[str, int]:
+def _named(words: list[str], patterns: dict[str, list[Pattern]]) -> dict[str, int]:
     """category → length of its longest phrase found in ``words``."""
     found: dict[str, int] = {}
     for key, phrases in patterns.items():
-        for parts, stem in phrases:
+        for parts in phrases:
             size = len(parts)
             for start in range(len(words) - size + 1):
                 if all(
-                    words[start + i].startswith(p) if stem and i == size - 1 else words[start + i] == p
-                    for i, p in enumerate(parts)
+                    words[start + i].startswith(part) if stem else words[start + i] == part
+                    for i, (part, stem) in enumerate(parts)
                 ):
                     found[key] = max(found.get(key, 0), size)
     return found
 
 
-def _classify(text: str, patterns: dict[str, list[tuple[tuple[str, ...], bool]]]) -> str:
+def _classify(text: str, patterns: dict[str, list[Pattern]]) -> str:
     words = _WORD.findall(fold(text))
     named = _named(words, patterns) if words else {}
     if not named:

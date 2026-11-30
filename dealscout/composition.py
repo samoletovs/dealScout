@@ -141,13 +141,12 @@ def fold(text: str) -> str:
     return "".join(c for c in decomposed if not unicodedata.combining(c))
 
 
-def _patterns(words: tuple[str, ...]) -> list[tuple[tuple[str, ...], bool]]:
-    """Each alias as (folded words, last word is a stem)."""
-    out = []
-    for word in words:
-        stem = word.endswith("*")
-        out.append((tuple(fold(word.rstrip("*")).split()), stem))
-    return out
+Pattern = tuple[tuple[str, bool], ...]  # each word, folded, and whether it is a stem
+
+
+def _patterns(aliases: tuple[str, ...]) -> list[Pattern]:
+    """Each alias as its folded words, each marked a stem when written with a final "*"."""
+    return [tuple((fold(word.rstrip("*")), word.endswith("*")) for word in alias.split()) for alias in aliases]
 
 
 _FIBRE_PATTERNS = {name: _patterns(aliases) for name, (_, aliases) in _FIBRES.items()}
@@ -161,16 +160,13 @@ def _word_matches(word: str, target: str, stem: bool) -> bool:
     return word.startswith(target) if stem else word == target
 
 
-def _spans(words: list[str], patterns: list[tuple[tuple[str, ...], bool]]) -> list[tuple[int, int]]:
+def _spans(words: list[str], patterns: list[Pattern]) -> list[tuple[int, int]]:
     """Every (start, end) word span where one of ``patterns`` matches."""
     found = []
-    for parts, stem in patterns:
+    for parts in patterns:
         size = len(parts)
         for start in range(len(words) - size + 1):
-            if all(
-                _word_matches(words[start + i], part, stem and i == size - 1)
-                for i, part in enumerate(parts)
-            ):
+            if all(_word_matches(words[start + i], part, stem) for i, (part, stem) in enumerate(parts)):
                 found.append((start, start + size))
     return found
 

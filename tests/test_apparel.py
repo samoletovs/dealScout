@@ -46,6 +46,9 @@ def _jumper(**changes) -> dict:
         ("Crew neck T-shirt", "tee"),
         ("Polo shirt", "shirt_casual"),
         ("Dress shirt", "shirt_formal"),
+        ("Dress shirts", "shirt_formal"),
+        ("Lietišķie krekli", "shirt_formal"),  # a stem on every word of a phrase
+        ("Классическая рубашка", "shirt_formal"),
         ("Shirt dress", "dress"),
         ("Knitted dress", "dress"),
         ("Down jacket", "outerwear"),
