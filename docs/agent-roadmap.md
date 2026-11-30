@@ -264,6 +264,8 @@ current pace.
 
    Also decide which member programmes the dealScout inbox should join.
 
+The owner answered these on 2026-11-30; see §9.
+
 ## 8. How the owner keeps learning
 
 - Read [`docs/market/`](market/README.md) in chapter order. The cheat-sheets at the end of
@@ -272,3 +274,83 @@ current pace.
 - **Quarterly:** refresh `last_verified` on the calendar, channels and boot catalogue.
 - **Every experiment:** write the hypothesis, the budget and the outcome. Most of what makes
   a buyer "not a regular buyer" is a record of what actually happened last season.
+
+## 9. Decisions and execution plan (2026-11-30)
+
+### Owner decisions
+
+| # | Question (§7) | Decision |
+|---|---|---|
+| 1 | Paid Google discovery | **Retire it.** In the owner's words, "it is not bringing value". |
+| 2 | Wardrobe side | Brand favorites are **managed from a chat** by the owner and his wife. The email digest is paused until a mailbox is configured. |
+| 3 | Notification channel | A dedicated **dealScout Telegram bot**, with email as fallback (evaluation below). |
+| 4 | Affiliate applications | **Deferred.** No monetised links. If revived, the accountant comes first. |
+| 5 | First household users | The owner and his wife. |
+| 6 | Config clean-up | Apply chapter 4's red flags. |
+
+### Chat channel: an agentMode skill or a new Telegram bot
+
+The owner asked for an evaluation. Facts checked on 2026-11-30:
+
+- **agentMode** is the household's general assistant:
+  - Azure Functions + Azure OpenAI; English, Latvian and Russian.
+  - About 20 auto-discovered skills.
+  - Water ordering that can place real orders, behind strict guards.
+  - Tight model-spend caps.
+  - An active autonomous development queue.
+- **elvScout** is a dedicated Telegram scout that already works the way dealScout needs:
+  - it sends cards with 👍/👎;
+  - its criteria are edited in plain language by deterministic intents, with no model calls;
+  - it has an invite flow and can publish to a channel;
+  - it runs on Azure Functions + Table Storage, deployed by hand from Bicep.
+
+| Criterion | agentMode skill | New dealScout bot |
+|---|---|---|
+| Setup | None: deployed, and the household already uses it | A BotFather token and one Azure Function deploy (about 20 minutes) |
+| Fit | A conversational assistant | A scout that pushes cards and learns from taps |
+| Noise | Deal cards mixed with reminders, water orders and briefings | Its own quiet chat |
+| Risk | Shares blast radius and model budget with flows that place real orders | Isolated |
+| Model cost | One model call per message | None (deterministic intents) |
+| Growth | A private assistant only | The same bot can later publish a public deal channel |
+
+**Decision: a dedicated dealScout Telegram bot on the elvScout pattern.** agentMode stays the
+general assistant. A read-only bridge ("today's deals") can be added there later if wanted.
+
+### Privacy architecture
+
+- **Public engine** (this repo, GitHub Actions): boots hunts, the public price log and market
+  knowledge. When configured, it posts boots deal cards to the bot.
+- **Private household service** (the bot, an Azure Function) holds:
+  - the chat;
+  - each person's brands, sizes, needs and watched pages;
+  - private wardrobe runs;
+  - the feedback and purchase ledger.
+
+  This data never enters this public repo, its Actions logs, its artifacts or the
+  `price-history` branch.
+
+### Execution sessions
+
+| Session | Roadmap items | Base |
+|---|---|---|
+| S1 Ops | 0.1 retire Google; 0.2 loud digest; config clean-up | `main` |
+| S2 Honest prices | 0.4 and 0.5 | `main` |
+| S3a Household bot | Chat, invite, profiles, cards, feedback and purchase ledger, engine API, infrastructure (covers 0.3, 2.3, 4.1 and 4.2) | `main` |
+| S3b Private wardrobe | Sale-page sources, fibre parsing, wardrobe runs inside the bot | S3a |
+| S4 Market knowledge | 1.1, 1.2, 3.3 | S2 |
+| S5 Signals | 1.3, 1.4 | S4 |
+| S6 Strategist | 2.1, 2.2, 2.4, 2.5, and `/ask` in the bot | After S3a–S5 |
+
+Phase 3.1 (affiliate) is deferred by decision 4. Watched brand sale pages replace 3.2's
+feeds for now. Phase 4.3 stays a human decision.
+
+**Owner-only steps:**
+
+- approve CI runs and merge pull requests;
+- create the bot in BotFather;
+- deploy the Azure Function;
+- set the repository secrets;
+- delete the `SERPAPI_KEY` secret;
+- optionally, create an IMAP app password for newsletters.
+
+Status is added here as sessions land.
