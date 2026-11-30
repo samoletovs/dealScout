@@ -123,7 +123,12 @@ DEFAULT_HISTORY_PATH = Path("state/prices.jsonl")
 #   of the whole log at build time. Both are post-launch problems; neither is true today.
 DEFAULT_HISTORY_DIR = Path("prices")
 DEFAULT_KEEP_DAYS = 180
-DEFAULT_MAX_POINTS = 200
+# Per listing (one URL), never per boot: see ``prune``. Two hunts a day and the Saturday
+# shortlist log a listing about 386 times in 180 days (measured maximum on 2026-11-30:
+# 2.19 a day), so 500 keeps the whole window with room for manual runs. ``keep_days``
+# decides what is kept; this only bounds a listing that some runaway schedule logs far
+# more often than that.
+DEFAULT_MAX_POINTS = 500
 # The floor below which the honest answer is "not enough history yet". Three observations
 # spread over a week is the least that can distinguish a real low from the first two
 # numbers we happened to see.
@@ -400,12 +405,18 @@ def observe(
     Two hunts can reach the same boot, and a listing can link it twice with different click
     tracking. Logging each sighting would let a popular product outvote itself and make the
     median a measure of how often we saw it rather than what it cost — so a run keeps one
-    observation per ``(boot, source)``. It is deliberately not one per *boot*: two shops
-    selling the same boot at two prices are the whole point of a cross-retailer low, and
-    collapsing them would throw away the cheaper one.
+    observation per ``(boot, source)``, the cheapest. Sibling colourways of one boot at one
+    shop are one boot, and the cheaper of them is what the boot costs there; keeping
+    whichever came last threw that price away. It is deliberately not one per *boot*: two
+    shops selling the same boot at two prices are the whole point of a cross-retailer low,
+    and collapsing them would throw away the cheaper one.
+
+    Prices are only deduplicated like with like. A size's own price competes only with the
+    same size's own price, never with a listing price, which may be a cheaper size nobody
+    asked for (``size_priced``).
     """
     stamp = now or datetime.now(UTC)
-    latest: dict[tuple[str, str], Observation] = {}
+    kept: dict[tuple[str, str, bool, str], Observation] = {}
     for product in products:
         url = canonical_url(product.url)
         key, size = identify(product) if identify else ("", "")
@@ -419,10 +430,18 @@ def observe(
             size=size,
             size_priced=bool(product.priced_size),
         )
-        # Dedupe within the run on (boot-or-listing, source): the same boot at two shops is
-        # two observations, the same listing linked twice is one.
-        latest[(observation.key, product.source)] = observation
-    return list(latest.values())
+        # Dedupe within the run on (boot-or-listing, source, price basis), cheapest kept: the
+        # same boot at two shops is two observations, two colourways at one shop are one.
+        slot = (
+            observation.key,
+            product.source,
+            observation.size_priced,
+            observation.size if observation.size_priced else "",
+        )
+        held = kept.get(slot)
+        if held is None or observation.price < held.price - _CENT:
+            kept[slot] = observation
+    return list(kept.values())
 
 
 def load_history(path: Path = DEFAULT_HISTORY_PATH) -> dict[str, list[Observation]]:
@@ -497,18 +516,31 @@ def prune(
     max_points: int = DEFAULT_MAX_POINTS,
     now: datetime | None = None,
 ) -> dict[str, list[Observation]]:
-    """Bound the log by age and by observations per product, newest kept.
+    """Bound the log by age, and each listing by its number of observations, newest kept.
 
     Twice-daily runs over a thousand products would otherwise write three quarters of a
     million lines a year, and the oldest of them describe a boot nobody now sells.
+
+    The cap counts one listing's observations (a URL within its boot identity), not the
+    identity's. An identity pools every colourway at every shop, so a cap on the identity
+    starved exactly the boots watched most: on 2026-11-30, 147 identities sat at a
+    200-point cap and the busiest kept 16 of their 180 days. Every listing now keeps the
+    whole window, so the identity does too.
     """
     cutoff = (now or datetime.now(UTC)) - timedelta(days=max(1, keep_days))
     cap = max(1, max_points)
     kept: dict[str, list[Observation]] = {}
-    for url, points in history.items():
-        fresh = [p for p in points if p.at >= cutoff]
-        if fresh:
-            kept[url] = fresh[-cap:]
+    for key, points in history.items():
+        fresh = sorted((p for p in points if p.at >= cutoff), key=lambda o: o.at)
+        per_listing: dict[str, int] = {}
+        newest_first: list[Observation] = []
+        for point in reversed(fresh):
+            count = per_listing.get(point.url, 0)
+            if count < cap:
+                per_listing[point.url] = count + 1
+                newest_first.append(point)
+        if newest_first:
+            kept[key] = newest_first[::-1]
     dropped = sum(len(p) for p in history.values()) - sum(len(p) for p in kept.values())
     if dropped:
         logger.info("price history: pruned %d observation(s)", dropped)
