@@ -46,6 +46,24 @@ pytest -q
 
 See [`config.example.yaml`](config.example.yaml) — encodes target sizes, fit-by-context, the logo rule, natural-fibre threshold, per-category "can't-say-no" prices, the brand shortlist, and the watch-list. Email is configured via env (see [`.env.example`](.env.example)); never commit real addresses or secrets.
 
+## Ask about one product
+
+Paste a link and get buy now, wait, or watch, with the evidence behind it:
+
+```bash
+# The public market data, once (refresh with: git -C ../price-history pull):
+git fetch origin price-history && git worktree add ../price-history price-history
+python -m dealscout.ask https://shop.example/boot --size 37.5 --data ../price-history
+python -m dealscout.ask https://shop.example/boot --size 37.5 --data ../price-history \
+    --deadline 2027-03-01 --json
+```
+
+It reads the page, places the boot in the catalogue and on the price ladder built from
+our own price log, checks the sale calendar and the successor watch, and prints every
+reason with its source and how sure it is. Unknown stays "not enough data". The size you
+give is never logged or stored. The hunt and shortlist emails carry the same verdict, one
+🧭 line per row.
+
 ## Sources
 
 See [`SOURCES.md`](SOURCES.md) — which retailers are monitored, which cannot be, and the
