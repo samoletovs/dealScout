@@ -2,6 +2,12 @@
 
 Personal bargain-hunting wardrobe assistant. A **co-pilot, not an autopilot**: detect an unmissable deal → notify → the human approves and checks out.
 
+## Diagram maintenance
+
+Update the [solution flow](README.md#what-it-does) in the same PR when a depicted
+trigger, decision, handoff, store or outcome changes. Check its source links and
+preview the diagram. An internal refactor that changes neither needs no redraw.
+
 ## Golden rules (never break)
 
 1. **No unattended auto-buy.** EU Strong Customer Authentication (PSD2) requires a human to approve every card payment > €30. dealScout only *detects and notifies*.
