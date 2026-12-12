@@ -20,7 +20,9 @@ from dealscout.notify import (
     tier_legend,
     year_legend,
 )
+from dealscout.monitor import canonical_url
 from dealscout.pricehistory import PriceMemory
+from dealscout.recommend import BUY, Reason, Recommendation
 from dealscout.shortlist import Delivery, SourceCoverage
 
 
@@ -693,3 +695,54 @@ def test_a_shortlist_on_current_market_data_carries_no_re_verification_warning()
     body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE, market_due=[])
 
     assert "re-verification" not in body
+
+
+# --- the buy / wait / watch verdict on each row (roadmap 2.4) -------------------------------
+
+
+def _advice() -> Recommendation:
+    return Recommendation(
+        BUY,
+        (
+            Reason("ladder", "good rung (p25 of 2,240 daily prices over 92 days)", "medium"),
+            Reason("stock", "only 2 of 9 sizes left, yours among them", "high"),
+            Reason("next-sale", "no sale with a recorded depth ahead", "none"),
+        ),
+        decided_by=2,
+    )
+
+
+def test_a_shortlist_row_should_carry_its_verdict_right_under_its_price():
+    boot = _boot("adidas Predator Elite FG", 95.0, "prodirectsport.ie")
+
+    body = render_shortlist(
+        SHORTLIST_HUNT, [boot], [], SHORTLIST_TABLE, advice={canonical_url(boot.url): _advice()}
+    )
+
+    lines = body.splitlines()
+    head = next(i for i, line in enumerate(lines) if line.startswith("- **1."))
+    verdict = (
+        "  - 🧭 **Buy now**: good rung (p25 of 2,240 daily prices over 92 days); "
+        "only 2 of 9 sizes left, yours among them"
+    )
+    assert lines[head + 1] == verdict
+    assert len(verdict) <= 160
+    assert body.count(notify.ADVICE_LEGEND) == 1
+
+
+def test_a_hunt_row_should_carry_its_verdict_under_the_deal():
+    boot = _boot("adidas Predator Elite FG", 95.0, "prodirectsport.ie")
+    row = (boot, Verdict(True, 40.0, ("cheap",), "good"), None)
+
+    body = render_hunt_report(SHORTLIST_HUNT, [row], advice={canonical_url(boot.url): _advice()})
+
+    assert "\n  - 🧭 **Buy now**: good rung (p25 of 2,240 daily prices over 92 days); only 2" in body
+    assert notify.ADVICE_LEGEND in body
+
+
+def test_without_advice_a_row_carries_no_verdict_and_no_legend():
+    boot = _boot("adidas Predator Elite FG", 95.0, "prodirectsport.ie")
+
+    body = render_shortlist(SHORTLIST_HUNT, [boot], [], SHORTLIST_TABLE)
+
+    assert "🧭" not in body

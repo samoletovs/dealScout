@@ -362,11 +362,19 @@ def _entry(row: dict) -> Entry:
     )
 
 
-@functools.lru_cache(maxsize=4)
-def load(data_dir: Path | None = None) -> tuple[Entry, ...]:
-    """The shipped calendar. Raises if any entry is unsourced, undated or malformed."""
-    data = load_yaml(CALENDAR_FILE, data_dir)
+def entries(data: dict) -> tuple[Entry, ...]:
+    """Calendar entries from a mapping in ``calendar.yaml``'s shape. Raises if any is invalid.
+
+    The golden set states its sale windows this way, so a case is checked by the same
+    rules as the shipped calendar.
+    """
     problems = validate(data)
     if problems:
         raise ValueError("sale calendar is invalid:\n  " + "\n  ".join(problems))
     return tuple(_entry(row) for row in data["entries"])
+
+
+@functools.lru_cache(maxsize=4)
+def load(data_dir: Path | None = None) -> tuple[Entry, ...]:
+    """The shipped calendar. Raises if any entry is unsourced, undated or malformed."""
+    return entries(load_yaml(CALENDAR_FILE, data_dir))

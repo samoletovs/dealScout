@@ -280,3 +280,46 @@ def test_observe_only_hunt_logs_but_never_emails(monkeypatch, tmp_path):
 
     assert findings["boots-archive"] == [], "observe-only produces no reportable findings"
     assert len(logged) == 1, "but the boot's price is still logged"
+
+
+def test_a_malformed_delivery_entry_should_cost_the_advice_never_the_email(monkeypatch, tmp_path, caplog):
+    # The hunt never read `delivery:` before it gave each row a verdict; a typo there must
+    # not stop the email that carries the finds.
+    sent: list[str] = []
+
+    async def _send(_subject, body):
+        sent.append(body)
+        return True
+
+    aio = _one_finding(monkeypatch, tmp_path, _send)
+    monkeypatch.setattr(
+        run_hunt,
+        "load_config",
+        lambda _p: {
+            "hunts": [],
+            "scrape": {"delay_seconds": 0, "max_confirmations": 0},
+            "delivery": {"shop.example": {"shipping": "€5"}},
+        },
+    )
+
+    aio.run(run_hunt.run(Path("config.example.yaml")))
+
+    (body,) = sent
+    assert "adidas Predator Elite FG" in body
+    assert "🧭" not in body
+    assert "no buy/wait advice this run" in caplog.text
+
+
+def test_every_reported_find_should_carry_its_verdict(monkeypatch, tmp_path):
+    sent: list[str] = []
+
+    async def _send(_subject, body):
+        sent.append(body)
+        return True
+
+    aio = _one_finding(monkeypatch, tmp_path, _send)
+
+    aio.run(run_hunt.run(Path("config.example.yaml")))
+
+    (body,) = sent
+    assert body.count("  - 🧭 **") == 1

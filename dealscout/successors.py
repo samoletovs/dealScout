@@ -125,6 +125,28 @@ class SuccessorWatch:
         products = self.overlay([product for product, _, _ in results], hunt, vocab)
         return [(p, verdict, change) for p, (_, verdict, change) in zip(products, results)]
 
+    def sightings(self, category: str) -> dict[tuple[str, str, str], tuple[Successor, datetime | None]]:
+        """Every successor seen at a shop, keyed by the generation it replaces.
+
+        The key is ``(brand, line, generation)`` of the predecessor, as the catalogue reads
+        a title; the value is the successor and when it was first seen (None if the ledger
+        lost the date). This run's sightings count from now. Read-only, like the overlay.
+        """
+        known = catalogue.load(category)
+        if known is None or not known.successors:
+            return {}
+        found: dict[tuple[str, str, str], tuple[Successor, datetime | None]] = {}
+        for successor in known.successors:
+            if successor.key in self._found:
+                seen: datetime | None = self._now
+            elif successor.key in self._ledger:
+                seen = _parse(self._ledger[successor.key].get("first_seen"))
+            else:
+                continue
+            identity = (successor.brand, successor.replaces_line, successor.replaces_generation)
+            found[identity] = (successor, seen)
+        return found
+
     def overlay(
         self, products: list[Product], hunt: Hunt, vocab: dict | None = None
     ) -> list[Product]:
@@ -138,16 +160,10 @@ class SuccessorWatch:
         known = catalogue.load(hunt.category)
         if known is None or not known.successors:
             return products
-        flips: dict[tuple[str, str, str], str] = {}
-        for successor in known.successors:
-            if successor.key in self._found:
-                seen: datetime | None = self._now
-            elif successor.key in self._ledger:
-                seen = _parse(self._ledger[successor.key].get("first_seen"))
-            else:
-                continue
-            reason = f"successor {successor.name} seen" + (f" {_day(seen)}" if seen else "")
-            flips[(successor.brand, successor.replaces_line, successor.replaces_generation)] = reason
+        flips = {
+            identity: f"successor {successor.name} seen" + (f" {_day(seen)}" if seen else "")
+            for identity, (successor, seen) in self.sightings(hunt.category).items()
+        }
 
         worded: list[Product] = []
         for product in products:

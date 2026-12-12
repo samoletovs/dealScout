@@ -538,3 +538,44 @@ def test_current_market_data_adds_nothing_to_the_job_summary(monkeypatch, tmp_pa
 
     assert asyncio.run(run_shortlist.main([])) == 0
     assert "re-verification" not in (summary.read_text(encoding="utf-8") if summary.exists() else "")
+
+
+# --------------------------------------------- the buy / wait / watch verdict (roadmap 2.4)
+
+
+def test_every_emailed_row_should_carry_a_buy_wait_or_watch_verdict(monkeypatch, tmp_path):
+    boots = [
+        _boot("adidas Predator Elite FG", "https://shop.example/a"),
+        replace(_boot("adidas F50 Elite FG", "https://shop2.example/b"), source="shop2.example"),
+    ]
+    sent: list[str] = []
+
+    async def _capture(_subject, body):
+        sent.append(body)
+        return True
+
+    _stub_run(monkeypatch, tmp_path, boots, send_email=_capture)
+
+    assert asyncio.run(run_shortlist.main([])) == 0
+    assert sent[0].count("  - 🧭 **") == 2
+
+
+def test_a_failing_recommender_should_not_stop_the_email(monkeypatch, tmp_path, caplog):
+    import dealscout.ask as ask_module
+
+    def _broken(*_a, **_k):
+        raise RuntimeError("rollups unreadable")
+
+    boots = [_boot("adidas Predator Elite FG", "https://shop.example/a")]
+    sent: list[str] = []
+
+    async def _capture(_subject, body):
+        sent.append(body)
+        return True
+
+    _stub_run(monkeypatch, tmp_path, boots, send_email=_capture)
+    monkeypatch.setattr(ask_module.Market, "from_history", _broken)
+
+    assert asyncio.run(run_shortlist.main([])) == 0
+    assert "🧭" not in sent[0]
+    assert "no buy/wait advice this run" in caplog.text

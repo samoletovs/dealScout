@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from enum import Enum
 
 
@@ -247,6 +248,9 @@ class Hunt:
     # nothing server-side. Each entry: {sitemap, graphql, origin, match}. See magento.py.
     catalogs: tuple[dict, ...] = ()
     notes: str = ""
+    # When the item is needed by. The buy/wait recommender (dealscout.recommend) never
+    # advises waiting for a sale that starts too late to arrive by then.
+    deadline: date | None = None
 
     def sizes_for(self, product_brand: str, product_title: str = "") -> tuple[str, ...]:
         """The sizes wanted *for this brand* — falling back to the hunt's default list.
@@ -305,4 +309,17 @@ class Hunt:
             watch=_tuple(data.get("watch")),
             catalogs=tuple(c for c in (data.get("catalogs") or []) if isinstance(c, dict)),
             notes=str(data.get("notes") or "").strip(),
+            deadline=_deadline(data.get("deadline"), str(data.get("id") or "")),
         )
+
+
+def _deadline(value: object, hunt_id: str) -> date | None:
+    """A hunt's ``deadline:``, a YYYY-MM-DD day. A malformed one fails loudly, like stale config."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value).strip())
+    except ValueError as exc:
+        raise ValueError(f"hunt {hunt_id!r}: deadline must be a date (YYYY-MM-DD), got {value!r}") from exc

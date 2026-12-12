@@ -16,8 +16,10 @@ import asyncio
 import functools
 import logging
 import sys
+from datetime import date
 from pathlib import Path
 
+from .ask import Advisor
 from .collector import enrich_all
 from .config import load_config
 from .discovery import Discovery, write_status
@@ -235,9 +237,14 @@ async def run(
 
     # Rendered only once every hunt has been scouted: a new generation first seen by a
     # later hunt (often the broad observe-only one) must re-word the reports of earlier
-    # hunts too, or the email's alert would contradict the rows beneath it.
+    # hunts too, or the email's alert would contradict the rows beneath it. The buy/wait
+    # verdict on each row waits for the same reason: that sighting turns "buy" into "wait".
+    advisor = Advisor(limits=limits, watch=watch, today=date.today(), config=config, vocab=vocab)
     for hunt, results, memory in reports:
-        body = render_hunt_report(hunt, watch.mark(results, hunt, vocab), base, vocab, memory)
+        advice = advisor(hunt, [p for p, _, _ in results], memory, history)
+        body = render_hunt_report(
+            hunt, watch.mark(results, hunt, vocab), base, vocab, memory, advice
+        )
         out = Path("out") / f"hunt-{hunt.id}.md"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(body, encoding="utf-8")

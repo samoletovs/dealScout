@@ -27,6 +27,7 @@ from datetime import date
 from pathlib import Path
 
 from . import marketdata, rrpcache
+from .ask import Advisor
 from .collector import enrich_all
 from .config import load_config
 from .discovery import Discovery, write_status
@@ -51,8 +52,8 @@ from .scout import scout
 from .shortlist import (
     DEFAULT_LIMIT,
     DEFAULT_PER_SOURCE,
-    Delivery,
     SourceCoverage,
+    delivery_table,
     expected_sources,
     pick_diverse,
     source_coverage,
@@ -67,15 +68,6 @@ from .yields import save as save_yields
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("dealscout.shortlist")
-
-
-def delivery_table(config: dict) -> dict[str, Delivery]:
-    """Per-source delivery terms from config, keyed by bare host."""
-    table: dict[str, Delivery] = {}
-    for host, terms in (config.get("delivery") or {}).items():
-        if isinstance(terms, dict):
-            table[str(host).lower().removeprefix("www.")] = Delivery.from_dict(terms)
-    return table
 
 
 def report_market_due(due: list[marketdata.Overdue]) -> None:
@@ -346,6 +338,7 @@ async def main(argv: list[str]) -> int:
     # Read-only here: only the hunt records sightings. The shortlist words an older boot
     # the way the hunt does once its successor has been seen at a shop.
     watch = SuccessorWatch.load(successors_path(config))
+    advisor = Advisor(limits=limits, watch=watch, today=today, table=table, vocab=vocab)
     sent = 0
     unsent = 0
     for hunt in hunts:
@@ -426,6 +419,7 @@ async def main(argv: list[str]) -> int:
             today=today,
             market=next_weeks_block(hunt.category, today),
             market_due=market_due,
+            advice=advisor(hunt, shown, memory, history),
         )
         path = Path("out") / f"shortlist-{hunt.id}.md"
         path.parent.mkdir(parents=True, exist_ok=True)
