@@ -166,7 +166,7 @@ def test_state_publisher_should_stage_only_prices_and_the_exact_durable_discover
 
     # `journal` is staged whole: it holds only the market journal's own files and ignores
     # its atomic-write temporaries (journal/.gitignore; see tests/test_run_journal.py).
-    assert staged_paths == {"prices", "discovery/state.json", "journal"}, (
+    assert staged_paths == {"prices", "discovery/state.json", "journal", "successors.json"}, (
         "Stage the durable state file explicitly, never the discovery directory, "
         "a wildcard, or the whole checkout: those can publish .lock/.tmp artifacts"
     )

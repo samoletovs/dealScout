@@ -18,6 +18,7 @@ from ..variants import extract_size_stock
 from .htmlproduct import parse_html_product
 from .ldjson import parse_ldjson_links, parse_ldjson_product, parse_ldjson_products
 from .links import parse_html_links
+from .priorprice import read_for
 from .shopify import parse_shopify_products
 from .tiles import parse_product_tiles
 
@@ -68,7 +69,9 @@ async def collect(item: WatchItem, title_hint: str = "") -> Product | None:
     if hint and product.title.strip() and hint != product.title.strip():
         if product.title.strip().lower() in hint.lower():
             product = replace(product, title=hint)
-    return product
+    # The shop's own 30-day low, read only where it is printed beside this product's price.
+    # The page is read now, so a find with no low is not fetched again to look for one.
+    return replace(product, prior_price=read_for(html, product), from_page=True)
 
 
 def read_listing(html: str, url: str, category: str) -> list[Product]:
@@ -189,14 +192,33 @@ async def enrich(product: Product, delay: float = 1.0) -> Product:
             updates["size_offers"] = stock.offers
     if stock.reference_price and not product.reference_price:
         updates["reference_price"] = stock.reference_price
+    if product.prior_price is None:
+        # A feed (Shopify JSON, GraphQL) never carries the printed 30-day low, so the page is
+        # where it is read. It counts only beside one of this product's own prices, which
+        # the page and the feed both state; `for_price` records which one.
+        page = parse_ldjson_product(html, product.url, product.category) or parse_html_product(
+            html, product.url, product.category
+        )
+        # The size table's prices and RRPs are this product's own amounts as well.
+        prior = read_for(
+            html,
+            product,
+            *([page] if page is not None else []),
+            prices=[offer.price for offer in stock.offers],
+            was=[stock.reference_price, *(offer.reference_price for offer in stock.offers)],
+        )
+        if prior is not None:
+            updates["prior_price"] = prior
     if not updates:
         logger.info("no per-size stock found at %s", product.url)
         return product
+    low = updates.get("prior_price")
     logger.info(
-        "enriched %s: %d size(s) in stock, RRP %s",
+        "enriched %s: %d size(s) in stock, RRP %s, 30-day low %s",
         product.url,
         len(updates.get("sizes", product.sizes)),
         updates.get("reference_price", product.reference_price),
+        low.price if low else "not read",
     )
     return replace(product, **updates)
 

@@ -51,20 +51,30 @@ LOWEST_PRIOR = "lowest-prior"
 class PriorPrice:
     """A price the shop itself prints as its earlier price, e.g. "lowest in the last 30 days".
 
-    No reader fills this yet (roadmap 1.4), so it is absent on every product today. Only a
-    label that explicitly states the prior-price window may set ``benchmark=LOWEST_PRIOR``;
-    ``label`` keeps the shop's own wording as the evidence behind the number.
+    Filled by ``collector.priorprice`` from the page's own words. Only a label that
+    explicitly states the prior-price window may set ``benchmark=LOWEST_PRIOR``; ``label``
+    keeps the shop's own wording as the evidence behind the number.
+
+    ``for_price`` is the price the shop printed it beside. A low speaks about that price
+    only: once a product is priced for one size, and that size costs something else, the
+    shop has said nothing about it (``applies_to``). None means the reader could not tell,
+    and the low is taken to describe the product's price, as before.
     """
 
     price: float
     benchmark: str = LOWEST_PRIOR
     days: int = 30
     label: str = ""
+    for_price: float | None = None
 
     @property
     def is_legal_low(self) -> bool:
         """True when this is the shop's legal prior price (L), not some other benchmark."""
         return self.benchmark == LOWEST_PRIOR and 0 < self.days <= 30
+
+    def applies_to(self, price: float) -> bool:
+        """Whether this was printed for ``price`` — the like-with-like rule for a low."""
+        return self.for_price is None or abs(self.for_price - price) < 0.005
 
 
 @dataclass(frozen=True)
@@ -106,7 +116,10 @@ class Product:
     # kept, but it is never presented as a particular size's price.
     size_offers: tuple[SizeOffer, ...] = ()
     priced_size: str = ""  # the size `price` belongs to; "" = the listing's price
-    prior_price: PriorPrice | None = None  # the shop's printed 30-day low; no reader yet
+    prior_price: PriorPrice | None = None  # the shop's printed prior price, as it printed it
+    # Read from its own product page (collector.collect), where the printed 30-day low was
+    # looked for too. A feed or listing-tile find has not had its page read.
+    from_page: bool = False
 
 
 @dataclass(frozen=True)

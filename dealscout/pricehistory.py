@@ -166,6 +166,15 @@ class Observation:
     # cheapest size. The two are different measurements and are never compared. Lines
     # written before this field existed were all listing prices, and read back as such.
     size_priced: bool = False
+    # The prior price the shop printed beside this very price (roadmap 1.4): its amount, its
+    # benchmark (``lowest-prior`` is the legal 30-day low, L; a median or a lowest-ever is
+    # recorded as what it is) and its window in days. The shop and channel are ``source``
+    # and ``url``. Written only when the shop printed one, so every other line is unchanged,
+    # and only when it speaks about ``price``: a low read beside the listing's price says
+    # nothing about one size's own price.
+    prior_price: float | None = None
+    prior_benchmark: str = ""
+    prior_days: int = 0
 
     def to_json(self) -> str:
         """Serialise to a single JSONL line."""
@@ -181,6 +190,10 @@ class Observation:
         if self.size_priced:
             # Written only when true, so every listing-priced line is unchanged.
             data["size_priced"] = True
+        if self.prior_price is not None:
+            data["prior_price"] = self.prior_price
+            data["prior_benchmark"] = self.prior_benchmark
+            data["prior_days"] = self.prior_days
         return json.dumps(data, sort_keys=True)
 
     @classmethod
@@ -202,6 +215,7 @@ class Observation:
         if at.tzinfo is None:
             at = at.replace(tzinfo=UTC)
         stock = data.get("in_stock")
+        prior = _positive(data.get("prior_price"))
         return cls(
             url=url,
             price=price,
@@ -211,6 +225,9 @@ class Observation:
             boot_key=str(data.get("boot_key") or ""),
             size=str(data.get("size") or ""),
             size_priced=data.get("size_priced") is True,
+            prior_price=prior,
+            prior_benchmark=str(data.get("prior_benchmark") or "") if prior else "",
+            prior_days=_whole(data.get("prior_days")) if prior else 0,
         )
 
     @property
@@ -389,6 +406,15 @@ def _positive_float(value: object, fallback: float) -> float:
     return parsed if parsed > 0 else fallback
 
 
+def _positive(value: object) -> float | None:
+    """A logged amount, or None when it is missing or not a positive number."""
+    return _positive_float(value, 0.0) or None
+
+
+def _whole(value: object) -> int:
+    return _positive_int(value, 0)
+
+
 def observe(
     products: Iterable[Product],
     wanted_sizes: tuple[str, ...] = (),
@@ -420,6 +446,9 @@ def observe(
     for product in products:
         url = canonical_url(product.url)
         key, size = identify(product) if identify else ("", "")
+        printed = product.prior_price
+        if printed is not None and not (printed.price > 0 and printed.applies_to(product.price)):
+            printed = None
         observation = Observation(
             url=url,
             price=product.price,
@@ -429,6 +458,9 @@ def observe(
             boot_key=key,
             size=size,
             size_priced=bool(product.priced_size),
+            prior_price=printed.price if printed else None,
+            prior_benchmark=printed.benchmark if printed else "",
+            prior_days=printed.days if printed else 0,
         )
         # Dedupe within the run on (boot-or-listing, source, the size the price is for),
         # cheapest kept: the same boot at two shops is two observations, two colourways at

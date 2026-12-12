@@ -1,8 +1,18 @@
 {
   "_note": "Derived from data/football_boots.yaml — never edit by hand. Published so a consumer in another repository can verify it only names boots this classifier knows, and does not restate year/status/launch_rrp_eur, which the catalogue owns. If this disagrees with the catalogue, the catalogue is right.",
-  "last_verified": "2026-08",
-  "generated_from": "sha256:9673aa7ac666dda06e4e3550ab60acd9d9178213cc355bab847a1cd84d0b0411",
+  "last_verified": "2026-11",
+  "generated_from": "sha256:4e5cfc20425fa4be1ca7061dfb81f23addd8063bef84314907ad8bf81db0f1a6",
   "generations": [
+    {
+      "brand": "adidas",
+      "line": "adipure",
+      "tokens": [
+        "adipure"
+      ],
+      "year": null,
+      "status": "upcoming",
+      "launch_rrp_eur": null
+    },
     {
       "brand": "adidas",
       "line": "copa",
@@ -129,6 +139,17 @@
       "brand": "adidas",
       "line": "predator",
       "tokens": [
+        "27",
+        "predator 27"
+      ],
+      "year": null,
+      "status": "upcoming",
+      "launch_rrp_eur": null
+    },
+    {
+      "brand": "adidas",
+      "line": "predator",
+      "tokens": [
         "accuracy",
         "predator accuracy"
       ],
@@ -146,6 +167,19 @@
       "year": 2022,
       "status": "discontinued",
       "launch_rrp_eur": 265
+    },
+    {
+      "brand": "nike",
+      "line": "hypervenom",
+      "tokens": [
+        "2027",
+        "4",
+        "hypervenom 2027",
+        "hypervenom 4"
+      ],
+      "year": null,
+      "status": "upcoming",
+      "launch_rrp_eur": null
     },
     {
       "brand": "nike",
@@ -168,6 +202,17 @@
       "year": 2026,
       "status": "current",
       "launch_rrp_eur": 295
+    },
+    {
+      "brand": "nike",
+      "line": "mercurial superfly",
+      "tokens": [
+        "12",
+        "superfly 12"
+      ],
+      "year": null,
+      "status": "upcoming",
+      "launch_rrp_eur": null
     },
     {
       "brand": "nike",
@@ -212,6 +257,17 @@
       "year": 2026,
       "status": "current",
       "launch_rrp_eur": 260
+    },
+    {
+      "brand": "nike",
+      "line": "mercurial vapor",
+      "tokens": [
+        "18",
+        "vapor 18"
+      ],
+      "year": null,
+      "status": "upcoming",
+      "launch_rrp_eur": null
     },
     {
       "brand": "nike",

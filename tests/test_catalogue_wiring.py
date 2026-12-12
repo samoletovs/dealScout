@@ -10,10 +10,19 @@ from __future__ import annotations
 
 import pytest
 
-from dealscout.hunt import judge_hunt, known_values, resolve_attrs, validate_hunt
+from dealscout.hunt import (
+    attrs_from_title,
+    judge_hunt,
+    known_values,
+    product_identity,
+    resolve_attrs,
+    validate_hunt,
+)
 from dealscout.models import Change, Hunt, Product, Verdict
 from dealscout.notify import render_hunt_report, render_shortlist, tier_phrase
+from dealscout.pricehistory import parse_boot_key
 from dealscout.scout import title_confirms, title_plausible
+from dealscout.spec import merge_vocab
 
 BOOTS = {
     "id": "boots-junior",
@@ -279,3 +288,70 @@ def test_budget_ordering_should_still_recognise_a_title_that_states_everything()
     # it answer False for every boot, quietly degrading which pages got fetched first.
     assert title_confirms("adidas Kids F50 Elite FG", _hunt()) is True
     assert title_confirms("adidas Kids Copa 19.4 FG", _hunt()) is False
+
+
+# ----------------------------------------- the vocabulary's "jr" defers to the catalogue
+
+
+def test_a_signature_name_should_not_give_an_adult_takedown_a_junior_fit():
+    attrs = attrs_from_title("Nike Air Zoom Mercurial Vapor XVI Academy x Vini Jr Turf", "football_boots")
+
+    assert "fit" not in attrs
+
+
+def test_a_junior_takedown_from_the_same_line_should_keep_its_junior_fit():
+    attrs = attrs_from_title(
+        "Nike Kids Air Zoom Mercurial Vapor XVI Academy x Vini Jr Turf", "football_boots"
+    )
+
+    assert attrs["fit"] == "junior"
+
+
+def test_a_preschool_boot_should_stay_junior_without_the_name_it_used_to_lean_on():
+    # Voetbalshop's only kid word here is "Preschoolers"; it read junior through "Vinicius Jr".
+    attrs = attrs_from_title(
+        "Nike Mercurial Vapor 17 Vinicius Jr Club Grass/Artificial Grass Football Boots (MG) "
+        "Preschoolers",
+        "football_boots",
+    )
+
+    assert attrs["fit"] == "junior"
+
+
+def test_an_adult_signature_elite_should_not_pool_with_junior_boots_in_the_price_log():
+    boot = _product("Nike Air Zoom Mercurial Vapor XVII Elite x Vini Jr Firm Ground", reference_price=280.0)
+
+    key, _ = product_identity(boot, _hunt())
+
+    assert parse_boot_key(key)["audience"] == "adult"
+
+
+def test_an_accented_signature_name_should_not_give_an_adult_takedown_a_junior_fit():
+    # The vocabulary's "jr" fires here, so the accented name has to be removed as written.
+    attrs = attrs_from_title("Nike Mercurial Vapor 16 Academy Vinícius Jr FG", "football_boots")
+
+    assert "fit" not in attrs
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        # sportsdirect.lv writes the audience last, in words the vocabulary does not know.
+        "Nike Mercurial Vapor 16 Club Vini Jr Juniors Firm Ground Football Boots",
+        "Nike Mercurial Vapor 16 Elite Vini Jr Juniors FG",
+        "Nike Mercurial Vapor 16 Academy Vini Jr. (GS) FG/MG",
+        "Nike Tiempo Legend 10 Club Kids of Immigrants Juniors FG",
+    ],
+)
+def test_a_junior_word_only_the_catalogue_knows_should_keep_the_junior_fit(title):
+    assert attrs_from_title(title, "football_boots")["fit"] == "junior"
+
+
+def test_a_config_s_own_junior_word_should_survive_the_false_friend_check():
+    # A private config may replace the vocabulary (merge_vocab). Its words must still count,
+    # alongside a false friend in the same title.
+    vocab = merge_vocab({"football_boots": {"fit": {"junior": ["jr", "bērnu"]}}})
+
+    attrs = attrs_from_title("adidas Predator Club Vini Jr bērnu futbola apavi", "football_boots", vocab)
+
+    assert attrs["fit"] == "junior"

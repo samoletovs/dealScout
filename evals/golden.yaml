@@ -916,3 +916,69 @@ cases:
     expected:
       band: good
       discount: genuine
+
+  # --- names that only look like an audience (found by S6a's journal, 2026-11-30) ----------
+  # Every one of these bands the same whether the boot is read as adult or junior, so only
+  # the pinned attributes can tell a right answer from a lucky one.
+
+  - id: boots-vini-jr-is-a-name-not-an-audience
+    note: >-
+      "Vini Jr" is Vinícius Júnior's signature line, not a junior boot. The "Jr" made this
+      adult €280 Elite a junior flagship, and the log's junior Vapor 17 Elite FG identity
+      held nothing but adult Vini Jr boots. At €95 it is a real find, as the adult boot.
+    hunt: boots-junior
+    product:
+      title: "Nike Air Zoom Mercurial Vapor XVII Elite x Vini Jr Firm Ground"
+      category: football_boots
+      brand: Nike
+      price: 95
+      reference_price: 280
+      currency: EUR
+      url: "https://example.com/nike-vapor-17-elite-vini-jr-fg"
+      source: prodirectsport.ie
+      sizes: ["@wanted"]
+      sizes_known: true
+    expected:
+      band: good
+      attrs: { tier: adult-flagship, soleplate: FG, silo: mercurial vapor }
+
+  - id: boots-kids-of-immigrants-is-a-collaboration-not-an-audience
+    note: >-
+      Kids of Immigrants is a Nike collaboration. "Kids" in its name made an adult Tiempo
+      Elite a junior flagship.
+    hunt: boots-junior
+    product:
+      title: "Nike Tiempo Maestro x Kids of Immigrants Elite FG"
+      category: football_boots
+      brand: Nike
+      price: 98
+      reference_price: 250
+      currency: EUR
+      url: "https://example.com/nike-tiempo-maestro-kids-of-immigrants-elite-fg"
+      source: futbolemotion.com
+      sizes: ["@wanted"]
+      sizes_known: true
+    expected:
+      band: good
+      attrs: { tier: adult-flagship, soleplate: FG }
+
+  - id: boots-a-junior-vini-jr-boot-stays-junior
+    note: >-
+      The same signature line made for children keeps its own "Jr." and stays junior. It is
+      a takedown, so this hunt rejects it either way; the pin keeps its audience honest in
+      the price log.
+    hunt: boots-junior
+    product:
+      title: "Nike Jr. Mercurial Vapor 16 Academy x Vini Jr. FG/MG"
+      category: football_boots
+      brand: Nike
+      price: 45
+      reference_price: 70
+      currency: EUR
+      url: "https://example.com/nike-jr-vapor-16-academy-vini-jr"
+      source: futbolemotion.com
+      sizes: ["@wanted"]
+      sizes_known: true
+    expected:
+      band: reject
+      attrs: { tier: takedown, fit: junior }

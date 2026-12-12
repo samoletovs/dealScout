@@ -8,7 +8,8 @@ claim, and a discount is measured against prices that can be checked:
 
 1. **Legal discount** — P against the shop's printed prior price L, the lowest price it
    applied in the 30 days before the reduction (EU Omnibus Art. 6a; *Aldi Süd*, C-330/23).
-   No reader captures L yet (roadmap 1.4), so today it is absent and says nothing.
+   ``collector.priorprice`` reads it off the page, and it counts only for the price it was
+   printed beside: a size priced on its own is measured against nothing the shop said.
 2. **Observed value** — P against what this listing was actually seen selling for in our
    own price log (``PriceMemory.listing``): the shop's past, as watched rather than told.
 3. **Affordability** — P against the hunt's absolute price bands. That is the judge's
@@ -126,7 +127,14 @@ def read_discount(product: Product, memory: PriceMemory | None = None) -> Discou
     """
     was = product.reference_price
     prior = product.prior_price
-    legal = prior if prior is not None and prior.is_legal_low and prior.price > 0 else None
+    legal = (
+        prior
+        if prior is not None
+        and prior.is_legal_low
+        and prior.price > 0
+        and prior.applies_to(product.price)
+        else None
+    )
     own = memory.listing if memory is not None else None
     known = own is not None and own.enough_history and own.median is not None
     return DiscountReading(

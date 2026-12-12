@@ -209,6 +209,18 @@ def attrs_from_title(
         derived.update(reading.as_attrs())
         if reading.brand:
             derived.setdefault("brand", reading.brand)
+        # The vocabulary reads "jr" in "Vini Jr" as an audience. Its junior reading is dropped
+        # only when, without the names the catalogue knows only look like one, neither the
+        # vocabulary (a config's own junior words) nor the catalogue's markers still read
+        # junior: "Vini Jr Juniors" and "Vini Jr. (GS)" stay junior.
+        if derived.get("fit") == "junior":
+            plain = known.without_false_friends(title)
+            if (
+                plain != title
+                and extract_attrs(plain, category, vocab).get("fit") != "junior"
+                and not known.is_junior(known.normalise(title))
+            ):
+                derived.pop("fit")
     return derived
 
 

@@ -60,6 +60,7 @@ from .shortlist import (
     stamp_house_brands,
 )
 from .spec import merge_vocab
+from .successors import SuccessorWatch, successors_path
 from .yields import drops, record
 from .yields import load as load_yields
 from .yields import save as save_yields
@@ -342,6 +343,9 @@ async def main(argv: list[str]) -> int:
     rrp_limits = rrpcache.RrpConfig.from_config(config)
     rrp_stamps = rrpcache.load_stamps(rrp_limits.path)
     rrp_memory = rrpcache.load(rrp_limits.path)
+    # Read-only here: only the hunt records sightings. The shortlist words an older boot
+    # the way the hunt does once its successor has been seen at a shop.
+    watch = SuccessorWatch.load(successors_path(config))
     sent = 0
     unsent = 0
     for hunt in hunts:
@@ -409,8 +413,8 @@ async def main(argv: list[str]) -> int:
 
         body = render_shortlist(
             hunt,
-            confirmed,
-            unconfirmed,
+            watch.overlay(confirmed, hunt, vocab),
+            watch.overlay(unconfirmed, hunt, vocab),
             table,
             feedback_base_url(),
             vocab,
