@@ -783,3 +783,136 @@ cases:
     expected:
       band: good
       attrs: { tier: junior-flagship, soleplate: FG, silo: copa, generation: "3" }
+
+  # --- one price per size (roadmap 0.5) ----------------------------------------------
+  #
+  # Shopify (Pro:Direct, komanda.lv) and schema.org pages with one Offer per size price
+  # every size separately. The reader used to pair the CHEAPEST variant's price with the
+  # set of sizes in stock, so a boot could read "in stock in your size" at a price that
+  # belonged to an adult EU 44. A size's price is now read together with its own stock.
+
+  - id: boots-cheapest-variant-is-not-our-size
+    note: >-
+      The shop prices this boot per size: €55 for a size nobody asked for, €95 for the
+      wanted one. Read together, the wanted size's own €95 is a good offer — not the
+      must-buy that the listing's €55 made it look like.
+    hunt: boots-junior
+    product:
+      title: "Nike Jr. Mercurial Superfly 10 Elite AG"
+      category: football_boots
+      brand: Nike
+      price: 55                 # the listing's cheapest variant — not our size
+      reference_price: 130
+      currency: EUR
+      url: "https://example.com/nike-superfly-10-elite-ag-jr-per-size"
+      source: prodirectsport.ie
+      sizes: ["@wanted", "@unwanted"]
+      sizes_known: true
+      size_offers:
+        - { size: "@wanted", price: 95, available: true, reference_price: 130 }
+        - { size: "@unwanted", price: 55, available: true, reference_price: 130 }
+    expected:
+      band: good
+      attrs: { tier: junior-flagship, soleplate: AG }
+
+  # --- honest discounts: the shop's "was" price is its claim (roadmap 0.4) ------------
+  #
+  # Bands are absolute and stay so: a cheap boot is a find whether or not anyone marked it
+  # down. What changed is the markdown. It used to be computed from the shop's own "was"
+  # price, so an inflated "was" ranked a boot up and read "-76%" in the email. A markdown
+  # is now measured only against what can be checked: the shop's printed 30-day low (the
+  # EU prior-price rule) and what our own log watched this listing sell for. `discount`
+  # pins the reading (genuine | fake | unverified | none); `observed` is the listing's
+  # history as the log would hold it.
+
+  - id: boots-sportsdirect-inflated-was-is-not-a-markdown
+    note: >-
+      Sports Direct prints the adult boot's RRP as the "was" price of a junior boot
+      (SOURCES.md): "€260" over this €61.20 Predator Elite Juniors. Our own log has watched
+      the listing sit at €61.20 for six weeks, so the "-76%" is not a markdown at all. The
+      boot is still a must-buy — it is cheap, and cheap needs no markdown — but the
+      inflated "was" no longer lifts it in the ranking or the email.
+    hunt: boots-junior
+    product:
+      title: "Predator Elite Juniors Firm Ground Football Boots"
+      category: football_boots
+      brand: adidas
+      price: 61.20
+      reference_price: 260
+      currency: EUR
+      url: "https://example.com/sd-predator-elite-juniors-was-260"
+      source: sportsdirect.lv
+      sizes: ["@wanted"]
+      sizes_known: true
+    observed: { usual: 61.20, days: 42 }
+    expected:
+      band: must-buy
+      discount: fake
+      attrs: { tier: junior-flagship, soleplate: FG }
+
+  - id: boots-was-price-with-no-reduction-behind-it
+    note: >-
+      The same claim caught by the shop's own words. A shop announcing a reduction must
+      print its lowest price of the 30 days before it; here that equals today's price, so
+      there is no reduction at all (CJEU Aldi Süd, C-330/23), whatever the "was" says. No
+      reader captures this figure yet (roadmap 1.4); the case pins what the judge does
+      once one does.
+    hunt: boots-junior
+    product:
+      title: "Unisex Kids CopaP3Elt Firm Ground Football Boots"
+      category: football_boots
+      brand: adidas
+      price: 70.20
+      reference_price: 250
+      prior_price: { price: 70.20, label: "Zemākā cena pēdējo 30 dienu laikā" }
+      currency: EUR
+      url: "https://example.com/sd-copa-pure-3-elite-no-reduction"
+      source: sportsdirect.lv
+      sizes: ["@wanted"]
+      sizes_known: true
+    expected:
+      band: good
+      discount: fake
+
+  - id: boots-genuine-cut-below-the-shop-s-own-30-day-low
+    note: >-
+      A real reduction, stated the lawful way: the shop's lowest price of the last 30 days
+      was €90 and the boot now costs €65 — 28% off — with a "was" price that matches it.
+    hunt: boots-junior
+    product:
+      title: "adidas Kids Copa Pure III Elite FG/MG"
+      category: football_boots
+      brand: adidas
+      price: 65
+      reference_price: 90
+      prior_price: { price: 90, label: "Lowest price in the last 30 days" }
+      currency: EUR
+      url: "https://example.com/adidas-copa-pure-3-elite-kids-genuine"
+      source: prodirectsport.ie
+      sizes: ["@wanted"]
+      sizes_known: true
+    expected:
+      band: must-buy
+      discount: genuine
+
+  - id: boots-markdown-our-log-confirms-with-no-was-price
+    note: >-
+      The authorised dealer prints no "was" price at all, so a judge that read only the
+      shop's claim could never see this markdown. Our log watched the listing at €130 for
+      two months; at €95 it is a genuine 27% markdown, and it now counts in the ranking.
+    hunt: boots-junior
+    product:
+      title: "adidas Kids Predator Elite FG"
+      category: football_boots
+      brand: adidas
+      price: 95
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/komanda-predator-elite-kids-markdown"
+      source: komanda.lv
+      sizes: ["@wanted"]
+      sizes_known: true
+    observed: { usual: 130, days: 60 }
+    expected:
+      band: good
+      discount: genuine

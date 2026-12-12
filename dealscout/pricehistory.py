@@ -30,7 +30,7 @@ import json
 import logging
 import os
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import median
@@ -156,21 +156,27 @@ class Observation:
     in_stock: bool | None = None  # None = the page never said
     boot_key: str = ""  # resolved boot identity; "" when the boot is unclassified
     size: str = ""  # the EU size this price/stock is for; "" when the page never said
+    # True when ``price`` is one size's own price, read beside that size's stock; False when
+    # it is the listing's price, which for a shop that prices sizes separately is its
+    # cheapest size. The two are different measurements and are never compared. Lines
+    # written before this field existed were all listing prices, and read back as such.
+    size_priced: bool = False
 
     def to_json(self) -> str:
         """Serialise to a single JSONL line."""
-        return json.dumps(
-            {
-                "url": self.url,
-                "price": self.price,
-                "at": self.at.isoformat(),
-                "source": self.source,
-                "in_stock": self.in_stock,
-                "boot_key": self.boot_key,
-                "size": self.size,
-            },
-            sort_keys=True,
-        )
+        data: dict[str, object] = {
+            "url": self.url,
+            "price": self.price,
+            "at": self.at.isoformat(),
+            "source": self.source,
+            "in_stock": self.in_stock,
+            "boot_key": self.boot_key,
+            "size": self.size,
+        }
+        if self.size_priced:
+            # Written only when true, so every listing-priced line is unchanged.
+            data["size_priced"] = True
+        return json.dumps(data, sort_keys=True)
 
     @classmethod
     def from_dict(cls, data: dict) -> Observation | None:
@@ -199,6 +205,7 @@ class Observation:
             in_stock=bool(stock) if stock is not None else None,
             boot_key=str(data.get("boot_key") or ""),
             size=str(data.get("size") or ""),
+            size_priced=data.get("size_priced") is True,
         )
 
     @property
@@ -320,6 +327,11 @@ class PriceMemory:
     above_low: float | None = None  # ≥ 0
     above_median: float | None = None  # signed: negative means below the usual price
     days_at_price: float | None = None
+    # The same reading over this listing's own sightings only: what this shop was seen
+    # charging on this page. The boot-wide reading above pools every shop, which answers
+    # "is this cheap for the boot?"; this one is the honest counterpart to the shop's own
+    # "was" price, which is a claim about this listing's past (dealscout.discount).
+    listing: PriceMemory | None = None
 
 
 @dataclass(frozen=True)
@@ -405,6 +417,7 @@ def observe(
             in_stock=in_stock(product, wanted_sizes),
             boot_key=key,
             size=size,
+            size_priced=bool(product.priced_size),
         )
         # Dedupe within the run on (boot-or-listing, source): the same boot at two shops is
         # two observations, the same listing linked twice is one.
@@ -681,17 +694,39 @@ def summarise_all(
     so a boot's memory draws on every retailer that has ever sold it — but the returned
     dict stays keyed on the URL, because that is what the renderer holds for each row. An
     unclassified boot (empty ``boot_key``) falls back to its own URL, exactly as before.
+
+    Each memory also carries ``listing``: the same reading over this URL's sightings alone,
+    including any logged before the boot had an identity (those are keyed on the URL).
+
+    Prices are compared like with like. A wanted size's own price is read only against that
+    size's own logged prices, and a listing price only against listing prices: a listing
+    that prices sizes separately once logged its cheapest size, which may be a size nobody
+    wants. Other listings of the boot still pool as they always have.
     """
     limits = limits or HistoryConfig()
     memories: dict[str, PriceMemory] = {}
     for product in products:
         url = canonical_url(product.url)
         boot = (identify(product)[0] if identify else "") or url
-        memories[url] = summarise(
-            product.price,
-            history.get(boot, ()),
-            now,
-            limits.min_observations,
-            limits.min_span_days,
+        basis = product.priced_size
+        points = [p for p in history.get(boot, ()) if p.url != url or _same_basis(p, basis)]
+        own = [p for p in points if p.url == url]
+        if boot != url:
+            own.extend(p for p in history.get(url, ()) if _same_basis(p, basis))
+        memory = summarise(
+            product.price, points, now, limits.min_observations, limits.min_span_days
         )
+        listing = summarise(product.price, own, now, limits.min_observations, limits.min_span_days)
+        memories[url] = replace(memory, listing=listing)
     return memories
+
+
+def _same_basis(observation: Observation, priced_size: str) -> bool:
+    """Whether a logged price was read the way a price for ``priced_size`` is read.
+
+    ``priced_size`` empty means a listing price, comparable only with listing prices — which
+    is what every line logged before prices had a basis was.
+    """
+    if priced_size:
+        return observation.size_priced and observation.size == priced_size
+    return not observation.size_priced

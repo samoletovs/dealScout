@@ -428,6 +428,52 @@ def test_the_same_boot_at_two_retailers_should_share_one_price_history(tmp_path)
     assert memory.is_lowest is True  # cheapest this boot has been, across both shops
 
 
+def test_a_listing_reading_should_count_only_that_listing_s_own_sightings():
+    """The pooled reading answers "is this cheap for the boot?"; a markdown is about one
+    listing's past. komanda.lv's €120 weeks must not make another shop's steady €88 look
+    marked down — and that shop's sightings logged before the boot had a key still count.
+    """
+    boot = "adidas/predator//adult-flagship/adult"
+    mine = "https://unisportstore.com/predator"
+    dearer = [
+        o
+        for days in (21, 14, 7)
+        for o in observe([_product(source="komanda.lv", price=120.0)], now=NOW - timedelta(days=days),
+                         identify=_identify(boot))
+    ]
+    before_keys = [
+        Observation(url=mine, price=88.0, at=NOW - timedelta(days=days), source="unisportstore.com")
+        for days in (21, 14)
+    ]
+    fresh = _product(url=mine, source="unisportstore.com", price=88.0)
+    history = extend(extend({}, dearer + before_keys), observe([fresh], now=NOW, identify=_identify(boot)))
+
+    memory = summarise_all([fresh], history, NOW, identify=_identify(boot))[mine]
+
+    assert memory.median == 120.0  # the boot across shops
+    assert (memory.listing.observations, memory.listing.median) == (3, 88.0)  # this listing
+
+
+def test_a_size_s_own_price_should_be_read_only_against_that_size_s_logged_prices(tmp_path):
+    """A listing that prices sizes separately once logged its cheapest size: €55, an adult
+    EU 44. That must not become the "usual" price of the wanted EU 37.5 at €95 — it would
+    call a real "was €130" fake and print "usually €55 here" for the wrong size."""
+    boot = "adidas/predator//junior-flagship/junior"
+    path = tmp_path / "prices.jsonl"
+    cheapest_size = _product(price=55.0, sizes=frozenset({"37.5", "44"}))
+    own_size = _product(price=95.0, sizes=frozenset({"37.5", "44"}), priced_size="37.5")
+    for days in (14, 10, 7, 3):
+        append(observe([cheapest_size], now=NOW - timedelta(days=days), identify=_identify(boot)), path)
+    append(observe([own_size], now=NOW, identify=_identify(boot, "37.5")), path)
+
+    memory = summarise_all([own_size], load_history(path), NOW, identify=_identify(boot, "37.5"))[URL]
+
+    assert (memory.listing.observations, memory.listing.enough_history) == (1, False)
+    assert memory.observations == 1  # the boot-wide reading drops them too
+    listing_view = summarise_all([cheapest_size], load_history(path), NOW, identify=_identify(boot))
+    assert listing_view[URL].listing.median == 55.0  # still the listing price's own history
+
+
 def test_a_boot_keyed_line_should_read_back_from_the_log_with_its_identity(tmp_path):
     boot = "adidas/predator//adult-flagship/adult"
     path = tmp_path / "prices.jsonl"

@@ -13,6 +13,7 @@ from dealscout.monitor import (
     load_state,
     record,
     save_state,
+    scoped,
 )
 
 NOW = datetime(2026, 8, 25, 12, 0, tzinfo=UTC)
@@ -68,6 +69,48 @@ def test_should_stay_quiet_about_a_trivial_price_wobble():
     change = classify(_product(price=98.0), {URL: {"price": 100.0}}, min_drop_pct=5.0)
     assert change.kind == "seen"
     assert change.is_news is False
+
+
+def test_a_listing_price_after_a_size_price_should_not_read_as_a_price_drop():
+    # Last run read EU 37's own €89.95 off the product page; this run the page was not
+    # re-read, so only the listing's cheapest-size €44.95 is known. EU 37 did not get cheaper.
+    sized = _product(price=89.95, priced_size="37")
+    state = record({}, [sized], ("37",), now=NOW)
+
+    change = classify(_product(price=44.95), state, min_drop_pct=5.0)
+
+    assert change.kind != "price-drop"
+
+
+def test_a_size_price_should_still_report_its_own_drop():
+    state = record({}, [_product(price=95.0, priced_size="37")], ("37",), now=NOW)
+
+    change = classify(_product(price=70.0, priced_size="37"), state, min_drop_pct=5.0)
+
+    assert change.kind == "price-drop"
+
+
+def test_two_hunts_should_never_compare_one_another_s_prices():
+    # Each hunt prices the boot for its own size: the junior's EU 37.5 at €95, an adult
+    # hunt's EU 44 at €150. One URL, two prices, neither a change from the other.
+    state = record({}, [_product(price=95.0, priced_size="37.5")], scope="junior", now=NOW)
+    state = record(state, [_product(price=150.0, priced_size="44")], scope="adult", now=NOW)
+
+    same = classify(_product(price=95.0, priced_size="37.5"), state, scope="junior")
+    cheaper = classify(_product(price=75.0, priced_size="37.5"), state, scope="junior")
+
+    assert same.kind == "seen"
+    assert (cheaper.kind, cheaper.previous_price) == ("price-drop", 95.0)
+
+
+def test_a_hunt_s_first_scoped_run_should_start_from_the_shared_ledger():
+    # Ledgers written before entries were per hunt must not make every boot NEW again.
+    shared = record({}, [_product(price=65.0)], now=NOW)
+
+    seeded = scoped(shared, "junior")
+
+    assert classify(_product(price=65.0), seeded, scope="junior").kind == "seen"
+    assert scoped(seeded, "junior") == seeded  # seeded once, never again
 
 
 def test_should_report_a_wanted_size_coming_back_into_stock():

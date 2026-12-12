@@ -167,7 +167,8 @@ async def enrich(product: Product, delay: float = 1.0) -> Product:
     A listing page almost never says which sizes are left, and that is the single fact
     that decides the purchase. This only ever *adds* knowledge: anything the page does
     not state is left exactly as it was, so enrichment can never turn a known value into
-    a guess.
+    a guess. Where the page prices each size, those prices come with the stock; the
+    caller prices the product for its wanted size (``variants.price_for_sizes``).
     """
     if not product.url or not await robots_allows(product.url):
         return product
@@ -182,6 +183,10 @@ async def enrich(product: Product, delay: float = 1.0) -> Product:
     if stock.known and not product.sizes_known:
         updates["sizes"] = stock.sizes
         updates["sizes_known"] = True
+        # Per-size prices travel with the stock they were read beside, never on their own:
+        # a size table from one reading and prices from another could disagree.
+        if stock.offers:
+            updates["size_offers"] = stock.offers
     if stock.reference_price and not product.reference_price:
         updates["reference_price"] = stock.reference_price
     if not updates:

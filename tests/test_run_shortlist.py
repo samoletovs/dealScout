@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import dealscout.run_shortlist as run_shortlist
-from dealscout.models import Hunt, Product
+from dealscout.models import Hunt, Product, SizeOffer
 
 HUNT = Hunt(
     id="boots",
@@ -70,6 +70,21 @@ def test_should_keep_everything_when_nothing_has_been_rejected(monkeypatch):
     run = _run(HUNT, boots, frozenset(), monkeypatch)
     assert len(run.confirmed) == 2
     assert run.checked == 2
+
+
+def test_rows_and_the_price_log_should_carry_the_wanted_size_own_price(monkeypatch):
+    # The shop prices sizes separately and its cheapest is an adult EU 44. What is ranked,
+    # shown and remembered (`kept` feeds the price log) must be the EU 37⅓'s own €95.
+    boot = replace(
+        _boot("adidas Predator Elite FG", "https://shop.example/sized", price=55.0),
+        size_offers=(SizeOffer("37.33", 95.0, True), SizeOffer("44", 55.0, True)),
+        sizes=frozenset({"37.33", "44"}),
+    )
+
+    run = _run(HUNT, [boot], frozenset(), monkeypatch)
+
+    assert [p.price for p in run.confirmed] == [95.0]
+    assert [p.price for p in run.kept] == [95.0]
 
 
 def test_uncapped_should_lift_the_ceiling_without_clearing_every_band():

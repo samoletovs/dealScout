@@ -138,6 +138,74 @@ def test_an_attribute_miss_should_report_what_was_read_instead():
     assert result.results[0].attr_misses == ("tier=junior-flagship, wanted adult-flagship",)
 
 
+# --------------------------------------------------------------- discount expectations
+
+
+def test_a_case_should_be_able_to_pin_that_its_was_price_is_not_a_markdown(tmp_path):
+    path = _write(
+        tmp_path,
+        """
+        cases:
+          - id: inflated
+            hunt: boots-test
+            product:
+              title: "Nike Jr. Mercurial Superfly 10 Elite AG"
+              category: football_boots
+              price: 65
+              reference_price: 300
+              currency: EUR
+              url: "https://example.com/b"
+              sizes: ["37.5"]
+              sizes_known: true
+            observed: { usual: 65, days: 42 }
+            expected: { band: must-buy, discount: fake }
+          - id: lawful
+            hunt: boots-test
+            product:
+              title: "Nike Jr. Mercurial Superfly 10 Elite AG"
+              category: football_boots
+              price: 65
+              reference_price: 90
+              prior_price: { price: 90, label: "Lowest price in the last 30 days" }
+              currency: EUR
+              url: "https://example.com/c"
+              sizes: ["37.5"]
+              sizes_known: true
+            expected: { band: must-buy, discount: fake }
+        """,
+    )
+
+    result = evaluate(load_golden(path), HUNT_CONFIG)
+
+    assert [r.discount_ok for r in result.results] == [True, False]  # the second is genuine
+    assert [m.case.id for m in result.discount_misses()] == ["lawful"]
+    assert result.discount_accuracy == 0.5
+
+
+def test_load_golden_should_reject_an_unknown_discount_verdict(tmp_path):
+    path = _write(
+        tmp_path,
+        """
+        cases:
+          - id: boot
+            product: { title: B, category: football_boots, price: 65, reference_price: 90,
+                       currency: EUR, url: "https://example.com/b" }
+            expected: { band: reject, discount: amazing }
+        """,
+    )
+
+    with pytest.raises(ValueError, match="expected.discount"):
+        load_golden(path)
+
+
+def test_the_shipped_golden_set_should_pin_both_a_fake_and_a_genuine_discount():
+    result = evaluate(load_golden(DEFAULT_GOLDEN), load_config(DEFAULT_CONFIG))
+
+    pinned = {r.case.expected_discount for r in result.results if r.discount_ok is not None}
+    assert {"fake", "genuine"} <= pinned
+    assert result.discount_accuracy == 1.0
+
+
 def test_an_attribute_the_title_never_stated_should_read_as_unstated_not_blank():
     boot = _boot(title="Nike Jr. Phantom GX FG")
 
@@ -352,6 +420,7 @@ def test_the_shipped_golden_set_should_pass_the_gate_ci_actually_runs(tmp_path):
             "--min-deal-precision", "0.90",
             "--min-attr-accuracy", "0.90",
             "--min-kind-accuracy", "0.90",
+            "--min-discount-accuracy", "0.90",
         ]
     )
 

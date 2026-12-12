@@ -22,21 +22,24 @@ from .collector import enrich_all
 from .config import load_config
 from .discovery import Discovery, write_status
 from .feedback import downvoted_urls
-from .hunt import judge_hunt, product_identity, validate_hunt
+from .hunt import judge_hunt, priced_for, product_identity, validate_hunt
 from .models import Change, Hunt, Product, Verdict
 from .monitor import (
     DEFAULT_FORGET_AFTER_DAYS,
     DEFAULT_MIN_DROP_PCT,
     DEFAULT_STATE_PATH,
+    canonical_url,
     classify,
     forget_stale,
     load_state,
     record,
     save_state,
+    scoped,
 )
 from .notify import feedback_base_url, read_feedback, render_hunt_report, send_email
 from .pricehistory import (
     HistoryConfig,
+    PriceMemory,
     append_dir,
     extend,
     load_history_dir,
@@ -95,6 +98,9 @@ async def run_hunt(
 ) -> tuple[list[Result], list[Product]]:
     """Run one hunt. Returns (results worth reporting, all candidates seen)."""
     candidates = [p for p in await scout(hunt, config, vocab=vocab) if p.url not in rejected]
+    # From here on a boot's price is the wanted size's own wherever the shop prices sizes
+    # separately, so the judge, the monitor, the price log and the email all read the same.
+    candidates = [priced_for(p, hunt) for p in candidates]
 
     scrape = config.get("scrape") or {}
     delay = float(scrape.get("delay_seconds", 1.0))
@@ -112,7 +118,7 @@ async def run_hunt(
     ][:limit]
     if to_confirm:
         logger.info("hunt %s: confirming %d shortlisted product(s)", hunt.id, len(to_confirm))
-        confirmed = {p.url: p for p in await enrich_all(to_confirm, delay)}
+        confirmed = {p.url: priced_for(p, hunt) for p in await enrich_all(to_confirm, delay)}
         candidates = [confirmed.get(p.url, p) for p in candidates]
 
     min_drop = float((config.get("monitor") or {}).get("min_drop_pct", DEFAULT_MIN_DROP_PCT))
@@ -121,7 +127,7 @@ async def run_hunt(
         verdict = judge_hunt(product, hunt, vocab)
         if not verdict.is_deal:
             continue
-        change = classify(product, state, hunt.sizes, min_drop)
+        change = classify(product, state, hunt.sizes, min_drop, scope=hunt.id)
         if report_news_only and not change.is_news:
             continue
         results.append((product, verdict, change))
@@ -131,6 +137,24 @@ async def run_hunt(
         "hunt %s: %d candidate(s) -> %d to report", hunt.id, len(candidates), len(results)
     )
     return results, candidates
+
+
+def rank(
+    results: list[Result], hunt: Hunt, vocab: dict, memory: dict[str, PriceMemory]
+) -> list[Result]:
+    """Re-judge the findings with their price memory and order them best first.
+
+    The memory is only complete once this run's prices are in the log, which is after
+    ``run_hunt`` has judged. Re-judging here lets a markdown our own log confirms raise a
+    boot, and lets an honest discount floor reject one; the shop's "was" price moves nothing.
+    """
+    ranked: list[Result] = []
+    for product, _, change in results:
+        verdict = judge_hunt(product, hunt, vocab, memory.get(canonical_url(product.url)))
+        if verdict.is_deal:
+            ranked.append((product, verdict, change))
+    ranked.sort(key=lambda result: result[1].score, reverse=True)
+    return ranked
 
 
 async def run(
@@ -159,6 +183,8 @@ async def run(
     sections: list[str] = []
     logged: set[tuple[str, str]] = set()  # config ships several hunts; a shared product logs once
     for hunt in hunts:
+        # Each hunt prices a boot for its own size, so each keeps its own ledger entries.
+        state = scoped(state, hunt.id)
         results, candidates = await run_hunt(hunt, config, state, vocab, rejected)
         findings[hunt.id] = results
 
@@ -176,6 +202,7 @@ async def run(
         memory = summarise_all(
             [p for p, _, _ in results], history, limits=limits, identify=identify
         )
+        results = findings[hunt.id] = rank(results, hunt, vocab, memory)
 
         # An observation-only hunt has done its job once its prices are logged: it exists
         # for breadth, to keep a price for the whole range, and must never reach the digest.
@@ -184,7 +211,7 @@ async def run(
         if hunt.observe_only:
             findings[hunt.id] = []
             logger.info("hunt %s: observe-only, logged %d price(s), not reported", hunt.id, len(fresh))
-            state = record(state, candidates, hunt.sizes)
+            state = record(state, candidates, hunt.sizes, scope=hunt.id)
             continue
 
         body = render_hunt_report(hunt, results, base, vocab, memory)
@@ -195,7 +222,7 @@ async def run(
         if results:
             sections.append(body)
 
-        state = record(state, candidates, hunt.sizes)
+        state = record(state, candidates, hunt.sizes, scope=hunt.id)
 
     state = forget_stale(state, int(monitor_conf.get("forget_after_days", DEFAULT_FORGET_AFTER_DAYS)))
     save_state(state, state_path)

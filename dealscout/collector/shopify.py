@@ -35,7 +35,7 @@ import json
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from ..models import Product
+from ..models import Product, SizeOffer
 from ..spec import looks_like_eu, normalise_size
 from .ldjson import _to_float
 
@@ -81,6 +81,10 @@ def parse_shopify_products(payload: str, url: str, category: str) -> list[Produc
     Shopify hands over exactly what a hunt needs — one variant per size, each with an
     ``available`` flag and a ``compare_at_price`` — for one request per collection and no
     scraping at all. Worth preferring wherever a retailer runs on it.
+
+    Each variant's own price is kept beside its own stock (``Product.size_offers``). The
+    product's ``price`` stays the cheapest variant's, a listing price that may belong to
+    any size, until a hunt prices it for the size it wants (``variants.price_for_sizes``).
     """
     try:
         data = json.loads(payload)
@@ -111,13 +115,21 @@ def parse_shopify_products(payload: str, url: str, category: str) -> list[Produc
 
         sizes: set[str] = set()
         labelled: list[str] = []
+        offers: list[SizeOffer] = []
         for variant in variants:
             size = normalise_size(variant.get("title") or variant.get("option1"))
             if not size:
                 continue
             labelled.append(size)
-            if variant.get("available"):
+            available = bool(variant.get("available"))
+            if available:
                 sizes.add(size)
+            own = _to_float(variant.get("price"))
+            if own:
+                claim = _to_float(variant.get("compare_at_price"))
+                offers.append(
+                    SizeOffer(size, own, available, claim if claim and claim > own else None)
+                )
 
         was = [p for p in (_to_float(v.get("compare_at_price")) for v in variants) if p]
         reference = max(was, default=None)
@@ -137,6 +149,7 @@ def parse_shopify_products(payload: str, url: str, category: str) -> list[Produc
                 sizes_known=known,
                 images=images,
                 image_seen_at=_now_utc_iso() if images else "",
+                size_offers=tuple(offers) if known else (),
             )
         )
     return products

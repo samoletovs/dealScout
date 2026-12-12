@@ -16,10 +16,21 @@ Pure and side-effect free.
 from __future__ import annotations
 
 import logging
+import math
 
-from .judge import discount_pct
+from .discount import (
+    FAKE,
+    GENUINE,
+    MATERIAL_PCT,
+    NONE,
+    UNVERIFIED,
+    DiscountReading,
+    read_discount,
+)
 from .models import Hunt, Product, Verdict
+from .pricehistory import PriceMemory
 from .spec import extract_attrs, merge_vocab, normalise_sizes
+from .variants import price_for_sizes
 from . import catalogue
 
 logger = logging.getLogger(__name__)
@@ -28,10 +39,23 @@ PASS, FAIL, UNKNOWN = "pass", "fail", "unknown"
 
 # Score weights. Brand/preference bonuses are deliberately smaller than the band
 # bonus: a cheap second-choice brand should still outrank a pricey first choice.
+#
+# Price enters the score twice, and the shop's "was" price never does. Affordability is how
+# far under the hunt's ceiling the price sits, so a boot that is simply cheap ranks high
+# with no markdown at all. The markdown is the one an honest benchmark shows (the shop's
+# printed 30-day low, or this listing's own price history) — see dealscout.discount. A
+# "was" price inflated from €130 to €300 therefore moves nothing.
 _BAND_BONUS = {"must-buy": 25.0, "good": 10.0}
 _BRAND_BONUS = 24.0  # for the top-ranked brand, decaying down the list
 _PREFER_BONUS = 15.0
 _UNKNOWN_PENALTY = 5.0
+
+_CLAIM_NOTE = {
+    GENUINE: "a real markdown",
+    FAKE: "not a real markdown",
+    UNVERIFIED: "unverified",
+    NONE: "no markdown",
+}
 
 
 def _ranked_bonus(value: str, ranking: tuple[str, ...], top: float) -> float:
@@ -44,6 +68,66 @@ def _ranked_bonus(value: str, ranking: tuple[str, ...], top: float) -> float:
         if candidate and (candidate in low or low in candidate):
             return round(top * (1.0 - index / max(len(ranking), 1)), 2)
     return 0.0
+
+
+def _affordability(price: float, hunt: Hunt) -> float:
+    """How far under the most this hunt will pay, in percent: the bands' own question.
+
+    The ceiling is the hunt's widest finite band edge. A hunt with none, such as an
+    observation-only range, scores nothing here rather than inventing a budget.
+    """
+    edges = [
+        edge
+        for edge in (hunt.good_offer, hunt.never_above, hunt.must_buy)
+        if edge is not None and math.isfinite(edge) and edge > 0
+    ]
+    if not edges:
+        return 0.0
+    ceiling = max(edges)
+    return max(0.0, (ceiling - price) / ceiling * 100.0)
+
+
+def _flagship_priced(
+    attrs: dict[str, str],
+    hunt: Hunt,
+    reading: DiscountReading,
+    memory: PriceMemory | None,
+    gate: float,
+) -> bool:
+    """Whether anything other than the shop's own "was" price backs the RRP gate.
+
+    The catalogue's tier answers the gate's question outright, when the hunt requires a
+    tier and the title states an accepted one. Failing that, a price that was actually
+    charged at the gate's level: the shop's printed 30-day low, or the highest price our
+    own log saw on this listing. Thin history says nothing, as everywhere else.
+    """
+    allowed = hunt.require.get("tier")
+    if allowed and _check(attrs.get("tier"), allowed) == PASS:
+        return True
+    if reading.prior_low is not None and reading.prior_low >= gate:
+        return True
+    seen = memory.listing if memory is not None else None
+    return bool(seen and seen.enough_history and seen.high is not None and seen.high >= gate)
+
+
+def _discount_reasons(reading: DiscountReading) -> list[str]:
+    """The discount, said against what can be checked, with the shop's claim as a claim."""
+    reasons: list[str] = []
+    if reading.prior_low is not None:
+        low = reading.prior_low
+        if reading.no_lawful_reduction:
+            reasons.append(f"no reduction: not below the shop's 30-day low €{low:.0f}")
+        else:
+            reasons.append(f"{reading.legal_pct:.0f}% below the shop's 30-day low €{low:.0f}")
+    if reading.usual is not None and (reading.observed_pct or 0.0) >= MATERIAL_PCT:
+        reasons.append(f"{reading.observed_pct:.0f}% below its usual €{reading.usual:.0f} here")
+    if reading.claimed_was is not None:
+        reasons.append(
+            f"shop says was €{reading.claimed_was:.0f} ({_CLAIM_NOTE[reading.verdict]})"
+        )
+        if reading.claim_exceeds_prior:
+            reasons.append("its “was” is above its own 30-day low: a misleading headline")
+    return reasons
 
 
 def _check(actual: str | None, allowed: tuple[str, ...]) -> str:
@@ -126,6 +210,22 @@ def attrs_from_title(
         if reading.brand:
             derived.setdefault("brand", reading.brand)
     return derived
+
+
+def priced_for(product: Product, hunt: Hunt) -> Product:
+    """``product`` priced for the size this hunt wants for its brand.
+
+    Where a shop prices each size separately, the price that decides a band, a ranking, a
+    price-log line or an email row must be the wanted size's own. Pairing the cheapest
+    variant's price with "EU 37.5 in stock" offered a boot at a price that belonged to an
+    adult EU 44. A shop that states one price for the listing is left as it is, and
+    ``priced_size`` stays empty so nothing presents that price as the size's.
+
+    The entrypoints apply this as soon as products are read and again after a product page
+    is re-read; ``judge_hunt`` applies it too, so no verdict can rest on another size's
+    price. It is idempotent, so applying it twice is harmless.
+    """
+    return price_for_sizes(product, hunt.sizes_for(product.brand, product.title))
 
 
 def resolve_attrs(product: Product, hunt: Hunt, vocab: dict | None = None) -> dict[str, str]:
@@ -236,9 +336,18 @@ def validate_hunt(hunt: Hunt, vocab: dict | None = None) -> None:
 
 
 def judge_hunt(
-    product: Product, hunt: Hunt, vocab: dict | None = None
+    product: Product,
+    hunt: Hunt,
+    vocab: dict | None = None,
+    memory: PriceMemory | None = None,
 ) -> Verdict:
-    """Decide whether ``product`` satisfies ``hunt``."""
+    """Decide whether ``product`` satisfies ``hunt``.
+
+    ``memory`` is the product's price memory, when the caller holds one. Its listing reading
+    lets a markdown our own log can confirm count in the score; without it a markdown counts
+    only against the shop's printed 30-day low. The shop's "was" price never counts.
+    """
+    product = priced_for(product, hunt)
     reasons: list[str] = []
     title_low = product.title.lower()
 
@@ -298,24 +407,54 @@ def judge_hunt(
     # already answered, and enforcing it anyway rejects genuine finds: the junior Copa Pure
     # Elite lists at RRP €90, which is the top of the junior range and well under any gate
     # written for adult boots.
+    #
+    # The shop's "was" price is its own claim, and Sports Direct puts the adult €300 RRP on
+    # a €130 junior boot. A "was" below the gate still rejects: a shop does not understate
+    # its own list price. One at or above it no longer clears the gate on its own — it
+    # needs the catalogue's tier, the shop's printed 30-day low, or a price our own log saw
+    # at that level. Without one, the RRP stays something to verify.
+    reading = read_discount(product, memory)
     tier_is_known = bool(hunt.require) and established == len(hunt.require)
     if hunt.min_reference_price is not None and not tier_is_known:
+        gate = hunt.min_reference_price
         ref = product.reference_price
         if ref is None:
             unknowns.append("RRP")
-        elif ref < hunt.min_reference_price:
+        elif ref < gate:
             return Verdict(
                 False,
                 0.0,
-                (f"rejected: RRP €{ref:.0f} < €{hunt.min_reference_price:.0f} — not a flagship",),
+                (f"rejected: RRP €{ref:.0f} < €{gate:.0f} — not a flagship",),
             )
+        elif not _flagship_priced(attrs, hunt, reading, memory, gate):
+            unknowns.append("the RRP is the shop's claim")
 
-    dpct = discount_pct(product.price, product.reference_price)
-    if hunt.min_discount_pct and product.reference_price:
-        if dpct < hunt.min_discount_pct:
+    # --- discount: measured against what can be checked, never the shop's "was" price ---
+    if hunt.min_discount_pct:
+        honest = reading.markdown_pct
+        claimed = reading.claimed_pct
+        if honest is not None and honest < hunt.min_discount_pct:
             return Verdict(
-                False, 0.0, (f"rejected: {dpct:.0f}% off < {hunt.min_discount_pct:.0f}% required",)
+                False,
+                0.0,
+                (
+                    f"rejected: {honest:.0f}% off {reading.basis} "
+                    f"< {hunt.min_discount_pct:.0f}% required",
+                ),
             )
+        if honest is None and claimed is not None:
+            if claimed < hunt.min_discount_pct:
+                # The shop's own claim falls short, and a claim against its own interest can
+                # be believed. One that clears the bar proves nothing, so it is checked.
+                return Verdict(
+                    False,
+                    0.0,
+                    (
+                        f"rejected: the shop claims only {claimed:.0f}% off "
+                        f"< {hunt.min_discount_pct:.0f}% required",
+                    ),
+                )
+            unknowns.append("discount")
 
     # --- size availability ---
     wanted_sizes = hunt.sizes_for(product.brand, product.title)
@@ -325,6 +464,10 @@ def judge_hunt(
             unknowns.append("size")
         elif available:
             reasons.append(f"size {'/'.join(sorted(available))} in stock")
+            if not product.priced_size:
+                # Kept, as it always was: most shops print one price for every size. But it
+                # is the listing's price, so nothing downstream may call it the size's.
+                reasons.append("price is the listing's, not stated for that size")
         elif hunt.require_size_in_stock:
             return Verdict(
                 False, 0.0, (f"rejected: size {'/'.join(wanted_sizes)} not in stock",)
@@ -346,12 +489,15 @@ def judge_hunt(
     if unknowns and band == "must-buy":
         band = "good"
 
-    if dpct > 0:
-        reasons.append(f"{dpct:.0f}% off (was €{product.reference_price:.0f})")
+    reasons.extend(_discount_reasons(reading))
     reasons.append(f"€{product.price:.0f} → {band}")
 
     # --- preference scoring (never gates) ---
-    score = dpct + _BAND_BONUS.get(band, 0.0)
+    score = (
+        _affordability(product.price, hunt)
+        + _BAND_BONUS.get(band, 0.0)
+        + (reading.markdown_pct or 0.0)
+    )
     brand_bonus = _ranked_bonus(product.brand or product.title, hunt.brands, _BRAND_BONUS)
     if brand_bonus:
         score += brand_bonus
