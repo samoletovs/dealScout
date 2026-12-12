@@ -1,0 +1,6 @@
+# Local mode state and secrets — household data and tokens never enter git.
+.env
+data/
+*.sqlite
+local.settings.json
+.python_packages/

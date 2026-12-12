@@ -20,6 +20,7 @@ from datetime import date
 from pathlib import Path
 
 from .ask import Advisor
+from .botclient import BotDelivery, deliver_to_bot, hunt_batch, read_bot_feedback
 from .collector import enrich_all
 from .config import load_config
 from .discovery import Discovery, write_status
@@ -191,12 +192,13 @@ async def run(
     limits = HistoryConfig.from_config(config)
     history = load_history_dir(limits.dir, limits.path)
 
-    entries = await read_feedback()
+    entries = [*await read_feedback(), *await read_bot_feedback()]
     rejected = downvoted_urls(entries)  # never re-surface a deal you 👎'd
     base = feedback_base_url()
 
     findings: dict[str, list[Result]] = {}
     sections: list[str] = []
+    batches = []  # the same finds as household-bot cards
     reports: list[tuple[Hunt, list[Result], dict]] = []
     logged: set[tuple[str, str]] = set()  # config ships several hunts; a shared product logs once
     for hunt in hunts:
@@ -251,6 +253,7 @@ async def run(
         logger.info("wrote %s", out)
         if results:
             sections.append(body)
+            batches.append(hunt_batch(hunt, results, vocab, memory))
 
     state = forget_stale(state, int(monitor_conf.get("forget_after_days", DEFAULT_FORGET_AFTER_DAYS)))
     save_state(state, state_path)
@@ -264,12 +267,19 @@ async def run(
     news = total + len(watch.alerts)
     if news and send:
         subject = " · ".join(filter(None, (f"{total} new find(s)" if total else "", watch.headline())))
-        if not await send_email(f"dealScout: {subject}", "\n\n---\n\n".join(sections)):
+        emailed, undelivered = sections, news
+        # The household bot first; email only when the bot could not deliver (docs/bot.md).
+        # Its cards carry finds only, so a new generation is still emailed when the bot
+        # took the finds: it changes what every older boot in those cards is worth.
+        if total and await deliver_to_bot(batches) is not BotDelivery.UNAVAILABLE:
+            emailed = [sighted] if sighted else []
+            subject, undelivered = watch.headline(), len(watch.alerts)
+        if emailed and not await send_email(f"dealScout: {subject}", "\n\n---\n\n".join(emailed)):
             # This ran twice a day for months and never reached anybody: the courier
             # secrets were unset, so `send_email` logged a warning and returned False,
             # and this line discarded it. The workflow then exited 0 and GitHub drew a
             # green tick. Finding boots nobody is told about is not a successful run.
-            raise EmailNotDelivered(news)
+            raise EmailNotDelivered(undelivered)
     elif news:
         logger.info("%d new find(s) — not sending, as asked", news)
     else:

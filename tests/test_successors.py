@@ -16,6 +16,7 @@ import pytest
 
 import dealscout.run_hunt as run_hunt
 import dealscout.run_shortlist as run_shortlist
+from dealscout.botclient import BotDelivery
 from dealscout.catalogue import classify
 from dealscout.collector.shopify import parse_shopify_products
 from dealscout.models import Change, Hunt, Product, Verdict
@@ -238,8 +239,8 @@ def _durable(monkeypatch, tmp_path) -> Path:
     return ledger
 
 
-def _drive(monkeypatch, tmp_path, outbox: list, deliver: bool = True):
-    """Run the hunt entrypoint against the fixture listing, with nothing worth buying."""
+def _drive(monkeypatch, tmp_path, outbox: list, deliver: bool = True, deal: bool = False):
+    """Run the hunt entrypoint against the fixture listing, by default with nothing worth buying."""
 
     async def _scout(*_a, **_kw):
         return _listing()
@@ -261,9 +262,33 @@ def _drive(monkeypatch, tmp_path, outbox: list, deliver: bool = True):
     monkeypatch.setattr(run_hunt, "load_hunts", lambda _c, _o="": [HUNT])
     monkeypatch.setattr(run_hunt, "scout", _scout)
     monkeypatch.setattr(run_hunt, "read_feedback", _no_feedback)
-    monkeypatch.setattr(run_hunt, "judge_hunt", lambda *_a, **_k: Verdict(False, 0.0, ("dear",)))
+    verdict = Verdict(True, 60.0, ("cheap",), "must-buy") if deal else Verdict(False, 0.0, ("dear",))
+    monkeypatch.setattr(run_hunt, "judge_hunt", lambda *_a, **_k: verdict)
     monkeypatch.setattr(run_hunt, "send_email", _send)
     return asyncio.run(run_hunt.run(Path("config.example.yaml")))
+
+
+@pytest.mark.parametrize(("deal", "bot_called"), [(True, True), (False, False)])
+def test_a_new_generation_should_be_emailed_even_when_the_bot_takes_the_finds(
+    monkeypatch, tmp_path, deal, bot_called
+):
+    outbox: list = []
+    cards: list[int] = []
+    _durable(monkeypatch, tmp_path)
+
+    async def _bot(batches):
+        cards.append(sum(len(b.cards) for b in batches))
+        return BotDelivery.DELIVERED
+
+    monkeypatch.setattr(run_hunt, "deliver_to_bot", _bot)
+    _drive(monkeypatch, tmp_path, outbox, deal=deal)
+
+    # The cards carry the finds; the email carries only what the cards cannot say.
+    ((subject, body),) = outbox
+    assert len(cards) == bot_called and all(cards)
+    assert subject == "dealScout: new generation sighted: Predator 27"
+    assert body.startswith("# dealScout — new boot generation sighted")
+    assert "\n---\n" not in body
 
 
 def test_a_new_generation_should_be_emailed_once_and_only_once(monkeypatch, tmp_path):
