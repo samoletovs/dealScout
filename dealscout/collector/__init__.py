@@ -31,8 +31,10 @@ from .collect import (
     collect_page,
     enrich,
     enrich_all,
+    enrich_from,
     read_links,
     read_listing,
+    read_product,
 )
 from .htmlproduct import _money, parse_html_product
 from .http import (
@@ -71,6 +73,7 @@ __all__ = [
     "collect_page",
     "enrich",
     "enrich_all",
+    "enrich_from",
     "fetch",
     "parse_html_links",
     "parse_html_product",
@@ -82,6 +85,7 @@ __all__ = [
     "parse_shopify_products",
     "read_links",
     "read_listing",
+    "read_product",
     "robots_allows",
     "title_from_slug",
 ]

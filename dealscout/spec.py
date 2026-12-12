@@ -116,7 +116,22 @@ DEFAULT_VOCAB: dict[str, dict[str, dict[str, list[str]]]] = {
             "tiempo emerald": ["emerald"],
         },
         "fit": {
-            "junior": ["jr", "junior", "kids", "kid", "youth", "children", "boys", "girls"],
+            # "jr" also matches a name ("Vini Jr"). For football boots a junior reading must
+            # survive without the catalogue's `junior_false_friends` (hunt.attrs_from_title).
+            "junior": [
+                "jr",
+                "junior",
+                "kids",
+                "kid",
+                "youth",
+                "children",
+                "boys",
+                "girls",
+                "preschool",
+                "preschoolers",
+                "toddler",
+                "toddlers",
+            ],
             "senior": ["senior", "adult", "mens", "men"],
         },
     },

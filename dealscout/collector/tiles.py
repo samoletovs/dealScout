@@ -23,6 +23,7 @@ from bs4 import BeautifulSoup
 from ..models import Product
 from ..spec import looks_like_eu, normalise_size
 from .htmlproduct import _money
+from .priorprice import read_prior_price
 
 # A product tile as storefront themes actually render one. The name, the price and the
 # sizes live in separate elements, so the tile *element* is what binds them: a listing
@@ -235,6 +236,9 @@ def parse_product_tiles(html: str, url: str, category: str) -> list[Product]:
                 source=source,
                 sizes=sizes,
                 sizes_known=sizes_known,
+                # A tile that prints its own 30-day low (Decathlon LV does) is read within
+                # the tile, like every other field here.
+                prior_price=read_prior_price(str(tile), price, [was]),
             )
         )
     return products

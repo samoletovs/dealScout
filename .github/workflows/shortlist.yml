@@ -60,6 +60,8 @@ jobs:
           DEALSCOUT_BOT_ENGINE_TOKEN: ${{ secrets.DEALSCOUT_BOT_ENGINE_TOKEN }}
           DEALSCOUT_DISCOVERY_PATH: price-history/discovery/state.json
           DEALSCOUT_PRICE_HISTORY_DIR: price-history/prices
+          # Read-only here: the hunt records successor sightings, the shortlist words by them.
+          DEALSCOUT_SUCCESSORS_PATH: price-history/successors.json
 
       - name: Save price history
         if: always()

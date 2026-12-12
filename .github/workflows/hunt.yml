@@ -70,6 +70,9 @@ jobs:
           # Point the durable store at the checked-out branch. The legacy flat file under
           # state/ is still read once, so whatever the old cache holds is migrated in.
           DEALSCOUT_PRICE_HISTORY_DIR: price-history/prices
+          # Successor sightings live on the same durable branch, so the shortlist and the
+          # household bot word an older boot the same way. Market facts only, never a size.
+          DEALSCOUT_SUCCESSORS_PATH: price-history/successors.json
 
       - name: Save monitor state
         if: always()

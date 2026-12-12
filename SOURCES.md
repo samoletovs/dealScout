@@ -119,7 +119,7 @@ boot — carries a reference price of **€300**, which is the *adult* RRP for t
 genuine junior RRP is about €130. The same shape appears across its junior range: `Pred Elt
 Predator SG` at €264, `CopaP3Elt SG` at €252, `Predator Elite Juniors` at €260.
 
-Two consequences, and the first is live today:
+Two consequences; the first shaped the ranking until 2026-11-30:
 
 1. **Every discount computed from this source is overstated.** A junior boot at €60 against
    a €300 "was" reports as 80% off; against its real €130 RRP it is 54% off. The judge
@@ -129,7 +129,12 @@ Two consequences, and the first is live today:
    already says the right thing about this — *"the retailer's RRP is its own claim; this is
    the one that can be checked"* — and its observed-price log is the answer here, since a
    claim this shop makes about the past can be replaced by what this tool watched it charge.
-   **Not yet wired to the judge. This is the next piece of work on this source.**
+   **Wired 2026-11-30 (roadmap 0.4):** the hunt no longer ranks on a "was" price, and the
+   emails quote it only as the shop's claim. A markdown counts only against the shop's
+   printed 30-day low or this listing's own logged prices (`dealscout/discount.py`). The
+   `min_reference_price` gate can still reject on a low "was", but a high one no longer
+   clears it alone: without the catalogue's tier, the shop's 30-day low or a price this
+   tool saw at that level, the RRP is flagged as the shop's claim.
 2. **It defeats an inference that otherwise looks obvious.** Both brands' adult Elite ranges
    start at EU 35–36 (measured: 116 adult Nike Elites span EU 35–49, 84 adult adidas Elites
    span EU 36–48), so retailers shelve small sizes of the adult flagship under "Kids" — this
@@ -290,6 +295,29 @@ price. Splitting on `product-item-info` does exactly that on voetbalshop, whose 
 on the element *above* that div and whose size swatch sits *after* it. A wrong price is
 worse than no price, so boundaries come from the parsed tree, never from a regex split.
 
+**Printed 30-day lows (roadmap 1.4).** Wherever a page this tool reads prints the EU prior
+price ("Zemākā cena pēdējo 30 dienu laikā", "Lowest price in the last 30 days", and ten other
+languages), `collector/priorprice.py` keeps it, and the price log stores it. A low counts
+only when it follows this product's own price in the same price block, and only in the
+first price box that prints that price. A related product at the same price further down
+does not lend this product its low when a link to its own page comes before its price, or
+when it is printed outside that block. A struck-through or old-marked amount counts as the
+box's own only when the marked element prints it itself and it is above the price. A line
+of words alone (a VAT note) does not end the block. Three layouts remain blind spots. Two
+can still lend another product's low. One is a same-priced product printed *above* the
+price box. The other is a product printed inside the price block itself, close under this
+product's price, when every amount it prints could be the box's own: this price with no
+link before it, or only struck amounts above this price. The third, a link between two
+printings of the price (a sticky bar above the box, an add-to-cart button before a "Total"
+line), hides the box's low: no reading, never a wrong one.
+Feeds carry no such field in the payloads read today (Shopify `products.json`, sportland's
+GraphQL). So when a find from Pro:Direct, komanda.lv or sportland.lv claims a markdown and
+no low has been read, the hunt reads that find's own page once, within the existing
+confirmation budget (`scrape.max_confirmations`) and after every size and RRP confirmation.
+A find the scout already read from its own page is not fetched again for it.
+Which shops actually print one is not measured yet: this was built offline, and the hunt
+log states it per enriched page ("30-day low …" or "not read").
+
 
 ### When a shop looks like it needs a browser
 
@@ -347,9 +375,11 @@ links therefore yields zero usable merchant leads, even if it contains many prod
    Start with Pro:Direct Ireland and komanda.lv's already-supported Shopify JSON, then
    the existing size readers for 11teamsports, teamsport.lv, voetbalshop.nl and
    futbola-apavi.lv. Preserve polite request budgets and monitor reader failures.
-   Validate the requested size's **own** price and availability together: the current
-   Shopify parser combines a minimum price across variants with an available-size set,
-   so those two facts alone do not prove that the requested size costs that minimum.
+   Validate the requested size's **own** price and availability together. *Done
+   2026-11-30 (roadmap 0.5):* Shopify, schema.org pages with one Offer per size and
+   variant rows that price each size now keep every size's own price beside its own
+   stock, and a hunt reads the wanted size's. A shop that prints one price for the whole
+   listing keeps it, and the email says it is not confirmed for the size.
    Use the catalogue's identity/tier and price history, not a retailer's claimed RRP,
    to avoid fictional discounts. Prioritize confirmed delivered cost to Latvia; an
    unknown shipping charge remains unknown. This builds on shipped readers, not a new

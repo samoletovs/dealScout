@@ -18,6 +18,7 @@ from ..variants import extract_size_stock
 from .htmlproduct import parse_html_product
 from .ldjson import parse_ldjson_links, parse_ldjson_product, parse_ldjson_products
 from .links import parse_html_links
+from .priorprice import read_for
 from .shopify import parse_shopify_products
 from .tiles import parse_product_tiles
 
@@ -57,18 +58,29 @@ async def collect(item: WatchItem, title_hint: str = "") -> Product | None:
     html = await fetch(item.url)
     if html is None:
         return None
-    product = parse_ldjson_product(html, item.url, item.category)
+    return read_product(html, item.url, item.category, title_hint)
+
+
+def read_product(html: str, url: str, category: str, title_hint: str = "") -> Product | None:
+    """The product a fetched page declares, with its printed 30-day low (pure).
+
+    The body of :func:`collect` once the page is in hand, so a caller that has fetched it
+    already (``dealscout.ask``) reads it the same way without a second request.
+    """
+    product = parse_ldjson_product(html, url, category)
     if product is None:
-        product = parse_html_product(html, item.url, item.category)
+        product = parse_html_product(html, url, category)
     if product is None:
-        logger.info("no product found at %s", item.url)
+        logger.info("no product found at %s", url)
         return None
 
     hint = title_hint.strip()
     if hint and product.title.strip() and hint != product.title.strip():
         if product.title.strip().lower() in hint.lower():
             product = replace(product, title=hint)
-    return product
+    # The shop's own 30-day low, read only where it is printed beside this product's price.
+    # The page is read now, so a find with no low is not fetched again to look for one.
+    return replace(product, prior_price=read_for(html, product), from_page=True)
 
 
 def read_listing(html: str, url: str, category: str) -> list[Product]:
@@ -167,7 +179,8 @@ async def enrich(product: Product, delay: float = 1.0) -> Product:
     A listing page almost never says which sizes are left, and that is the single fact
     that decides the purchase. This only ever *adds* knowledge: anything the page does
     not state is left exactly as it was, so enrichment can never turn a known value into
-    a guess.
+    a guess. Where the page prices each size, those prices come with the stock; the
+    caller prices the product for its wanted size (``variants.price_for_sizes``).
     """
     if not product.url or not await robots_allows(product.url):
         return product
@@ -176,22 +189,52 @@ async def enrich(product: Product, delay: float = 1.0) -> Product:
         await asyncio.sleep(delay)
     if html is None:
         return product
+    return enrich_from(product, html)
 
+
+def enrich_from(product: Product, html: str) -> Product:
+    """What a fetched product page adds to ``product``: per-size stock, RRP, 30-day low (pure).
+
+    The body of :func:`enrich` once the page is in hand. It only ever adds knowledge.
+    """
     stock = extract_size_stock(html)
     updates: dict[str, Any] = {}
     if stock.known and not product.sizes_known:
         updates["sizes"] = stock.sizes
         updates["sizes_known"] = True
+        # Per-size prices travel with the stock they were read beside, never on their own:
+        # a size table from one reading and prices from another could disagree.
+        if stock.offers:
+            updates["size_offers"] = stock.offers
     if stock.reference_price and not product.reference_price:
         updates["reference_price"] = stock.reference_price
+    if product.prior_price is None:
+        # A feed (Shopify JSON, GraphQL) never carries the printed 30-day low, so the page is
+        # where it is read. It counts only beside one of this product's own prices, which
+        # the page and the feed both state; `for_price` records which one.
+        page = parse_ldjson_product(html, product.url, product.category) or parse_html_product(
+            html, product.url, product.category
+        )
+        # The size table's prices and RRPs are this product's own amounts as well.
+        prior = read_for(
+            html,
+            product,
+            *([page] if page is not None else []),
+            prices=[offer.price for offer in stock.offers],
+            was=[stock.reference_price, *(offer.reference_price for offer in stock.offers)],
+        )
+        if prior is not None:
+            updates["prior_price"] = prior
     if not updates:
         logger.info("no per-size stock found at %s", product.url)
         return product
+    low = updates.get("prior_price")
     logger.info(
-        "enriched %s: %d size(s) in stock, RRP %s",
+        "enriched %s: %d size(s) in stock, RRP %s, 30-day low %s",
         product.url,
         len(updates.get("sizes", product.sizes)),
         updates.get("reference_price", product.reference_price),
+        low.price if low else "not read",
     )
     return replace(product, **updates)
 

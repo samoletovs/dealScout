@@ -783,3 +783,552 @@ cases:
     expected:
       band: good
       attrs: { tier: junior-flagship, soleplate: FG, silo: copa, generation: "3" }
+
+  # --- one price per size (roadmap 0.5) ----------------------------------------------
+  #
+  # Shopify (Pro:Direct, komanda.lv) and schema.org pages with one Offer per size price
+  # every size separately. The reader used to pair the CHEAPEST variant's price with the
+  # set of sizes in stock, so a boot could read "in stock in your size" at a price that
+  # belonged to an adult EU 44. A size's price is now read together with its own stock.
+
+  - id: boots-cheapest-variant-is-not-our-size
+    note: >-
+      The shop prices this boot per size: €55 for a size nobody asked for, €95 for the
+      wanted one. Read together, the wanted size's own €95 is a good offer — not the
+      must-buy that the listing's €55 made it look like.
+    hunt: boots-junior
+    product:
+      title: "Nike Jr. Mercurial Superfly 10 Elite AG"
+      category: football_boots
+      brand: Nike
+      price: 55                 # the listing's cheapest variant — not our size
+      reference_price: 130
+      currency: EUR
+      url: "https://example.com/nike-superfly-10-elite-ag-jr-per-size"
+      source: prodirectsport.ie
+      sizes: ["@wanted", "@unwanted"]
+      sizes_known: true
+      size_offers:
+        - { size: "@wanted", price: 95, available: true, reference_price: 130 }
+        - { size: "@unwanted", price: 55, available: true, reference_price: 130 }
+    expected:
+      band: good
+      attrs: { tier: junior-flagship, soleplate: AG }
+
+  # --- honest discounts: the shop's "was" price is its claim (roadmap 0.4) ------------
+  #
+  # Bands are absolute and stay so: a cheap boot is a find whether or not anyone marked it
+  # down. What changed is the markdown. It used to be computed from the shop's own "was"
+  # price, so an inflated "was" ranked a boot up and read "-76%" in the email. A markdown
+  # is now measured only against what can be checked: the shop's printed 30-day low (the
+  # EU prior-price rule) and what our own log watched this listing sell for. `discount`
+  # pins the reading (genuine | fake | unverified | none); `observed` is the listing's
+  # history as the log would hold it.
+
+  - id: boots-sportsdirect-inflated-was-is-not-a-markdown
+    note: >-
+      Sports Direct prints the adult boot's RRP as the "was" price of a junior boot
+      (SOURCES.md): "€260" over this €61.20 Predator Elite Juniors. Our own log has watched
+      the listing sit at €61.20 for six weeks, so the "-76%" is not a markdown at all. The
+      boot is still a must-buy — it is cheap, and cheap needs no markdown — but the
+      inflated "was" no longer lifts it in the ranking or the email.
+    hunt: boots-junior
+    product:
+      title: "Predator Elite Juniors Firm Ground Football Boots"
+      category: football_boots
+      brand: adidas
+      price: 61.20
+      reference_price: 260
+      currency: EUR
+      url: "https://example.com/sd-predator-elite-juniors-was-260"
+      source: sportsdirect.lv
+      sizes: ["@wanted"]
+      sizes_known: true
+    observed: { usual: 61.20, days: 42 }
+    expected:
+      band: must-buy
+      discount: fake
+      attrs: { tier: junior-flagship, soleplate: FG }
+
+  - id: boots-was-price-with-no-reduction-behind-it
+    note: >-
+      The same claim caught by the shop's own words. A shop announcing a reduction must
+      print its lowest price of the 30 days before it; here that equals today's price, so
+      there is no reduction at all (CJEU Aldi Süd, C-330/23), whatever the "was" says. No
+      reader captures this figure yet (roadmap 1.4); the case pins what the judge does
+      once one does.
+    hunt: boots-junior
+    product:
+      title: "Unisex Kids CopaP3Elt Firm Ground Football Boots"
+      category: football_boots
+      brand: adidas
+      price: 70.20
+      reference_price: 250
+      prior_price: { price: 70.20, label: "Zemākā cena pēdējo 30 dienu laikā" }
+      currency: EUR
+      url: "https://example.com/sd-copa-pure-3-elite-no-reduction"
+      source: sportsdirect.lv
+      sizes: ["@wanted"]
+      sizes_known: true
+    expected:
+      band: good
+      discount: fake
+
+  - id: boots-genuine-cut-below-the-shop-s-own-30-day-low
+    note: >-
+      A real reduction, stated the lawful way: the shop's lowest price of the last 30 days
+      was €90 and the boot now costs €65 — 28% off — with a "was" price that matches it.
+    hunt: boots-junior
+    product:
+      title: "adidas Kids Copa Pure III Elite FG/MG"
+      category: football_boots
+      brand: adidas
+      price: 65
+      reference_price: 90
+      prior_price: { price: 90, label: "Lowest price in the last 30 days" }
+      currency: EUR
+      url: "https://example.com/adidas-copa-pure-3-elite-kids-genuine"
+      source: prodirectsport.ie
+      sizes: ["@wanted"]
+      sizes_known: true
+    expected:
+      band: must-buy
+      discount: genuine
+
+  - id: boots-markdown-our-log-confirms-with-no-was-price
+    note: >-
+      The authorised dealer prints no "was" price at all, so a judge that read only the
+      shop's claim could never see this markdown. Our log watched the listing at €130 for
+      two months; at €95 it is a genuine 27% markdown, and it now counts in the ranking.
+    hunt: boots-junior
+    product:
+      title: "adidas Kids Predator Elite FG"
+      category: football_boots
+      brand: adidas
+      price: 95
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/komanda-predator-elite-kids-markdown"
+      source: komanda.lv
+      sizes: ["@wanted"]
+      sizes_known: true
+    observed: { usual: 130, days: 60 }
+    expected:
+      band: good
+      discount: genuine
+
+  # --- names that only look like an audience (found by S6a's journal, 2026-11-30) ----------
+  # Every one of these bands the same whether the boot is read as adult or junior, so only
+  # the pinned attributes can tell a right answer from a lucky one.
+
+  - id: boots-vini-jr-is-a-name-not-an-audience
+    note: >-
+      "Vini Jr" is Vinícius Júnior's signature line, not a junior boot. The "Jr" made this
+      adult €280 Elite a junior flagship, and the log's junior Vapor 17 Elite FG identity
+      held nothing but adult Vini Jr boots. At €95 it is a real find, as the adult boot.
+    hunt: boots-junior
+    product:
+      title: "Nike Air Zoom Mercurial Vapor XVII Elite x Vini Jr Firm Ground"
+      category: football_boots
+      brand: Nike
+      price: 95
+      reference_price: 280
+      currency: EUR
+      url: "https://example.com/nike-vapor-17-elite-vini-jr-fg"
+      source: prodirectsport.ie
+      sizes: ["@wanted"]
+      sizes_known: true
+    expected:
+      band: good
+      attrs: { tier: adult-flagship, soleplate: FG, silo: mercurial vapor }
+
+  - id: boots-kids-of-immigrants-is-a-collaboration-not-an-audience
+    note: >-
+      Kids of Immigrants is a Nike collaboration. "Kids" in its name made an adult Tiempo
+      Elite a junior flagship.
+    hunt: boots-junior
+    product:
+      title: "Nike Tiempo Maestro x Kids of Immigrants Elite FG"
+      category: football_boots
+      brand: Nike
+      price: 98
+      reference_price: 250
+      currency: EUR
+      url: "https://example.com/nike-tiempo-maestro-kids-of-immigrants-elite-fg"
+      source: futbolemotion.com
+      sizes: ["@wanted"]
+      sizes_known: true
+    expected:
+      band: good
+      attrs: { tier: adult-flagship, soleplate: FG }
+
+  - id: boots-a-junior-vini-jr-boot-stays-junior
+    note: >-
+      The same signature line made for children keeps its own "Jr." and stays junior. It is
+      a takedown, so this hunt rejects it either way; the pin keeps its audience honest in
+      the price log.
+    hunt: boots-junior
+    product:
+      title: "Nike Jr. Mercurial Vapor 16 Academy x Vini Jr. FG/MG"
+      category: football_boots
+      brand: Nike
+      price: 45
+      reference_price: 70
+      currency: EUR
+      url: "https://example.com/nike-jr-vapor-16-academy-vini-jr"
+      source: futbolemotion.com
+      sizes: ["@wanted"]
+      sizes_known: true
+    expected:
+      band: reject
+      attrs: { tier: takedown, fit: junior }
+
+  # --- buy, wait or watch (roadmap 2.4) ----------------------------------------------------
+  #
+  # The band says whether a price is a deal for this household; these pin WHEN to buy it.
+  # Each case states the market around it in `market:`: the day, the rungs of the boot's own
+  # price ladder (and its ladder once superseded), a seen successor, sale windows in
+  # data/market/calendar.yaml's own shape, a deadline, and the country the shop ships from.
+  # `expected.recommendation` pins the action and the codes of exactly the reasons that
+  # decided it, in order (codes from dealscout.recommend.ORDER). The rungs are realistic values chosen for the case;
+  # the live ladders are built from the price log. One case per branch of the rules.
+  #
+  # Sizes: a shop listing a single size has one size left, which the recommender counts as
+  # scarce. These cases list a fuller grid unless scarcity is their subject.
+
+  - id: rec-cant-miss-before-black-friday-is-a-buy
+    note: >-
+      Roadmap §3.1: on Black Friday 2026, 68% of 556 boots were already at their earlier
+      low. A junior Predator at the can't-miss rung two weeks before Black Friday is bought,
+      not held for it, and the lesson is cited.
+    hunt: boots-junior
+    product:
+      title: "adidas Kids Predator Elite FG"
+      category: football_boots
+      brand: adidas
+      price: 58
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/rec-predator-elite-kids-58"
+      source: prodirectsport.ie
+      sizes: ["@wanted", "36", "36.67", "38", "38.67", "39.33"]
+      sizes_known: true
+    market:
+      today: 2027-11-12
+      country: CZ
+      ladder: { p10: 60, p25: 75, p50: 90, observations: 529, days: 94 }
+      calendar:
+        - id: black-friday
+          name: "Black Friday"
+          market: EU
+          categories: [all]
+          when: { rule: black-friday, days: 1 }
+          depth: { pct: [8, 25.5], says: "average saving 8–25.5% (DE, SE, NO)" }
+          evidence: V
+          source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#4-when-prices-are-actually-lowest
+          last_verified: 2026-11-29
+    expected:
+      band: must-buy
+      recommendation: { action: buy, reasons: [ladder, black-friday] }
+
+  - id: rec-good-rung-with-the-size-nearly-gone-is-a-buy
+    note: >-
+      Roadmap §3.1: local listed prices did not move, so a scarce wanted size is the risk of
+      waiting. Two of six sizes are left, the wanted one among them, at the good rung.
+    hunt: boots-junior
+    product:
+      title: "Nike Jr. Mercurial Superfly 10 Elite FG"
+      category: football_boots
+      brand: Nike
+      price: 80
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/rec-superfly-10-elite-jr-80"
+      source: unisportstore.com
+      sizes: ["@wanted", "38"]
+      sizes_known: true
+      size_offers:
+        - { size: "@wanted", price: 80, available: true }
+        - { size: "38", price: 80, available: true }
+        - { size: "36", price: 80, available: false }
+        - { size: "36.5", price: 80, available: false }
+        - { size: "38.5", price: 80, available: false }
+        - { size: "39", price: 80, available: false }
+    market:
+      today: 2026-12-10
+      country: DK
+      ladder: { p10: 70, p25: 85, p50: 105, observations: 412, days: 92 }
+    expected:
+      band: good
+      recommendation: { action: buy, reasons: [ladder, stock] }
+
+  - id: rec-a-seen-successor-means-waiting-for-the-clearance
+    note: >-
+      The boots chapter: a superseded generation's median sat 36–60% below the current
+      one's. Predator 27 has reached a shop, and €90 is good for a current junior Predator
+      but above everything the superseded ladder holds, so wait for Predator 26 to clear.
+    hunt: boots-junior
+    product:
+      title: "adidas Kids Predator 26 Elite FG"
+      category: football_boots
+      brand: adidas
+      price: 90
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/rec-predator-26-elite-kids-90"
+      source: prodirectsport.ie
+      sizes: ["@wanted", "36", "36.67", "38", "38.67", "39.33"]
+      sizes_known: true
+    market:
+      today: 2026-12-10
+      country: CZ
+      ladder: { p10: 85, p25: 100, p50: 120, observations: 180, days: 60 }
+      superseded: { p10: 45, p25: 60, p50: 75, observations: 140, days: 92 }
+      successor: { name: "Predator 27", replaces: "Predator 26", seen: 2026-12-03 }
+    expected:
+      band: good
+      recommendation: { action: wait, reasons: [successor, superseded] }
+
+  - id: rec-already-at-the-superseded-price-is-a-buy
+    note: >-
+      The same boot after the successor arrived, already at the superseded good rung: the
+      clearance has nothing more to offer.
+    hunt: boots-junior
+    product:
+      title: "adidas Kids Predator 26 Elite FG"
+      category: football_boots
+      brand: adidas
+      price: 58
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/rec-predator-26-elite-kids-58"
+      source: prodirectsport.ie
+      sizes: ["@wanted", "36", "36.67", "38", "38.67", "39.33"]
+      sizes_known: true
+    market:
+      today: 2026-12-10
+      country: CZ
+      ladder: { p10: 85, p25: 100, p50: 120, observations: 180, days: 60 }
+      superseded: { p10: 45, p25: 60, p50: 75, observations: 140, days: 92 }
+      successor: { name: "Predator 27", replaces: "Predator 26", seen: 2026-12-03 }
+    expected:
+      band: must-buy
+      recommendation: { action: buy, reasons: [superseded] }
+
+  - id: rec-a-deadline-overrides-the-clearance-wait
+    note: >-
+      The successor case, needed for Christmas: a clearance with no date cannot be waited
+      for by then. The deadline only takes the wait away; the good rung is what makes it a
+      buy (a dear price would be watched).
+    hunt: boots-junior
+    product:
+      title: "adidas Kids Predator 26 Elite FG"
+      category: football_boots
+      brand: adidas
+      price: 90
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/rec-predator-26-elite-kids-90-christmas"
+      source: prodirectsport.ie
+      sizes: ["@wanted", "36", "36.67", "38", "38.67", "39.33"]
+      sizes_known: true
+    market:
+      today: 2026-12-10
+      country: CZ
+      deadline: 2026-12-24
+      ladder: { p10: 85, p25: 100, p50: 120, observations: 180, days: 60 }
+      superseded: { p10: 45, p25: 60, p50: 75, observations: 140, days: 92 }
+      successor: { name: "Predator 27", replaces: "Predator 26", seen: 2026-12-03 }
+    expected:
+      band: good
+      recommendation: { action: buy, reasons: [deadline, ladder] }
+
+  - id: rec-a-dated-sale-ahead-is-waited-for
+    note: >-
+      Above the usual price at a Spanish shop, four weeks before the winter rebajas, whose
+      usual ladder (−20…50%) can bring it to the good rung.
+    hunt: boots-junior
+    product:
+      title: "adidas Kids F50 Elite FG"
+      category: football_boots
+      brand: adidas
+      price: 95
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/rec-f50-elite-kids-95-es"
+      source: futbolemotion.com
+      sizes: ["@wanted", "36", "36.67", "38", "38.67", "39.33"]
+      sizes_known: true
+    market:
+      today: 2026-12-10
+      country: ES
+      ladder: { p10: 60, p25: 75, p50: 90, observations: 529, days: 94 }
+      calendar: &rebajas
+        - id: es-rebajas-winter
+          name: "Spain: winter rebajas"
+          market: ES
+          categories: [all]
+          when: { annual: { start: "01-07", end: "02-28" } }
+          label: "from about 7 Jan"
+          depth: { pct: [20, 50], says: "usual ladder: −20…30% first, −40…50% later" }
+          evidence: V
+          source: https://github.com/samoletovs/dealScout/blob/main/docs/market/01-how-retail-works.md#3-the-markdown-calendar
+          last_verified: 2026-11-29
+    expected:
+      band: good
+      recommendation: { action: wait, reasons: [ladder, next-sale] }
+
+  - id: rec-nothing-dated-ahead-is-watched
+    note: >-
+      The same boot at the same price from a shop the rebajas do not reach: nothing dated
+      to wait for, so watch with an alert at the good rung.
+    hunt: boots-junior
+    product:
+      title: "adidas Kids F50 Elite FG"
+      category: football_boots
+      brand: adidas
+      price: 95
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/rec-f50-elite-kids-95-ie"
+      source: prodirectsport.ie
+      sizes: ["@wanted", "36", "36.67", "38", "38.67", "39.33"]
+      sizes_known: true
+    market:
+      today: 2026-12-10
+      country: CZ
+      ladder: { p10: 60, p25: 75, p50: 90, observations: 529, days: 94 }
+      calendar: *rebajas
+    expected:
+      band: good
+      recommendation: { action: watch, reasons: [ladder, next-sale] }
+
+  - id: rec-a-held-local-price-is-watched-not-waited-for
+    note: >-
+      Roadmap §3.1: local listed prices did not move, even on Black Friday. komanda.lv has
+      shown €95 and nothing else for two months, so the summer clearance ahead is not waited
+      for at this shop.
+    hunt: boots-junior
+    product:
+      title: "adidas Kids Predator Elite FG"
+      category: football_boots
+      brand: adidas
+      price: 95
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/rec-komanda-predator-elite-kids-held"
+      source: komanda.lv
+      sizes: ["@wanted", "36", "36.67", "38", "38.67", "39.33"]
+      sizes_known: true
+    observed: { usual: 95, days: 60, held: true }
+    market:
+      today: 2027-06-15
+      country: LV
+      ladder: { p10: 60, p25: 75, p50: 90, observations: 529, days: 94 }
+      calendar:
+        - id: boots-summer-clearance-2027
+          name: "Boots: summer clearance, the main can't-miss window"
+          market: EU
+          categories: [football_boots]
+          when: { dates: [{ start: 2027-07-01, end: 2027-09-30 }] }
+          label: "Jul – Sep"
+          depth: { pct: [55, 65], says: "can't-miss rung: −55…65%, superseded only" }
+          evidence: Own
+          source: https://github.com/samoletovs/dealScout/blob/main/docs/market/03-football-boots.md#5-when-to-buy--boot-calendar-dec-2026--nov-2027
+          last_verified: 2026-11-29
+    expected:
+      band: good
+      recommendation: { action: watch, reasons: [ladder, held-price] }
+
+  - id: rec-a-sold-out-size-is-watched
+    note: >-
+      Whatever the price, a boot the shop states is sold out in the wanted size is watched,
+      not bought; the hunt rejects it for the same reason.
+    hunt: boots-junior
+    product:
+      title: "Nike Jr. Mercurial Vapor 16 Elite AG"
+      category: football_boots
+      brand: Nike
+      price: 60
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/rec-vapor-16-elite-jr-sold-out"
+      source: unisportstore.com
+      sizes: ["@unwanted"]
+      sizes_known: true
+    market:
+      today: 2026-12-10
+      country: DK
+    expected:
+      band: reject
+      recommendation: { action: watch, reasons: [stock] }
+
+  - id: rec-over-the-household-ceiling-is-watched
+    note: >-
+      €120 is the good rung of the adult superseded market, and still over this household's
+      €100 ceiling: the budget decides, and the alert sits at the ceiling.
+    hunt: boots-junior
+    product:
+      title: "Nike Mercurial Superfly 10 Elite FG"
+      category: football_boots
+      brand: Nike
+      price: 120
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/rec-superfly-10-elite-120"
+      source: unisportstore.com
+      sizes: ["@wanted", "38", "38.5", "39", "40", "40.5"]
+      sizes_known: true
+    market:
+      today: 2026-12-10
+      country: DK
+      ladder: { p10: 90, p25: 125, p50: 145, observations: 1581, days: 94 }
+    expected:
+      band: reject
+      recommendation: { action: watch, reasons: [budget, ladder] }
+
+  - id: rec-with-no-ladder-the-must-buy-price-decides
+    note: >-
+      No ladder for its class yet: the household's own must-buy price is the evidence, and
+      the ladder's reason says "not enough data".
+    hunt: boots-junior
+    product:
+      title: "Nike Jr. Mercurial Vapor 16 Elite AG"
+      category: football_boots
+      brand: Nike
+      price: 65
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/rec-vapor-16-elite-jr-65"
+      source: unisportstore.com
+      sizes: ["@wanted", "36", "36.5", "38", "38.5", "39"]
+      sizes_known: true
+    market:
+      today: 2026-12-10
+      country: DK
+    expected:
+      band: must-buy
+      recommendation: { action: buy, reasons: [budget] }
+
+  - id: rec-with-no-ladder-a-good-offer-is-watched
+    note: >-
+      No ladder, a good offer by the household's bands but above its must-buy price, a full
+      size run and nothing dated ahead: watch, with the alert at the must-buy price.
+    hunt: boots-junior
+    product:
+      title: "Nike Jr. Mercurial Vapor 16 Elite AG"
+      category: football_boots
+      brand: Nike
+      price: 90
+      reference_price: null
+      currency: EUR
+      url: "https://example.com/rec-vapor-16-elite-jr-90"
+      source: unisportstore.com
+      sizes: ["@wanted", "36", "36.5", "38", "38.5", "39"]
+      sizes_known: true
+    market:
+      today: 2026-12-10
+      country: DK
+    expected:
+      band: good
+      recommendation: { action: watch, reasons: [budget, next-sale] }

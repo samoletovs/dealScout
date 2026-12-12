@@ -25,6 +25,7 @@ from dealscout.collector import (
     title_from_slug,
 )
 from dealscout.models import Product, WatchItem
+from dealscout.variants import price_for_sizes
 
 
 async def _always_allowed(url, agent="*"):
@@ -218,6 +219,64 @@ def test_enrich_should_return_the_product_untouched_when_the_page_is_silent(monk
     monkeypatch.setattr("dealscout.collector.fetch", _serves("<html>nothing</html>"))
     product = _boot()
     assert asyncio.run(enrich(product, delay=0)) == product
+
+
+_PRICED_STOCK_PAGE = (
+    '<html><body><script>var d = "{'
+    '\\"stock\\":[{\\"name\\":\\"EU 37\\",\\"availability\\":\\"in stock\\",\\"price\\":\\"89.95\\"},'
+    '{\\"name\\":\\"EU 44\\",\\"availability\\":\\"in stock\\",\\"price\\":\\"44.95\\"}]'
+    '}";</script></body></html>'
+)
+
+
+def test_enrich_should_bring_each_size_price_with_the_stock_it_was_read_beside(monkeypatch):
+    # The listing said €44.95; the product page says that is the EU 44, and EU 37 is €89.95.
+    monkeypatch.setattr("dealscout.collector.robots_allows", _always_allowed)
+    monkeypatch.setattr("dealscout.collector.fetch", _serves(_PRICED_STOCK_PAGE))
+
+    enriched = asyncio.run(enrich(_boot(), delay=0))
+
+    assert price_for_sizes(enriched, ["37"]).price == 89.95
+
+
+# --- one Offer per size: each size keeps its own price (roadmap 0.5) ---
+
+_SIZED_GROUP = """
+<html><head><script type="application/ld+json">
+{"@context":"https://schema.org","@type":"ProductGroup","name":"adidas Predator Elite FG",
+ "brand":{"@type":"Brand","name":"adidas"},
+ "hasVariant":[
+  {"@type":"Product","name":"adidas Predator Elite FG - 37 1/3",
+   "offers":{"@type":"Offer","price":"95.00","priceCurrency":"EUR",
+             "availability":"https://schema.org/InStock"}},
+  {"@type":"Product","name":"adidas Predator Elite FG - 44",
+   "offers":{"@type":"Offer","price":"55.00","priceCurrency":"EUR",
+             "availability":"https://schema.org/InStock"}}]}
+</script></head><body></body></html>
+"""
+
+
+def test_should_keep_each_ld_json_size_offer_beside_its_own_stock():
+    product = parse_ldjson_product(_SIZED_GROUP, "https://shop.eu/p", "football_boots")
+
+    assert product.price == 55.0  # still the listing's cheapest until a hunt asks for a size
+    assert price_for_sizes(product, ["37.33"]).price == 95.0
+
+
+def test_should_price_each_shopware_size_block_as_that_size():
+    # 11teamsports emits one whole Product block per size; each block's price is its size's.
+    def block(size: str, price: str) -> str:
+        return (
+            '<script type="application/ld+json">{"@type":"Product","name":"Nike Phantom 6 Elite FG",'
+            f'"url":"https://11teamsports.com/p","size":"{size}","offers":{{"@type":"Offer",'
+            f'"price":"{price}","availability":"https://schema.org/InStock"}}}}</script>'
+        )
+
+    page = block("44", "120.00") + block("37.5", "150.00")
+    [product] = parse_ldjson_products(page, "https://11teamsports.com/p", "football_boots")
+
+    assert product.sizes == frozenset({"44", "37.5"})
+    assert price_for_sizes(product, ["37.5"]).price == 150.0
 
 
 def test_enrich_should_not_fetch_a_page_robots_txt_disallows(monkeypatch):

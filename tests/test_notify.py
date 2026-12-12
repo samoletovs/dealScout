@@ -5,17 +5,24 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import replace
+from datetime import date
 
 import dealscout.notify as notify
-from dealscout.models import Hunt, Product, Verdict
+from dealscout import channels
+from dealscout.marketdata import Overdue
+from dealscout.models import Hunt, Product, SizeOffer, Verdict
 from dealscout.notify import (
     feedback_base_url,
     markdown_to_html,
+    render_hunt_report,
     render_report,
     render_shortlist,
     tier_legend,
     year_legend,
 )
+from dealscout.monitor import canonical_url
+from dealscout.pricehistory import PriceMemory
+from dealscout.recommend import BUY, Reason, Recommendation
 from dealscout.shortlist import Delivery, SourceCoverage
 
 
@@ -74,11 +81,12 @@ def test_render_report_links_title_and_omits_raw_url():
     assert "\n- https://shop.example.com/boss" not in body
 
 
-def test_render_report_shows_discount_when_reference_price_present():
+def test_render_report_quotes_the_was_price_as_the_shop_s_claim():
     body = render_report([_signal(url="https://shop.example.com/boss")])
 
-    # _signal has reference_price 150 and price 45 -> 70% off
-    assert "was €150 (-70%)" in body
+    # _signal has reference_price 150 and price 45: the shop's claim, not our "-70%"
+    assert "shop says “was €150”" in body
+    assert "70%" not in body
 
 
 def test_render_report_groups_by_store_most_first():
@@ -230,6 +238,51 @@ def test_render_shortlist_omits_the_breakdown_when_there_is_no_coverage():
     body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE)
 
     assert "Where these came from" not in body
+
+
+def test_a_listing_price_beside_a_confirmed_size_is_not_passed_off_as_that_size_price():
+    # Most shops print one price per page. It is kept, but "EU 37 in stock · €62" must not
+    # read as "EU 37 costs €62" unless the shop priced EU 37 itself.
+    listing = _boot("A Elite", 62.0, "komanda.lv")
+    sized = replace(
+        _boot("B Elite", 70.0, "prodirectsport.ie"),
+        size_offers=(SizeOffer("37", 70.0, True),),
+        priced_size="37",
+    )
+
+    body = render_shortlist(SHORTLIST_HUNT, [listing, sized], [], SHORTLIST_TABLE)
+    rows = body.split("\n- ")  # one block per row, its indented facts included
+
+    assert "price not confirmed for this size" in next(r for r in rows if "A Elite" in r)
+    assert "not confirmed" not in next(r for r in rows if "B Elite" in r)
+
+
+def test_the_hunt_report_names_the_size_a_listing_price_is_not_confirmed_for():
+    listing = _boot("A Elite", 62.0, "komanda.lv")
+    results = [(listing, Verdict(True, 50.0, (), "must-buy"), None)]
+
+    body = render_hunt_report(SHORTLIST_HUNT, results)
+
+    assert "price not confirmed for EU 37" in body
+
+
+def _seen(usual: float) -> PriceMemory:
+    listing = PriceMemory(observations=60, span_days=30.0, enough_history=True, median=usual)
+    return PriceMemory(observations=60, span_days=30.0, enough_history=False, listing=listing)
+
+
+def test_a_row_states_the_markdown_our_log_shows_and_calls_an_inflated_was_a_claim():
+    inflated = replace(_boot("A Elite", 65.0, "komanda.lv"), reference_price=300.0)
+    genuine = replace(_boot("B Elite", 65.0, "prodirectsport.ie"), reference_price=130.0)
+    memory = {inflated.url: _seen(65.0), genuine.url: _seen(100.0)}
+
+    body = render_shortlist(SHORTLIST_HUNT, [inflated, genuine], [], SHORTLIST_TABLE, memory=memory)
+    rows = body.split("\n- ")
+    inflated_row = next(r for r in rows if "A Elite" in r)
+
+    assert "shop says “was €300” — not a real markdown" in inflated_row
+    assert "%" not in inflated_row  # nothing is computed from the claim
+    assert "**−35% vs its usual €100 here (30 days)**" in next(r for r in rows if "B Elite" in r)
 
 
 def test_short_note_should_leave_a_normal_note_alone():
@@ -555,3 +608,141 @@ def test_html_keeps_the_honest_caveats_and_coverage_warnings():
 
     assert "Nothing at all from futbola-apavi.lv" in html
     assert "not per-size stock" in html  # the size-not-published honesty survives
+
+
+# --- delivered price from outside the EU, and the market calendar (roadmap 1.1, 1.2) ----
+
+DEC_1 = date(2026, 12, 1)  # inside the €3-duty and €2-fee period
+
+
+def _uk_source(monkeypatch, route: str = "ioss") -> dict:
+    """Map uk.example to the channel map's UK webshop and return a table that ships it."""
+    uk = replace(channels.load().get("uk-webshop"), hosts=("uk.example",), import_route=route)
+    real = channels.for_host
+    monkeypatch.setattr(channels, "for_host", lambda host: uk if host == "uk.example" else real(host))
+    return {**SHORTLIST_TABLE, "uk.example": Delivery(label="UK shop", shipping=15.0)}
+
+
+def test_a_uk_find_shows_its_delivered_price_and_the_customs_rules_once(monkeypatch):
+    table = _uk_source(monkeypatch)
+    boots = [_boot("A Elite", 100.0, "uk.example"), _boot("B Elite", 100.0, "uk.example")]
+
+    body = render_shortlist(SHORTLIST_HUNT, boots, [], table, today=DEC_1)
+
+    assert "— ≈€125 + clearance fee**" in body
+    assert "€83 + €15 delivery + €3 duty + €2 EU fee + €22 VAT" in body
+    assert body.count("🛃 Delivered prices from outside the EU") == 1
+    assert "sent via IOSS, 1 Jul 2026 – 1 Jul 2028" in body
+    assert "21% Latvian VAT on goods + delivery + duty + fee" in body
+
+
+def test_a_find_whose_import_route_is_unknown_says_unknown(monkeypatch):
+    table = _uk_source(monkeypatch, route="unknown")
+
+    body = render_shortlist(SHORTLIST_HUNT, [_boot("A Elite", 100.0, "uk.example")], [], table, today=DEC_1)
+
+    assert "— delivered price unknown**" in body
+    assert "import route not stated" in body
+    assert "≈€" not in body
+    assert "delivered price is unknown come after every row with one" in body
+
+
+def test_a_shortlist_with_every_delivered_price_known_does_not_explain_unknown_ones(monkeypatch):
+    table = _uk_source(monkeypatch)
+
+    body = render_shortlist(SHORTLIST_HUNT, [_boot("A Elite", 100.0, "uk.example")], [], table, today=DEC_1)
+
+    assert "delivered price is unknown" not in body
+
+
+def test_the_coverage_table_says_unknown_for_a_shop_without_a_delivered_price():
+    # source_coverage leaves `cheapest` empty when every row of a shop has an unknown
+    # delivered price; the floor those rows sort on is not that shop's cheapest price.
+    coverage = [SourceCoverage("uk.example", "UK shop", count=1, cheapest=None, found=1)]
+
+    body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE, coverage=coverage)
+
+    assert "| UK shop | 1 | unknown | 1 |" in body
+
+
+def test_an_eu_shortlist_carries_no_customs_note():
+    body = render_shortlist(SHORTLIST_HUNT, [_boot("A Elite", 40.0, "prodirectsport.ie")], [], SHORTLIST_TABLE)
+
+    assert "🛃" not in body
+    assert "— €47**" in body
+
+
+def test_the_market_calendar_block_is_printed_when_given():
+    block = "### 📅 Next 6 weeks in the market\n\n- **6 Jan – 2 Feb** · France: winter soldes · [source](https://example.com)"
+
+    body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE, market=block)
+
+    assert block in body
+
+
+def test_market_data_due_for_re_verification_is_said_in_the_shortlist():
+    due = [Overdue("data/market/channels.yaml", date(2026, 8, 27), 11)]
+
+    body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE, market_due=due)
+
+    assert (
+        "Market data due for re-verification: data/market/channels.yaml, "
+        "last verified 2026-08-27 (11 entries)"
+    ) in body
+
+
+def test_a_shortlist_on_current_market_data_carries_no_re_verification_warning():
+    body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE, market_due=[])
+
+    assert "re-verification" not in body
+
+
+# --- the buy / wait / watch verdict on each row (roadmap 2.4) -------------------------------
+
+
+def _advice() -> Recommendation:
+    return Recommendation(
+        BUY,
+        (
+            Reason("ladder", "good rung (p25 of 2,240 daily prices over 92 days)", "medium"),
+            Reason("stock", "only 2 of 9 sizes left, yours among them", "high"),
+            Reason("next-sale", "no sale with a recorded depth ahead", "none"),
+        ),
+        decided_by=2,
+    )
+
+
+def test_a_shortlist_row_should_carry_its_verdict_right_under_its_price():
+    boot = _boot("adidas Predator Elite FG", 95.0, "prodirectsport.ie")
+
+    body = render_shortlist(
+        SHORTLIST_HUNT, [boot], [], SHORTLIST_TABLE, advice={canonical_url(boot.url): _advice()}
+    )
+
+    lines = body.splitlines()
+    head = next(i for i, line in enumerate(lines) if line.startswith("- **1."))
+    verdict = (
+        "  - 🧭 **Buy now**: good rung (p25 of 2,240 daily prices over 92 days); "
+        "only 2 of 9 sizes left, yours among them"
+    )
+    assert lines[head + 1] == verdict
+    assert len(verdict) <= 160
+    assert body.count(notify.ADVICE_LEGEND) == 1
+
+
+def test_a_hunt_row_should_carry_its_verdict_under_the_deal():
+    boot = _boot("adidas Predator Elite FG", 95.0, "prodirectsport.ie")
+    row = (boot, Verdict(True, 40.0, ("cheap",), "good"), None)
+
+    body = render_hunt_report(SHORTLIST_HUNT, [row], advice={canonical_url(boot.url): _advice()})
+
+    assert "\n  - 🧭 **Buy now**: good rung (p25 of 2,240 daily prices over 92 days); only 2" in body
+    assert notify.ADVICE_LEGEND in body
+
+
+def test_without_advice_a_row_carries_no_verdict_and_no_legend():
+    boot = _boot("adidas Predator Elite FG", 95.0, "prodirectsport.ie")
+
+    body = render_shortlist(SHORTLIST_HUNT, [boot], [], SHORTLIST_TABLE)
+
+    assert "🧭" not in body

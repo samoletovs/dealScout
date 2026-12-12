@@ -104,14 +104,15 @@ def test_shortlist_should_quote_only_the_history_it_actually_holds():
 
 
 def test_shortlist_should_keep_the_retailer_claim_and_the_measured_one_side_by_side():
-    # The invariant, not the wording: the retailer's own discount claim and the sentence
-    # that says whether it means anything sit together on one line, the discount first.
-    # Pinning the exact phrasing here made this test break on a pure rewording once already.
+    # The invariant, not the wording: the sentence that can be checked and the retailer's own
+    # claim sit together on one line, the checked one first — and no discount is computed
+    # from the claim. Pinning the exact phrasing made this test break on a rewording once.
     body = _shortlist(85.0, _memory([120.0, 110.0, 95.0, 85.0], 85.0))
 
-    line = next(ln for ln in body.splitlines() if "−61%" in ln or "-61%" in ln)
+    line = next(ln for ln in body.splitlines() if "€220" in ln)
     assert "cheapest seen in 30 days" in line
-    assert line.index("61%") < line.index("cheapest")
+    assert line.index("cheapest") < line.index("€220")
+    assert "61%" not in body
 
 
 def test_shortlist_should_read_memory_through_the_tracking_stripped_url():

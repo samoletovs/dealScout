@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from enum import Enum
 
 
@@ -25,13 +26,71 @@ class WatchItem:
 
 
 @dataclass(frozen=True)
+class SizeOffer:
+    """One size's own offer: its price and its stock, read off the same variant.
+
+    A shop that prices every size separately (Shopify variants, one schema.org Offer per
+    size) can charge €55 for an adult EU 44 and €95 for the junior EU 37.5 of the same boot.
+    Pairing the cheapest of those prices with "EU 37.5 in stock" invents an offer the shop
+    never made, so a size's price is only ever read together with that size's stock.
+    """
+
+    size: str  # normalised EU size, e.g. "37.5"
+    price: float
+    available: bool
+    reference_price: float | None = None  # this size's own "was" price — the shop's claim
+
+
+# The only prior-price benchmark that is the legal one: the lowest price the shop applied in
+# the 30 days before a reduction (Omnibus Art. 6a; Latvia allows 7 days for goods on sale
+# for less than 30). Zalando's "median price" and COS's "lowest historical price" are other
+# benchmarks and must be recorded as such, never as this one.
+LOWEST_PRIOR = "lowest-prior"
+
+
+@dataclass(frozen=True)
+class PriorPrice:
+    """A price the shop itself prints as its earlier price, e.g. "lowest in the last 30 days".
+
+    Filled by ``collector.priorprice`` from the page's own words. Only a label that
+    explicitly states the prior-price window may set ``benchmark=LOWEST_PRIOR``; ``label``
+    keeps the shop's own wording as the evidence behind the number.
+
+    ``for_price`` is the price the shop printed it beside. A low speaks about that price
+    only: once a product is priced for one size, and that size costs something else, the
+    shop has said nothing about it (``applies_to``). None means the reader could not tell,
+    and the low is taken to describe the product's price, as before.
+    """
+
+    price: float
+    benchmark: str = LOWEST_PRIOR
+    days: int = 30
+    label: str = ""
+    for_price: float | None = None
+
+    @property
+    def is_legal_low(self) -> bool:
+        """True when this is the shop's legal prior price (L), not some other benchmark."""
+        return self.benchmark == LOWEST_PRIOR and 0 < self.days <= 30
+
+    def applies_to(self, price: float) -> bool:
+        """Whether this was printed for ``price`` — the like-with-like rule for a low."""
+        return self.for_price is None or abs(self.for_price - price) < 0.005
+
+
+@dataclass(frozen=True)
 class Product:
     """A snapshot of a product as seen on a page or feed."""
 
     title: str
     category: str
+    # What the listing costs. Once priced for a hunt this is the wanted size's own price
+    # (`priced_size` names the size); otherwise it is the listing's price, which for a shop
+    # that prices sizes separately is its cheapest size — and may belong to any of them.
     price: float
-    reference_price: float | None  # normal/RRP, for discount calculation
+    # The shop's struck-through "was" price. It is the shop's claim about itself: shown as
+    # such, never ranked on (see dealscout.discount for the prices that are).
+    reference_price: float | None
     currency: str
     url: str
     materials: dict[str, float] = field(default_factory=dict)  # e.g. {"wool": 1.0}
@@ -53,6 +112,15 @@ class Product:
     # cache-buster), so a stored link is only trustworthy relative to when it was last seen.
     images: tuple[str, ...] = ()
     image_seen_at: str = ""  # ISO-8601 UTC, e.g. "2026-08-28T14:03:11Z"; "" = never captured
+    # Every size the shop priced individually, with that size's own stock. Empty when the
+    # shop states one price for the whole listing (most rendered pages): that price is then
+    # kept, but it is never presented as a particular size's price.
+    size_offers: tuple[SizeOffer, ...] = ()
+    priced_size: str = ""  # the size `price` belongs to; "" = the listing's price
+    prior_price: PriorPrice | None = None  # the shop's printed prior price, as it printed it
+    # Read from its own product page (collector.collect), where the printed 30-day low was
+    # looked for too. A feed or listing-tile find has not had its page read.
+    from_page: bool = False
 
 
 @dataclass(frozen=True)
@@ -98,6 +166,8 @@ class SaleEvent:
     categories: tuple[str, ...]
     url: str
     source: str = ""  # sender address / domain
+    phase: str = "unknown"  # early | main | late | unknown (newsletters.sale_phase)
+    phase_evidence: str = ""  # the words that decided the phase, as the email put them
 
 
 def _tuple(value: object) -> tuple[str, ...]:
@@ -178,6 +248,9 @@ class Hunt:
     # nothing server-side. Each entry: {sitemap, graphql, origin, match}. See magento.py.
     catalogs: tuple[dict, ...] = ()
     notes: str = ""
+    # When the item is needed by. The buy/wait recommender (dealscout.recommend) never
+    # advises waiting for a sale that starts too late to arrive by then.
+    deadline: date | None = None
 
     def sizes_for(self, product_brand: str, product_title: str = "") -> tuple[str, ...]:
         """The sizes wanted *for this brand* — falling back to the hunt's default list.
@@ -236,4 +309,17 @@ class Hunt:
             watch=_tuple(data.get("watch")),
             catalogs=tuple(c for c in (data.get("catalogs") or []) if isinstance(c, dict)),
             notes=str(data.get("notes") or "").strip(),
+            deadline=_deadline(data.get("deadline"), str(data.get("id") or "")),
         )
+
+
+def _deadline(value: object, hunt_id: str) -> date | None:
+    """A hunt's ``deadline:``, a YYYY-MM-DD day. A malformed one fails loudly, like stale config."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value).strip())
+    except ValueError as exc:
+        raise ValueError(f"hunt {hunt_id!r}: deadline must be a date (YYYY-MM-DD), got {value!r}") from exc

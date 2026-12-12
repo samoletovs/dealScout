@@ -30,7 +30,7 @@ import json
 import logging
 import os
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import median
@@ -123,7 +123,12 @@ DEFAULT_HISTORY_PATH = Path("state/prices.jsonl")
 #   of the whole log at build time. Both are post-launch problems; neither is true today.
 DEFAULT_HISTORY_DIR = Path("prices")
 DEFAULT_KEEP_DAYS = 180
-DEFAULT_MAX_POINTS = 200
+# Per listing (one URL), never per boot: see ``prune``. Two hunts a day and the Saturday
+# shortlist log a listing about 386 times in 180 days (measured maximum on 2026-11-30:
+# 2.19 a day), so 500 keeps the whole window with room for manual runs. ``keep_days``
+# decides what is kept; this only bounds a listing that some runaway schedule logs far
+# more often than that.
+DEFAULT_MAX_POINTS = 500
 # The floor below which the honest answer is "not enough history yet". Three observations
 # spread over a week is the least that can distinguish a real low from the first two
 # numbers we happened to see.
@@ -156,21 +161,40 @@ class Observation:
     in_stock: bool | None = None  # None = the page never said
     boot_key: str = ""  # resolved boot identity; "" when the boot is unclassified
     size: str = ""  # the EU size this price/stock is for; "" when the page never said
+    # True when ``price`` is one size's own price, read beside that size's stock; False when
+    # it is the listing's price, which for a shop that prices sizes separately is its
+    # cheapest size. The two are different measurements and are never compared. Lines
+    # written before this field existed were all listing prices, and read back as such.
+    size_priced: bool = False
+    # The prior price the shop printed beside this very price (roadmap 1.4): its amount, its
+    # benchmark (``lowest-prior`` is the legal 30-day low, L; a median or a lowest-ever is
+    # recorded as what it is) and its window in days. The shop and channel are ``source``
+    # and ``url``. Written only when the shop printed one, so every other line is unchanged,
+    # and only when it speaks about ``price``: a low read beside the listing's price says
+    # nothing about one size's own price.
+    prior_price: float | None = None
+    prior_benchmark: str = ""
+    prior_days: int = 0
 
     def to_json(self) -> str:
         """Serialise to a single JSONL line."""
-        return json.dumps(
-            {
-                "url": self.url,
-                "price": self.price,
-                "at": self.at.isoformat(),
-                "source": self.source,
-                "in_stock": self.in_stock,
-                "boot_key": self.boot_key,
-                "size": self.size,
-            },
-            sort_keys=True,
-        )
+        data: dict[str, object] = {
+            "url": self.url,
+            "price": self.price,
+            "at": self.at.isoformat(),
+            "source": self.source,
+            "in_stock": self.in_stock,
+            "boot_key": self.boot_key,
+            "size": self.size,
+        }
+        if self.size_priced:
+            # Written only when true, so every listing-priced line is unchanged.
+            data["size_priced"] = True
+        if self.prior_price is not None:
+            data["prior_price"] = self.prior_price
+            data["prior_benchmark"] = self.prior_benchmark
+            data["prior_days"] = self.prior_days
+        return json.dumps(data, sort_keys=True)
 
     @classmethod
     def from_dict(cls, data: dict) -> Observation | None:
@@ -191,6 +215,7 @@ class Observation:
         if at.tzinfo is None:
             at = at.replace(tzinfo=UTC)
         stock = data.get("in_stock")
+        prior = _positive(data.get("prior_price"))
         return cls(
             url=url,
             price=price,
@@ -199,6 +224,10 @@ class Observation:
             in_stock=bool(stock) if stock is not None else None,
             boot_key=str(data.get("boot_key") or ""),
             size=str(data.get("size") or ""),
+            size_priced=data.get("size_priced") is True,
+            prior_price=prior,
+            prior_benchmark=str(data.get("prior_benchmark") or "") if prior else "",
+            prior_days=_whole(data.get("prior_days")) if prior else 0,
         )
 
     @property
@@ -320,6 +349,11 @@ class PriceMemory:
     above_low: float | None = None  # ≥ 0
     above_median: float | None = None  # signed: negative means below the usual price
     days_at_price: float | None = None
+    # The same reading over this listing's own sightings only: what this shop was seen
+    # charging on this page. The boot-wide reading above pools every shop, which answers
+    # "is this cheap for the boot?"; this one is the honest counterpart to the shop's own
+    # "was" price, which is a claim about this listing's past (dealscout.discount).
+    listing: PriceMemory | None = None
 
 
 @dataclass(frozen=True)
@@ -372,6 +406,15 @@ def _positive_float(value: object, fallback: float) -> float:
     return parsed if parsed > 0 else fallback
 
 
+def _positive(value: object) -> float | None:
+    """A logged amount, or None when it is missing or not a positive number."""
+    return _positive_float(value, 0.0) or None
+
+
+def _whole(value: object) -> int:
+    return _positive_int(value, 0)
+
+
 def observe(
     products: Iterable[Product],
     wanted_sizes: tuple[str, ...] = (),
@@ -388,15 +431,24 @@ def observe(
     Two hunts can reach the same boot, and a listing can link it twice with different click
     tracking. Logging each sighting would let a popular product outvote itself and make the
     median a measure of how often we saw it rather than what it cost — so a run keeps one
-    observation per ``(boot, source)``. It is deliberately not one per *boot*: two shops
-    selling the same boot at two prices are the whole point of a cross-retailer low, and
-    collapsing them would throw away the cheaper one.
+    observation per ``(boot, source)``, the cheapest. Sibling colourways of one boot at one
+    shop are one boot, and the cheaper of them is what the boot costs there; keeping
+    whichever came last threw that price away. It is deliberately not one per *boot*: two
+    shops selling the same boot at two prices are the whole point of a cross-retailer low,
+    and collapsing them would throw away the cheaper one.
+
+    Prices are only deduplicated like with like. A size's own price competes only with the
+    same size's own price, never with a listing price, which may be a cheaper size nobody
+    asked for (``size_priced``).
     """
     stamp = now or datetime.now(UTC)
-    latest: dict[tuple[str, str], Observation] = {}
+    kept: dict[tuple[str, str, str], Observation] = {}
     for product in products:
         url = canonical_url(product.url)
         key, size = identify(product) if identify else ("", "")
+        printed = product.prior_price
+        if printed is not None and not (printed.price > 0 and printed.applies_to(product.price)):
+            printed = None
         observation = Observation(
             url=url,
             price=product.price,
@@ -405,11 +457,19 @@ def observe(
             in_stock=in_stock(product, wanted_sizes),
             boot_key=key,
             size=size,
+            size_priced=bool(product.priced_size),
+            prior_price=printed.price if printed else None,
+            prior_benchmark=printed.benchmark if printed else "",
+            prior_days=printed.days if printed else 0,
         )
-        # Dedupe within the run on (boot-or-listing, source): the same boot at two shops is
-        # two observations, the same listing linked twice is one.
-        latest[(observation.key, product.source)] = observation
-    return list(latest.values())
+        # Dedupe within the run on (boot-or-listing, source, the size the price is for),
+        # cheapest kept: the same boot at two shops is two observations, two colourways at
+        # one shop are one. An empty priced size is the listing's price.
+        slot = (observation.key, product.source, product.priced_size)
+        held = kept.get(slot)
+        if held is None or observation.price < held.price - _CENT:
+            kept[slot] = observation
+    return list(kept.values())
 
 
 def load_history(path: Path = DEFAULT_HISTORY_PATH) -> dict[str, list[Observation]]:
@@ -484,18 +544,31 @@ def prune(
     max_points: int = DEFAULT_MAX_POINTS,
     now: datetime | None = None,
 ) -> dict[str, list[Observation]]:
-    """Bound the log by age and by observations per product, newest kept.
+    """Bound the log by age, and each listing by its number of observations, newest kept.
 
     Twice-daily runs over a thousand products would otherwise write three quarters of a
     million lines a year, and the oldest of them describe a boot nobody now sells.
+
+    The cap counts one listing's observations (a URL within its boot identity), not the
+    identity's. An identity pools every colourway at every shop, so a cap on the identity
+    starved exactly the boots watched most: on 2026-11-30, 147 identities sat at a
+    200-point cap and the busiest kept 16 of their 180 days. Every listing now keeps the
+    whole window, so the identity does too.
     """
     cutoff = (now or datetime.now(UTC)) - timedelta(days=max(1, keep_days))
     cap = max(1, max_points)
     kept: dict[str, list[Observation]] = {}
-    for url, points in history.items():
-        fresh = [p for p in points if p.at >= cutoff]
-        if fresh:
-            kept[url] = fresh[-cap:]
+    for key, points in history.items():
+        fresh = sorted((p for p in points if p.at >= cutoff), key=lambda o: o.at)
+        per_listing: dict[str, int] = {}
+        newest_first: list[Observation] = []
+        for point in reversed(fresh):
+            count = per_listing.get(point.url, 0)
+            if count < cap:
+                per_listing[point.url] = count + 1
+                newest_first.append(point)
+        if newest_first:
+            kept[key] = newest_first[::-1]
     dropped = sum(len(p) for p in history.values()) - sum(len(p) for p in kept.values())
     if dropped:
         logger.info("price history: pruned %d observation(s)", dropped)
@@ -561,10 +634,15 @@ def load_history_dir(
             merged.setdefault(key, []).extend(points)
 
     # A boot may appear in the legacy file and in a shard once migration has run once. Two
-    # observations of the same boot, source and moment are the same sighting logged twice,
-    # never two prices — collapse them so the median is not skewed by the migration.
+    # copies of one sighting (same listing, source, moment, price basis and size) are the
+    # same sighting logged twice, never two prices — collapse them so the median is not
+    # skewed by the migration. Two *listings* of one boot at one shop in one run are two
+    # sightings: ``observe`` keeps a size's own price beside a sibling's listing price, and
+    # the two often cost the same, so the listing is part of what makes a sighting.
     for key, points in merged.items():
-        deduped = {(p.at, p.source, round(p.price, 4)): p for p in points}
+        deduped = {
+            (p.at, p.source, p.url, p.size_priced, p.size, round(p.price, 4)): p for p in points
+        }
         merged[key] = sorted(deduped.values(), key=lambda o: o.at)
     return merged
 
@@ -681,17 +759,39 @@ def summarise_all(
     so a boot's memory draws on every retailer that has ever sold it — but the returned
     dict stays keyed on the URL, because that is what the renderer holds for each row. An
     unclassified boot (empty ``boot_key``) falls back to its own URL, exactly as before.
+
+    Each memory also carries ``listing``: the same reading over this URL's sightings alone,
+    including any logged before the boot had an identity (those are keyed on the URL).
+
+    Prices are compared like with like. A wanted size's own price is read only against that
+    size's own logged prices, and a listing price only against listing prices: a listing
+    that prices sizes separately once logged its cheapest size, which may be a size nobody
+    wants. Other listings of the boot still pool as they always have.
     """
     limits = limits or HistoryConfig()
     memories: dict[str, PriceMemory] = {}
     for product in products:
         url = canonical_url(product.url)
         boot = (identify(product)[0] if identify else "") or url
-        memories[url] = summarise(
-            product.price,
-            history.get(boot, ()),
-            now,
-            limits.min_observations,
-            limits.min_span_days,
+        basis = product.priced_size
+        points = [p for p in history.get(boot, ()) if p.url != url or _same_basis(p, basis)]
+        own = [p for p in points if p.url == url]
+        if boot != url:
+            own.extend(p for p in history.get(url, ()) if _same_basis(p, basis))
+        memory = summarise(
+            product.price, points, now, limits.min_observations, limits.min_span_days
         )
+        listing = summarise(product.price, own, now, limits.min_observations, limits.min_span_days)
+        memories[url] = replace(memory, listing=listing)
     return memories
+
+
+def _same_basis(observation: Observation, priced_size: str) -> bool:
+    """Whether a logged price was read the way a price for ``priced_size`` is read.
+
+    ``priced_size`` empty means a listing price, comparable only with listing prices — which
+    is what every line logged before prices had a basis was.
+    """
+    if priced_size:
+        return observation.size_priced and observation.size == priced_size
+    return not observation.size_priced

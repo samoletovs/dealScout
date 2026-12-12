@@ -10,16 +10,28 @@ from __future__ import annotations
 import logging
 import os
 import re
+from datetime import date
 from pathlib import Path
 
 import aiohttp
 
+from .discount import FAKE, MATERIAL_PCT, DiscountReading, read_discount
 from .feedback import feedback_link, latest_by_url, parse_feedback_jsonl
 from .hunt import resolve_attrs
+from .landedcost import LandedCost
+from .marketdata import Overdue
 from .models import Change, Feedback, Hunt, Product, Verdict
 from .monitor import canonical_url
 from .pricehistory import PriceMemory
-from .shortlist import Delivery, SourceCoverage, delivery_for, landed_cost, matched_sizes
+from .recommend import Recommendation
+from .shortlist import (
+    Delivery,
+    SourceCoverage,
+    delivery_for,
+    import_quote,
+    landed_cost,
+    matched_sizes,
+)
 from .yields import Drop
 
 try:
@@ -141,10 +153,9 @@ def render_report(signals: list[tuple[Product, Verdict]], feedback_base_url: str
             tag = _BAND_EMOJI.get(verdict.band, "")
             head = f"{tag} " if tag else ""
             bits = [f"{head}[{product.title} — €{product.price:.0f}]({product.url})"]
-            ref = product.reference_price
-            if ref and ref > product.price:
-                pct = round(100 * (1 - product.price / ref))
-                bits.append(f"was €{ref:.0f} (-{pct}%)")
+            claim = claim_phrase(read_discount(product))
+            if claim:
+                bits.append(claim)
             bits.append("new")
             if feedback_base_url:
                 up = feedback_link(feedback_base_url, product.url, "up")
@@ -203,6 +214,8 @@ _STATUS_LABEL = {
     "superseded": "superseded generation",
     "discontinued": "discontinued generation",
     "evergreen": "evergreen model — outside the tier ladder",
+    # The catalogue lists it as expected; a row only exists once a shop is selling it.
+    "upcoming": "new generation",
 }
 
 
@@ -220,6 +233,10 @@ def tier_phrase(attrs: dict, *, gloss: bool = True) -> str:
     The generation phrase is also tightened here: "current generation (2024)" reads on a
     phone as just "2024", so a *current* generation is quoted as the bare year, and only a
     superseded/discontinued one spends words on the qualifier that changes the decision.
+
+    A row the successor watch has re-worded as superseded carries ``superseded_by``, and
+    the reason is printed with it. The data still calls that generation current, and the
+    reader should be told why the report does not.
     """
     tier = str(attrs.get("tier") or "")
     label = _TIER_LABEL.get(tier) if gloss else (
@@ -229,6 +246,7 @@ def tier_phrase(attrs: dict, *, gloss: bool = True) -> str:
         return ""
     status = str(attrs.get("generation_status") or "")
     year = attrs.get("generation_year")
+    why = f" — {attrs['superseded_by']}" if attrs.get("superseded_by") else ""
     if not gloss:
         # Compact form for the shortlist row.
         if status == "current":
@@ -236,11 +254,11 @@ def tier_phrase(attrs: dict, *, gloss: bool = True) -> str:
         status_word = _STATUS_LABEL.get(status)
         if not status_word:
             return label
-        return f"{label} · {status_word}{f' ({year})' if year else ''}"
+        return f"{label} · {status_word}{f' ({year})' if year else ''}{why}"
     status_word = _STATUS_LABEL.get(status)
     if not status_word:
         return label
-    return f"{label} · {status_word}{f' ({year})' if year else ''}"
+    return f"{label} · {status_word}{f' ({year})' if year else ''}{why}"
 
 
 def tier_legend(attrs_seen: list[dict]) -> str:
@@ -302,12 +320,92 @@ def price_memory_phrase(memory: PriceMemory | None) -> str:
     return ""
 
 
+def discount_phrases(reading: DiscountReading) -> list[tuple[str, bool]]:
+    """The discount against benchmarks that can be checked, as ``(phrase, is_markdown)``.
+
+    The shop's printed 30-day low comes first, because it is the legal measure; then what
+    this listing was seen selling for in our own log. ``is_markdown`` marks a phrase that
+    states a real markdown, which a row may emphasise. Nothing here is computed from the
+    shop's "was" price — that is :func:`claim_phrase`'s, and it stays a claim.
+
+    Our log is quoted only when it shows a markdown, or when the shop claims one and the log
+    can answer it ("usually €62 here"). Otherwise it adds nothing worth a reader's time.
+    """
+    phrases: list[tuple[str, bool]] = []
+    if reading.prior_low is not None:
+        low = reading.prior_low
+        if reading.no_lawful_reduction:
+            phrases.append((f"not below the shop's 30-day low €{low:.0f}", False))
+        else:
+            phrases.append((f"−{reading.legal_pct:.0f}% vs the shop's 30-day low €{low:.0f}", True))
+    if reading.usual is not None:
+        usual, days = reading.usual, int(reading.usual_days or 0)
+        if (reading.observed_pct or 0.0) >= MATERIAL_PCT:
+            off = reading.observed_pct
+            phrases.append((f"−{off:.0f}% vs its usual €{usual:.0f} here ({days} days)", True))
+        elif reading.claimed_was is not None:
+            phrases.append((f"usually €{usual:.0f} here ({days} days)", False))
+    return phrases
+
+
+def claim_phrase(reading: DiscountReading) -> str:
+    """The shop's struck-through "was" price, attributed to the shop — never a % of ours.
+
+    A shop can print any "was" it likes (Sports Direct puts an adult €300 RRP on a €130
+    junior boot), so it is quoted as the shop's claim. When an honest benchmark shows no
+    markdown behind it, or the shop's own 30-day low sits below it, the row says so.
+    """
+    if reading.claimed_was is None:
+        return ""
+    phrase = f"shop says “was €{reading.claimed_was:.0f}”"
+    if reading.verdict == FAKE:
+        return f"{phrase} — not a real markdown"
+    if reading.claim_exceeds_prior:
+        return f"{phrase}, above its own 30-day low"
+    return phrase
+
+
+def size_price_note(product: Product, hunt: Hunt, *, name_size: bool = False) -> str:
+    """Say whose price this is, when a size claim beside it could make it read wrongly.
+
+    "EU 37.5 in stock" beside "€62" reads as "EU 37.5 costs €62". That is only known where
+    the shop priced the size itself (``Product.priced_size``). A shop that prints one price
+    for the whole listing is still quoted — it is usually every size's price — but the row
+    must not pass it off as the size's. Silent when the row claims no size, or when the
+    price is the one confirmed size's own.
+
+    ``name_size`` spells the size out, for a row that does not already show it.
+    """
+    sizes = matched_sizes(product, hunt)
+    if not sizes:
+        return ""
+    if not product.priced_size:
+        target = f"EU {', '.join(sizes)}" if name_size else "this size"
+        return f"price not confirmed for {target}"
+    if len(sizes) > 1:
+        return f"€{product.price:.0f} is EU {product.priced_size}'s price"
+    return ""
+
+
 def _spec_bits(attrs: dict, tier_said: bool) -> list[str]:
     """The short spec list. `tier` is dropped when the tier phrase already carried it,
     so a boot does not read "adult flagship · adult-flagship". Categories with no
     catalogue (running shoes) keep showing their vocabulary tier as before."""
     order = [a for a in _ATTR_ORDER if not (tier_said and a == "tier")]
     return [attrs[a] for a in order if a in attrs]
+
+
+def advice_line(advice: Recommendation) -> str:
+    """The recommender's verdict for one row: the action, then the reasons that decided it."""
+    said = "; ".join(r.says for r in advice.reasons[: max(1, min(2, advice.decided_by))])
+    return f"🧭 **{advice.headline}**" + (f": {said}" if said else "")
+
+
+ADVICE_LEGEND = (
+    "🧭 is dealScout's timing advice (buy now, wait, or watch at a price), from the price "
+    "ladder, the sale calendar, the successor watch and stock in your size. Each reason "
+    "cites its evidence; `python -m dealscout.ask <link>` prints them all."
+)
 
 
 def _deal_line(
@@ -317,6 +415,8 @@ def _deal_line(
     attrs: dict,
     base_url: str,
     memory: PriceMemory | None = None,
+    price_note: str = "",
+    advice: Recommendation | None = None,
 ) -> str:
     """One deal as a markdown bullet: what it is, what it costs, why it's news."""
     bits: list[str] = []
@@ -325,15 +425,19 @@ def _deal_line(
     emoji = _BAND_EMOJI.get(verdict.band, "")
     label = f"{emoji} " if emoji else ""
     bits.append(f"{label}[{product.title} — €{product.price:.0f}]({product.url})")
+    if price_note:
+        bits.append(price_note)
 
-    ref = product.reference_price
-    if ref and ref > product.price:
-        bits.append(f"was €{ref:.0f} (-{round(100 * (1 - product.price / ref))}%)")
+    reading = read_discount(product, memory)
+    bits.extend(phrase for phrase, _ in discount_phrases(reading))
     if change is not None and change.kind == "price-drop" and change.previous_price:
         bits.append(f"was €{change.previous_price:.0f} last run")
     remembered = price_memory_phrase(memory)
     if remembered:
         bits.append(remembered)
+    claim = claim_phrase(reading)
+    if claim:
+        bits.append(claim)
 
     said = tier_phrase(attrs)
     if said:
@@ -349,6 +453,8 @@ def _deal_line(
         bits.append(f"[👍]({up}) [👎]({down})")
     line = f"- {' · '.join(bits)}"
 
+    if advice is not None:
+        line += f"\n  - {advice_line(advice)}"
     caveats = [r for r in verdict.reasons if r.startswith("verify on click")]
     if caveats:
         line += f"\n  - ⚠️ {caveats[0]}"
@@ -361,8 +467,13 @@ def render_hunt_report(
     feedback_base_url: str = "",
     vocab: dict | None = None,
     memory: dict[str, PriceMemory] | None = None,
+    advice: dict[str, Recommendation] | None = None,
 ) -> str:
-    """Render one hunt's findings, best first, grouped by band."""
+    """Render one hunt's findings, best first, grouped by band.
+
+    ``advice`` is the recommender's verdict per row, keyed by canonical URL
+    (``dealscout.ask.advise``).
+    """
     title = hunt.label or hunt.id
     lines = [f"# dealScout — {title}\n"]
     if hunt.notes:
@@ -373,6 +484,7 @@ def render_hunt_report(
         return "\n".join(lines)
 
     remembered = memory or {}
+    advised = advice or {}
     ranked = sorted(results, key=lambda r: -r[1].score)
     for band, heading in (("must-buy", "🟢 Buy now"), ("good", "🟡 Worth it")):
         group = [r for r in ranked if r[1].band == band]
@@ -389,10 +501,14 @@ def render_hunt_report(
                     attrs,
                     feedback_base_url,
                     remembered.get(canonical_url(product.url)),
+                    size_price_note(product, hunt, name_size=True),
+                    advised.get(canonical_url(product.url)),
                 )
             )
         lines.append("")
 
+    if advised:
+        lines.append(f"_{ADVICE_LEGEND}_\n")
     lines.append(
         "_You check out — dealScout never buys. Confirm size, soleplate and the "
         "retailer's delivery to your country on click._"
@@ -430,6 +546,7 @@ def _row_facts(
     table: dict[str, Delivery],
     attrs: dict,
     memory: PriceMemory | None,
+    today: date | None = None,
 ) -> dict:
     """Structured facts for one boot, so plain text and HTML render the same truths.
 
@@ -439,7 +556,7 @@ def _row_facts(
     the size already carry the decision, and "f50 · junior" is output nobody buys on.
     """
     delivery = delivery_for(product.source, table)
-    total = landed_cost(product, delivery)
+    total = landed_cost(product, delivery, today)
     postage = total - product.price
 
     if postage > 0:
@@ -448,11 +565,12 @@ def _row_facts(
         cost_note = "collect in Rīga"
     else:
         cost_note = ""
+    # Outside the EU the delivered price carries duty, the EU fee and VAT, or is unknown.
+    customs = import_quote(product, delivery, today)
+    if customs is not None:
+        cost_note = customs.breakdown()
 
-    ref = product.reference_price
-    discount = ""
-    if ref and ref > product.price:
-        discount = f"€{ref:.0f} → €{product.price:.0f}, −{round(100 * (1 - product.price / ref))}%"
+    reading = read_discount(product, memory)
 
     sizes = matched_sizes(product, hunt)
     if sizes:
@@ -476,12 +594,15 @@ def _row_facts(
         "url": product.url,
         "total": total,
         "cost_note": cost_note,
-        "discount": discount,
+        "discount": discount_phrases(reading),
+        "claim": claim_phrase(reading),
         "memory": price_memory_phrase(memory),
         "tier": tier_phrase(attrs, gloss=False),
         "size": size,
         "size_confirmed": size_confirmed,
+        "size_price": size_price_note(product, hunt),
         "where": where,
+        "delivered": customs.phrase() if customs is not None else f"€{total:.0f}",
     }
 
 
@@ -493,16 +614,19 @@ def _shortlist_row(
     rank: int,
     base_url: str = "",
     memory: PriceMemory | None = None,
+    today: date | None = None,
+    advice: Recommendation | None = None,
 ) -> str:
     """One shortlist entry in plain text: landed cost first, then only what he decides on.
 
     Two short lines, not five. Line one is the boot and its delivered price; line two is
     the reason to trust the deal, his son's size, and where from. Feedback stays as honest
     tappable URLs — plain text has no smaller way to say them — but the facts around them
-    no longer bury them.
+    no longer bury them. The recommender's verdict, when there is one, sits right under
+    the price it is about.
     """
-    f = _row_facts(product, hunt, table, attrs, memory)
-    head = f"**{rank}. [{f['title']}]({f['url']}) — €{f['total']:.0f}**"
+    f = _row_facts(product, hunt, table, attrs, memory, today)
+    head = f"**{rank}. [{f['title']}]({f['url']}) — {f['delivered']}**"
     if f["cost_note"]:
         head += f" _({f['cost_note']})_"
 
@@ -511,15 +635,22 @@ def _shortlist_row(
         what.append(f["tier"])
     if f["size"]:
         what.append(f"**{f['size']}**" if f["size_confirmed"] else f["size"])
+    if f["size_price"]:
+        what.append(f["size_price"])
     what.append(f["where"])
 
-    deal: list[str] = []
-    if f["discount"]:
-        deal.append(f"**{f['discount']}**")
+    deal: list[str] = [
+        f"**{phrase}**" if is_markdown else phrase for phrase, is_markdown in f["discount"]
+    ]
     if f["memory"]:
         deal.append(f["memory"])
+    if f["claim"]:
+        deal.append(f["claim"])
 
-    lines = [f"- {head}", "  - " + " · ".join(what)]
+    lines = [f"- {head}"]
+    if advice is not None:
+        lines.append(f"  - {advice_line(advice)}")
+    lines.append("  - " + " · ".join(what))
     if deal:
         lines.append("  - " + " · ".join(deal))
     if base_url:
@@ -527,6 +658,38 @@ def _shortlist_row(
         down = feedback_link(base_url, product.url, "down")
         lines.append(f"  - seen it? [👍 yes, more like this]({up}) · [👎 no, never again]({down})")
     return "\n".join(lines)
+
+
+def customs_note(quotes: list[LandedCost]) -> str:
+    """The rules behind the page's non-EU delivered prices, said once, with their sources.
+
+    Each row shows its own figure and breakdown. The conditions those figures rest on
+    (which duty, on which route, until when) would be the same long sentence on every row,
+    so they are stated once, and only the ones the page's quotes actually relied on.
+    """
+    said = list(dict.fromkeys(a for q in quotes for a in q.assumptions))
+    if not said:
+        return ""
+    links = list(dict.fromkeys(url for q in quotes for url in q.sources))
+    text = "🛃 Delivered prices from outside the EU: " + "; ".join(said)
+    if links:
+        text += " (" + ", ".join(f"[source]({url})" for url in links) + ")"
+    return f"_{text}._"
+
+
+def market_due_note(due: list[Overdue]) -> str:
+    """Name the market data files due for re-verification, once, or "" when none is.
+
+    The page still uses that data: an old date is a reason to re-check its sources, so
+    the reader is told which file and how old, rather than shown nothing.
+    """
+    if not due:
+        return ""
+    files = "; ".join(item.describe() for item in due)
+    return (
+        f"_⚠️ Market data due for re-verification: {files}. The sale dates, delivery "
+        f"terms or customs rules on this page may have moved since._"
+    )
 
 
 def _coverage_block(
@@ -563,7 +726,7 @@ def _coverage_block(
         lines.append("| Source | Rows | Cheapest | Found |")
         lines.append("|---|---:|---:|---:|")
         for row in contributed:
-            price = f"€{row.cheapest:.0f}" if row.cheapest is not None else "—"
+            price = f"€{row.cheapest:.0f}" if row.cheapest is not None else "unknown"
             lines.append(f"| {row.label} | {row.count} | {price} | {row.found} |")
         lines.append("")
 
@@ -637,9 +800,21 @@ def render_shortlist(
     memory: dict[str, PriceMemory] | None = None,
     coverage: list[SourceCoverage] | None = None,
     fallen: list[Drop] | None = None,
+    today: date | None = None,
+    market: str = "",
+    market_due: list[Overdue] | None = None,
+    advice: dict[str, Recommendation] | None = None,
 ) -> str:
-    """The buy-now shortlist: what to buy, ranked by what it actually costs to receive."""
+    """The buy-now shortlist: what to buy, ranked by what it actually costs to receive.
+
+    ``market`` is the pre-rendered "next 6 weeks" sale-calendar block
+    (``salecalendar.next_weeks_block``); ``today`` dates any customs quote on the page.
+    ``market_due`` names the market data files due for re-verification
+    (``marketdata.overdue``). ``advice`` is the recommender's verdict per row, keyed by
+    canonical URL (``dealscout.ask.advise``).
+    """
     remembered = memory or {}
+    advised = advice or {}
     lines = [f"# dealScout — {hunt.label or hunt.id}\n"]
     if hunt.sizes_by_brand:
         # Naming the fallback list here would misdescribe the search: adidas is only ever
@@ -671,6 +846,8 @@ def render_shortlist(
                     i,
                     feedback_base_url,
                     remembered.get(canonical_url(product.url)),
+                    today,
+                    advised.get(canonical_url(product.url)),
                 )
             )
     else:
@@ -692,6 +869,8 @@ def render_shortlist(
                     i,
                     feedback_base_url,
                     remembered.get(canonical_url(product.url)),
+                    today,
+                    advised.get(canonical_url(product.url)),
                 )
             )
     else:
@@ -708,6 +887,30 @@ def render_shortlist(
     year_note = year_legend(seen_attrs)
     if year_note:
         lines.append(f"_{year_note}._\n")
+
+    if advised:
+        lines.append(f"_{ADVICE_LEGEND}_\n")
+
+    quotes = [
+        import_quote(p, delivery_for(p.source, table), today) for p in [*confirmed, *unconfirmed]
+    ]
+    quoted = [q for q in quotes if q is not None]
+    customs = customs_note(quoted)
+    if customs:
+        lines.append(customs + "\n")
+    if any(q.undetermined for q in quoted):
+        # The header promises "ranked by landed cost"; say why an €80 boot sits below €117.
+        lines.append(
+            "_Rows whose delivered price is unknown come after every row with one, in order "
+            "of what is certain, so an unknown cost never makes a boot look cheaper._\n"
+        )
+
+    if market:
+        lines.append(market.rstrip() + "\n")
+
+    due = market_due_note(market_due or [])
+    if due:
+        lines.append(due + "\n")
 
     if coverage:
         lines.extend(_coverage_block(coverage, fallen))

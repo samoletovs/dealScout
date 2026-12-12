@@ -295,6 +295,11 @@ the run is **handled**: no email, and the run succeeds. A run fails only when th
 unavailable **and** the email failed too. `--no-email` (or the shortlist's `email: false`) sends
 nothing anywhere.
 
+One exception: a hunt that sights a **new boot generation** always emails that alert. The cards
+carry finds only, so when the bot takes the finds, the email holds the alert alone; a run whose
+only news is the sighting emails it without posting to the bot. A failed alert email fails the
+run, and the sighting is raised again next time.
+
 ## Privacy
 
 1. **Where household data lives.** Members' ids, sizes, brands, avoid lists, needs, watched

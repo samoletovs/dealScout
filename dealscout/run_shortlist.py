@@ -20,18 +20,21 @@ import argparse
 import asyncio
 import functools
 import logging
+import os
 import sys
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import Path
 
-from . import rrpcache
+from . import marketdata, rrpcache
+from .ask import Advisor
 from .botclient import BotDelivery, deliver_to_bot, read_bot_feedback, shortlist_batch
 from .collector import enrich_all
 from .config import load_config
 from .discovery import Discovery, write_status
 from .confirm import newly_readable, plan_confirmations
 from .feedback import downvoted_urls
-from .hunt import judge_hunt, product_identity
+from .hunt import judge_hunt, priced_for, product_identity
 from .models import Hunt, Product
 from .notify import feedback_base_url, read_feedback, render_shortlist, send_email
 from .pricehistory import (
@@ -45,12 +48,13 @@ from .pricehistory import (
     summarise_all,
 )
 from .run_hunt import load_hunts
+from .salecalendar import next_weeks_block
 from .scout import scout
 from .shortlist import (
     DEFAULT_LIMIT,
     DEFAULT_PER_SOURCE,
-    Delivery,
     SourceCoverage,
+    delivery_table,
     expected_sources,
     pick_diverse,
     source_coverage,
@@ -58,6 +62,7 @@ from .shortlist import (
     stamp_house_brands,
 )
 from .spec import merge_vocab
+from .successors import SuccessorWatch, successors_path
 from .yields import drops, record
 from .yields import load as load_yields
 from .yields import save as save_yields
@@ -66,13 +71,27 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 logger = logging.getLogger("dealscout.shortlist")
 
 
-def delivery_table(config: dict) -> dict[str, Delivery]:
-    """Per-source delivery terms from config, keyed by bare host."""
-    table: dict[str, Delivery] = {}
-    for host, terms in (config.get("delivery") or {}).items():
-        if isinstance(terms, dict):
-            table[str(host).lower().removeprefix("www.")] = Delivery.from_dict(terms)
-    return table
+def report_market_due(due: list[marketdata.Overdue]) -> None:
+    """Log the market data files due for re-verification, and add them to the job summary.
+
+    Overdue market data is a warning, not a failure: the run still uses it, and nobody
+    reads the log of a run that passed, so it goes where the run's result is read.
+    """
+    for item in due:
+        logger.warning("market data due for re-verification: %s", item.describe())
+    summary = os.getenv("GITHUB_STEP_SUMMARY")
+    if not due or not summary:
+        return
+    lines = ["### ⚠️ Market data due for re-verification", ""]
+    lines += [f"- {item.describe()}" for item in due]
+    lines += [
+        "",
+        "Re-check each entry against its source and bump its `last_verified` "
+        "(data/market/README.md).",
+        "",
+    ]
+    with Path(summary).open("a", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n")
 
 
 def size_unreadable_sources(config: dict) -> frozenset[str]:
@@ -132,6 +151,9 @@ async def shortlist_for(
     # A single-brand shop leaves its own brand out of its product names; restore it before
     # judging, or `brands_only` rejects the entire storefront.
     candidates = stamp_house_brands(candidates, table)
+    # The brand picks the wanted size, so price each boot for it only once the brand is
+    # known: where the shop prices sizes separately, a row's price is that size's own.
+    candidates = [priced_for(p, hunt) for p in candidates]
     # An RRP is a season-scale fact, so a boot confirmed before need not spend a slot
     # re-learning its list price. Fill missing RRPs from memory first (a live RRP always
     # wins), which frees confirmation slots for boots that still owe a size.
@@ -157,7 +179,7 @@ async def shortlist_for(
     to_confirm = plan_confirmations(keepers, confirm_limit, unreadable)
     if to_confirm:
         logger.info("hunt %s: confirming %d product(s)", hunt.id, len(to_confirm))
-        confirmed_pages = {p.url: p for p in await enrich_all(to_confirm, delay)}
+        confirmed_pages = {p.url: priced_for(p, hunt) for p in await enrich_all(to_confirm, delay)}
         candidates = [confirmed_pages.get(p.url, p) for p in candidates]
         _log_confirmation_payoff(hunt.id, to_confirm, confirmed_pages)
         # A skipped-forever source is exactly the silent rot this project fights. If one we
@@ -291,6 +313,9 @@ async def main(argv: list[str]) -> int:
     send = not opts.no_email
     config = load_config(config_path())
     write_status(Discovery(config).status())
+    today = date.today()
+    market_due = marketdata.overdue(today)
+    report_market_due(market_due)
     hunts = load_hunts(config, opts.hunt)
     if not hunts:
         logger.error("no hunt to run")
@@ -311,6 +336,10 @@ async def main(argv: list[str]) -> int:
     rrp_limits = rrpcache.RrpConfig.from_config(config)
     rrp_stamps = rrpcache.load_stamps(rrp_limits.path)
     rrp_memory = rrpcache.load(rrp_limits.path)
+    # Read-only here: only the hunt records sightings. The shortlist words an older boot
+    # the way the hunt does once its successor has been seen at a shop.
+    watch = SuccessorWatch.load(successors_path(config))
+    advisor = Advisor(limits=limits, watch=watch, today=today, table=table, vocab=vocab)
     sent = 0
     unsent = 0
     for hunt in hunts:
@@ -378,8 +407,8 @@ async def main(argv: list[str]) -> int:
 
         body = render_shortlist(
             hunt,
-            confirmed,
-            unconfirmed,
+            watch.overlay(confirmed, hunt, vocab),
+            watch.overlay(unconfirmed, hunt, vocab),
             table,
             feedback_base_url(),
             vocab,
@@ -388,6 +417,10 @@ async def main(argv: list[str]) -> int:
             memory=memory,
             coverage=coverage,
             fallen=fallen,
+            today=today,
+            market=next_weeks_block(hunt.category, today),
+            market_due=market_due,
+            advice=advisor(hunt, shown, memory, history),
         )
         path = Path("out") / f"shortlist-{hunt.id}.md"
         path.parent.mkdir(parents=True, exist_ok=True)

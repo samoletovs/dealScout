@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from dealscout.digest import compose_digest, render_senders
 from dealscout.models import SaleEvent
 
@@ -44,3 +46,20 @@ def test_render_senders_lists_domains_with_counts():
 
 def test_render_senders_warns_when_no_newsletters():
     assert "check your subscriptions" in render_senders([]).lower()
+
+
+def test_digest_shows_a_sales_phase_with_the_words_that_set_it():
+    late = replace(_event("BOSS", 50.0, ("shirt",)), phase="late", phase_evidence="extra 20% off sale")
+    main = replace(_event("COS", 40.0, ("knitwear",)), phase="main", phase_evidence="up to 40% off")
+
+    out = compose_digest([(late, "must-look"), (main, "good")])
+
+    assert "**late: extra off reduced stock** (“extra 20% off sale”)" in out
+    assert "**main sale** (“up to 40% off”)" in out
+    assert out.count("Sale phase:") == 1  # the legend, once
+
+
+def test_digest_says_nothing_about_a_phase_it_could_not_read():
+    out = compose_digest([(_event("BOSS", 50.0, ("shirt",)), "must-look")])
+
+    assert "phase" not in out.lower()
