@@ -15,14 +15,17 @@ dealScout is a **co-pilot, not an autopilot**:
 It never buys unattended and never stores card details.
 
 ```mermaid
-flowchart LR
-    C[Per-user config<br/>sizes · targets · rules] --> COL[Collector<br/>feeds / page-watch]
-    COL --> J[Deal judge<br/>price vs target + quality/logo/fabric]
-    J -->|unmissable only| N[Notify<br/>email + buy-signals report]
-    N --> H{You approve?}
-    H -->|yes| CO[Checkout + SCA<br/>done by you]
-    H -->|no| X[Dismiss]
+flowchart TD
+    Watch["Watch list and buying rules"] --> Collect["Read watched products"]
+    Collect --> Judge["Judge the price and quality of each product"]
+    Judge --> Report["Write the buy-signals report, even if empty"]
+    Report -->|At least one signal| Email["Email the shortlist"]
+    Email --> Human{"Worth buying?"}
+    Human -->|Yes| Checkout["You check out with the retailer"]
+    Human -->|No| Dismiss["Dismiss"]
 ```
+
+Follow the [watch-list run](dealscout/run.py) and the [deal judge](dealscout/judge.py).
 
 ## Architecture
 
