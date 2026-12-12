@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from datetime import date
 from pathlib import Path
 
 import aiohttp
@@ -17,10 +18,19 @@ import aiohttp
 from .discount import FAKE, MATERIAL_PCT, DiscountReading, read_discount
 from .feedback import feedback_link, latest_by_url, parse_feedback_jsonl
 from .hunt import resolve_attrs
+from .landedcost import LandedCost
+from .marketdata import Overdue
 from .models import Change, Feedback, Hunt, Product, Verdict
 from .monitor import canonical_url
 from .pricehistory import PriceMemory
-from .shortlist import Delivery, SourceCoverage, delivery_for, landed_cost, matched_sizes
+from .shortlist import (
+    Delivery,
+    SourceCoverage,
+    delivery_for,
+    import_quote,
+    landed_cost,
+    matched_sizes,
+)
 from .yields import Drop
 
 try:
@@ -503,6 +513,7 @@ def _row_facts(
     table: dict[str, Delivery],
     attrs: dict,
     memory: PriceMemory | None,
+    today: date | None = None,
 ) -> dict:
     """Structured facts for one boot, so plain text and HTML render the same truths.
 
@@ -512,7 +523,7 @@ def _row_facts(
     the size already carry the decision, and "f50 · junior" is output nobody buys on.
     """
     delivery = delivery_for(product.source, table)
-    total = landed_cost(product, delivery)
+    total = landed_cost(product, delivery, today)
     postage = total - product.price
 
     if postage > 0:
@@ -521,6 +532,10 @@ def _row_facts(
         cost_note = "collect in Rīga"
     else:
         cost_note = ""
+    # Outside the EU the delivered price carries duty, the EU fee and VAT, or is unknown.
+    customs = import_quote(product, delivery, today)
+    if customs is not None:
+        cost_note = customs.breakdown()
 
     reading = read_discount(product, memory)
 
@@ -554,6 +569,7 @@ def _row_facts(
         "size_confirmed": size_confirmed,
         "size_price": size_price_note(product, hunt),
         "where": where,
+        "delivered": customs.phrase() if customs is not None else f"€{total:.0f}",
     }
 
 
@@ -565,6 +581,7 @@ def _shortlist_row(
     rank: int,
     base_url: str = "",
     memory: PriceMemory | None = None,
+    today: date | None = None,
 ) -> str:
     """One shortlist entry in plain text: landed cost first, then only what he decides on.
 
@@ -573,8 +590,8 @@ def _shortlist_row(
     tappable URLs — plain text has no smaller way to say them — but the facts around them
     no longer bury them.
     """
-    f = _row_facts(product, hunt, table, attrs, memory)
-    head = f"**{rank}. [{f['title']}]({f['url']}) — €{f['total']:.0f}**"
+    f = _row_facts(product, hunt, table, attrs, memory, today)
+    head = f"**{rank}. [{f['title']}]({f['url']}) — {f['delivered']}**"
     if f["cost_note"]:
         head += f" _({f['cost_note']})_"
 
@@ -603,6 +620,38 @@ def _shortlist_row(
         down = feedback_link(base_url, product.url, "down")
         lines.append(f"  - seen it? [👍 yes, more like this]({up}) · [👎 no, never again]({down})")
     return "\n".join(lines)
+
+
+def customs_note(quotes: list[LandedCost]) -> str:
+    """The rules behind the page's non-EU delivered prices, said once, with their sources.
+
+    Each row shows its own figure and breakdown. The conditions those figures rest on
+    (which duty, on which route, until when) would be the same long sentence on every row,
+    so they are stated once, and only the ones the page's quotes actually relied on.
+    """
+    said = list(dict.fromkeys(a for q in quotes for a in q.assumptions))
+    if not said:
+        return ""
+    links = list(dict.fromkeys(url for q in quotes for url in q.sources))
+    text = "🛃 Delivered prices from outside the EU: " + "; ".join(said)
+    if links:
+        text += " (" + ", ".join(f"[source]({url})" for url in links) + ")"
+    return f"_{text}._"
+
+
+def market_due_note(due: list[Overdue]) -> str:
+    """Name the market data files due for re-verification, once, or "" when none is.
+
+    The page still uses that data: an old date is a reason to re-check its sources, so
+    the reader is told which file and how old, rather than shown nothing.
+    """
+    if not due:
+        return ""
+    files = "; ".join(item.describe() for item in due)
+    return (
+        f"_⚠️ Market data due for re-verification: {files}. The sale dates, delivery "
+        f"terms or customs rules on this page may have moved since._"
+    )
 
 
 def _coverage_block(
@@ -639,7 +688,7 @@ def _coverage_block(
         lines.append("| Source | Rows | Cheapest | Found |")
         lines.append("|---|---:|---:|---:|")
         for row in contributed:
-            price = f"€{row.cheapest:.0f}" if row.cheapest is not None else "—"
+            price = f"€{row.cheapest:.0f}" if row.cheapest is not None else "unknown"
             lines.append(f"| {row.label} | {row.count} | {price} | {row.found} |")
         lines.append("")
 
@@ -713,8 +762,17 @@ def render_shortlist(
     memory: dict[str, PriceMemory] | None = None,
     coverage: list[SourceCoverage] | None = None,
     fallen: list[Drop] | None = None,
+    today: date | None = None,
+    market: str = "",
+    market_due: list[Overdue] | None = None,
 ) -> str:
-    """The buy-now shortlist: what to buy, ranked by what it actually costs to receive."""
+    """The buy-now shortlist: what to buy, ranked by what it actually costs to receive.
+
+    ``market`` is the pre-rendered "next 6 weeks" sale-calendar block
+    (``salecalendar.next_weeks_block``); ``today`` dates any customs quote on the page.
+    ``market_due`` names the market data files due for re-verification
+    (``marketdata.overdue``).
+    """
     remembered = memory or {}
     lines = [f"# dealScout — {hunt.label or hunt.id}\n"]
     if hunt.sizes_by_brand:
@@ -747,6 +805,7 @@ def render_shortlist(
                     i,
                     feedback_base_url,
                     remembered.get(canonical_url(product.url)),
+                    today,
                 )
             )
     else:
@@ -768,6 +827,7 @@ def render_shortlist(
                     i,
                     feedback_base_url,
                     remembered.get(canonical_url(product.url)),
+                    today,
                 )
             )
     else:
@@ -784,6 +844,27 @@ def render_shortlist(
     year_note = year_legend(seen_attrs)
     if year_note:
         lines.append(f"_{year_note}._\n")
+
+    quotes = [
+        import_quote(p, delivery_for(p.source, table), today) for p in [*confirmed, *unconfirmed]
+    ]
+    quoted = [q for q in quotes if q is not None]
+    customs = customs_note(quoted)
+    if customs:
+        lines.append(customs + "\n")
+    if any(q.undetermined for q in quoted):
+        # The header promises "ranked by landed cost"; say why an €80 boot sits below €117.
+        lines.append(
+            "_Rows whose delivered price is unknown come after every row with one, in order "
+            "of what is certain, so an unknown cost never makes a boot look cheaper._\n"
+        )
+
+    if market:
+        lines.append(market.rstrip() + "\n")
+
+    due = market_due_note(market_due or [])
+    if due:
+        lines.append(due + "\n")
 
     if coverage:
         lines.extend(_coverage_block(coverage, fallen))

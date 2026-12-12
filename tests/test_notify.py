@@ -5,8 +5,11 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import replace
+from datetime import date
 
 import dealscout.notify as notify
+from dealscout import channels
+from dealscout.marketdata import Overdue
 from dealscout.models import Hunt, Product, SizeOffer, Verdict
 from dealscout.notify import (
     feedback_base_url,
@@ -603,3 +606,90 @@ def test_html_keeps_the_honest_caveats_and_coverage_warnings():
 
     assert "Nothing at all from futbola-apavi.lv" in html
     assert "not per-size stock" in html  # the size-not-published honesty survives
+
+
+# --- delivered price from outside the EU, and the market calendar (roadmap 1.1, 1.2) ----
+
+DEC_1 = date(2026, 12, 1)  # inside the €3-duty and €2-fee period
+
+
+def _uk_source(monkeypatch, route: str = "ioss") -> dict:
+    """Map uk.example to the channel map's UK webshop and return a table that ships it."""
+    uk = replace(channels.load().get("uk-webshop"), hosts=("uk.example",), import_route=route)
+    real = channels.for_host
+    monkeypatch.setattr(channels, "for_host", lambda host: uk if host == "uk.example" else real(host))
+    return {**SHORTLIST_TABLE, "uk.example": Delivery(label="UK shop", shipping=15.0)}
+
+
+def test_a_uk_find_shows_its_delivered_price_and_the_customs_rules_once(monkeypatch):
+    table = _uk_source(monkeypatch)
+    boots = [_boot("A Elite", 100.0, "uk.example"), _boot("B Elite", 100.0, "uk.example")]
+
+    body = render_shortlist(SHORTLIST_HUNT, boots, [], table, today=DEC_1)
+
+    assert "— ≈€125 + clearance fee**" in body
+    assert "€83 + €15 delivery + €3 duty + €2 EU fee + €22 VAT" in body
+    assert body.count("🛃 Delivered prices from outside the EU") == 1
+    assert "sent via IOSS, 1 Jul 2026 – 1 Jul 2028" in body
+    assert "21% Latvian VAT on goods + delivery + duty + fee" in body
+
+
+def test_a_find_whose_import_route_is_unknown_says_unknown(monkeypatch):
+    table = _uk_source(monkeypatch, route="unknown")
+
+    body = render_shortlist(SHORTLIST_HUNT, [_boot("A Elite", 100.0, "uk.example")], [], table, today=DEC_1)
+
+    assert "— delivered price unknown**" in body
+    assert "import route not stated" in body
+    assert "≈€" not in body
+    assert "delivered price is unknown come after every row with one" in body
+
+
+def test_a_shortlist_with_every_delivered_price_known_does_not_explain_unknown_ones(monkeypatch):
+    table = _uk_source(monkeypatch)
+
+    body = render_shortlist(SHORTLIST_HUNT, [_boot("A Elite", 100.0, "uk.example")], [], table, today=DEC_1)
+
+    assert "delivered price is unknown" not in body
+
+
+def test_the_coverage_table_says_unknown_for_a_shop_without_a_delivered_price():
+    # source_coverage leaves `cheapest` empty when every row of a shop has an unknown
+    # delivered price; the floor those rows sort on is not that shop's cheapest price.
+    coverage = [SourceCoverage("uk.example", "UK shop", count=1, cheapest=None, found=1)]
+
+    body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE, coverage=coverage)
+
+    assert "| UK shop | 1 | unknown | 1 |" in body
+
+
+def test_an_eu_shortlist_carries_no_customs_note():
+    body = render_shortlist(SHORTLIST_HUNT, [_boot("A Elite", 40.0, "prodirectsport.ie")], [], SHORTLIST_TABLE)
+
+    assert "🛃" not in body
+    assert "— €47**" in body
+
+
+def test_the_market_calendar_block_is_printed_when_given():
+    block = "### 📅 Next 6 weeks in the market\n\n- **6 Jan – 2 Feb** · France: winter soldes · [source](https://example.com)"
+
+    body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE, market=block)
+
+    assert block in body
+
+
+def test_market_data_due_for_re_verification_is_said_in_the_shortlist():
+    due = [Overdue("data/market/channels.yaml", date(2026, 8, 27), 11)]
+
+    body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE, market_due=due)
+
+    assert (
+        "Market data due for re-verification: data/market/channels.yaml, "
+        "last verified 2026-08-27 (11 entries)"
+    ) in body
+
+
+def test_a_shortlist_on_current_market_data_carries_no_re_verification_warning():
+    body = render_shortlist(SHORTLIST_HUNT, [], [], SHORTLIST_TABLE, market_due=[])
+
+    assert "re-verification" not in body

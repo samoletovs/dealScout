@@ -7,6 +7,7 @@ import asyncio
 import pytest
 
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 import dealscout.run_shortlist as run_shortlist
@@ -21,6 +22,18 @@ HUNT = Hunt(
 )
 
 CONFIG: dict = {"scrape": {"delay_seconds": 0, "max_confirmations": 0}}
+
+
+@pytest.fixture(autouse=True)
+def _market_data_is_current(monkeypatch):
+    """Keep every run here independent of today's date and out of CI's job summary.
+
+    A run checks the shipped market data against today and writes what is overdue into
+    $GITHUB_STEP_SUMMARY, which GitHub Actions also sets for the test job. A test that
+    wants overdue data, or a summary, says so itself.
+    """
+    monkeypatch.setattr(run_shortlist.marketdata, "overdue", lambda _today, _dir=None: [])
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
 
 
 def _boot(title: str, url: str, price: float = 90.0) -> Product:
@@ -468,3 +481,60 @@ def test_observe_only_hunt_logs_prices_but_never_emails(monkeypatch, tmp_path):
     assert len(logged) == 6, "every boot in the range is remembered"
     assert sent == [], "an observe-only hunt sends no email"
     assert not (tmp_path / "out" / "shortlist-boots-archive.md").exists(), "and renders no shortlist"
+
+
+def test_the_emailed_shortlist_carries_the_market_calendar_for_the_hunts_category(
+    monkeypatch, tmp_path
+):
+    # Roadmap 1.1: the shortlist shows "next 6 weeks" with sources. The block itself is
+    # tested in test_salecalendar; this pins that the email actually gets it.
+    boots = [_boot("adidas Predator Elite FG", "https://shop.example/a")]
+    sent: list[str] = []
+
+    async def _capture(_subject, body):
+        sent.append(body)
+        return True
+
+    _stub_run(monkeypatch, tmp_path, boots, send_email=_capture)
+    monkeypatch.setattr(
+        run_shortlist, "next_weeks_block", lambda category, today: f"MARKET CLOCK for {category}"
+    )
+
+    assert asyncio.run(run_shortlist.main([])) == 0
+    assert "MARKET CLOCK for football_boots" in sent[0]
+
+
+def test_overdue_market_data_is_warned_in_the_job_summary_and_the_email(monkeypatch, tmp_path):
+    # Overdue market data never fails CI; it is said where the run's result is read.
+    boots = [_boot("adidas Predator Elite FG", "https://shop.example/a")]
+    sent: list[str] = []
+
+    async def _capture(_subject, body):
+        sent.append(body)
+        return True
+
+    _stub_run(monkeypatch, tmp_path, boots, send_email=_capture)
+    due = [run_shortlist.marketdata.Overdue("data/market/channels.yaml", date(2026, 8, 27), 11)]
+    monkeypatch.setattr(run_shortlist.marketdata, "overdue", lambda _today, _dir=None: due)
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+    assert asyncio.run(run_shortlist.main([])) == 0
+    line = "data/market/channels.yaml, last verified 2026-08-27 (11 entries)"
+    assert "Market data due for re-verification" in summary.read_text(encoding="utf-8")
+    assert line in summary.read_text(encoding="utf-8")
+    assert f"Market data due for re-verification: {line}" in sent[0]
+
+
+def test_current_market_data_adds_nothing_to_the_job_summary(monkeypatch, tmp_path):
+    boots = [_boot("adidas Predator Elite FG", "https://shop.example/a")]
+
+    async def _sends(_subject, _body):
+        return True
+
+    _stub_run(monkeypatch, tmp_path, boots, send_email=_sends)
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+    assert asyncio.run(run_shortlist.main([])) == 0
+    assert "re-verification" not in (summary.read_text(encoding="utf-8") if summary.exists() else "")
