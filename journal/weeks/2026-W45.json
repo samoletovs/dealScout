@@ -1,0 +1,371 @@
+{
+ "week": "2026-W45",
+ "from": "2026-11-02",
+ "to": "2026-11-08",
+ "method": "daily minimum per listing (URL) per price basis; direct reads only; same price = within ±2%; listed prices only",
+ "observed": {
+  "days": 7,
+  "listings": 865,
+  "daily_prices": 4941
+ },
+ "markdowns": [
+  {
+   "shop": "futbolemotion.com",
+   "day": "2026-11-02",
+   "since": "2026-11-01",
+   "listed": 88,
+   "usual": 93,
+   "cuts": 0,
+   "raises": 1,
+   "median_cut_pct": null,
+   "wave": false
+  },
+  {
+   "shop": "prodirectsport.ie",
+   "day": "2026-11-02",
+   "since": "2026-11-01",
+   "listed": 442,
+   "usual": 442,
+   "cuts": 1,
+   "raises": 1,
+   "median_cut_pct": 18.2,
+   "wave": false
+  },
+  {
+   "shop": "sportsdirect.lv",
+   "day": "2026-11-02",
+   "since": "2026-11-01",
+   "listed": 14,
+   "usual": 14,
+   "cuts": 0,
+   "raises": 1,
+   "median_cut_pct": null,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-11-02",
+   "since": "2026-11-01",
+   "listed": 80,
+   "usual": 80,
+   "cuts": 1,
+   "raises": 1,
+   "median_cut_pct": 4.8,
+   "wave": false
+  },
+  {
+   "shop": "futbolemotion.com",
+   "day": "2026-11-03",
+   "since": "2026-11-02",
+   "listed": 88,
+   "usual": 92,
+   "cuts": 0,
+   "raises": 1,
+   "median_cut_pct": null,
+   "wave": false
+  },
+  {
+   "shop": "sportsdirect.lv",
+   "day": "2026-11-03",
+   "since": "2026-11-02",
+   "listed": 13,
+   "usual": 13,
+   "cuts": 1,
+   "raises": 0,
+   "median_cut_pct": 4.5,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-11-03",
+   "since": "2026-11-02",
+   "listed": 81,
+   "usual": 81,
+   "cuts": 0,
+   "raises": 1,
+   "median_cut_pct": null,
+   "wave": false
+  },
+  {
+   "shop": "futbolemotion.com",
+   "day": "2026-11-04",
+   "since": "2026-11-03",
+   "listed": 90,
+   "usual": 90,
+   "cuts": 1,
+   "raises": 1,
+   "median_cut_pct": 11.8,
+   "wave": false
+  },
+  {
+   "shop": "prodirectsport.ie",
+   "day": "2026-11-04",
+   "since": "2026-11-03",
+   "listed": 403,
+   "usual": 405,
+   "cuts": 1,
+   "raises": 1,
+   "median_cut_pct": 2.9,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-11-04",
+   "since": "2026-11-03",
+   "listed": 83,
+   "usual": 83,
+   "cuts": 9,
+   "raises": 2,
+   "median_cut_pct": 8.3,
+   "wave": false
+  },
+  {
+   "shop": "futbolemotion.com",
+   "day": "2026-11-05",
+   "since": "2026-11-04",
+   "listed": 91,
+   "usual": 91,
+   "cuts": 1,
+   "raises": 0,
+   "median_cut_pct": 2.5,
+   "wave": false
+  },
+  {
+   "shop": "prodirectsport.ie",
+   "day": "2026-11-05",
+   "since": "2026-11-04",
+   "listed": 401,
+   "usual": 405,
+   "cuts": 32,
+   "raises": 0,
+   "median_cut_pct": 10.0,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-11-05",
+   "since": "2026-11-04",
+   "listed": 82,
+   "usual": 82,
+   "cuts": 2,
+   "raises": 0,
+   "median_cut_pct": 5.3,
+   "wave": false
+  },
+  {
+   "shop": "prodirectsport.ie",
+   "day": "2026-11-06",
+   "since": "2026-11-05",
+   "listed": 405,
+   "usual": 405,
+   "cuts": 1,
+   "raises": 0,
+   "median_cut_pct": 14.5,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-11-06",
+   "since": "2026-11-05",
+   "listed": 83,
+   "usual": 83,
+   "cuts": 2,
+   "raises": 0,
+   "median_cut_pct": 10.0,
+   "wave": false
+  },
+  {
+   "shop": "futbolemotion.com",
+   "day": "2026-11-07",
+   "since": "2026-11-06",
+   "listed": 99,
+   "usual": 99,
+   "cuts": 13,
+   "raises": 0,
+   "median_cut_pct": 18.8,
+   "wave": true
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-11-07",
+   "since": "2026-11-06",
+   "listed": 86,
+   "usual": 86,
+   "cuts": 2,
+   "raises": 1,
+   "median_cut_pct": 14.6,
+   "wave": false
+  },
+  {
+   "shop": "futbolemotion.com",
+   "day": "2026-11-08",
+   "since": "2026-11-07",
+   "listed": 90,
+   "usual": 90,
+   "cuts": 0,
+   "raises": 11,
+   "median_cut_pct": null,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-11-08",
+   "since": "2026-11-07",
+   "listed": 79,
+   "usual": 82,
+   "cuts": 1,
+   "raises": 0,
+   "median_cut_pct": 5.6,
+   "wave": false
+  }
+ ],
+ "new_lows": [
+  {
+   "key": "nike/mercurial superfly/11/takedown/ag/junior/unknown/unknown/club",
+   "label": "Nike Superfly 11 · Club · junior · AG",
+   "basis": "listing",
+   "day": "2026-11-04",
+   "price": 35.99,
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-mercurial-superfly-11-club-grass-artificial-grass-football-boots-mg-kids-black-bright-green-silver-grey.html",
+   "previous_low": 39.99,
+   "previous_low_day": "2026-09-23",
+   "drop_pct": 10.0,
+   "history_days": 64
+  },
+  {
+   "key": "nike/phantom/6/takedown/ag/junior/low/unknown/academy",
+   "label": "Nike Phantom 6 · Academy · junior · AG · low",
+   "basis": "listing",
+   "day": "2026-11-04",
+   "price": 42.5,
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-phantom-6-low-academy-grass-artificial-grass-football-boots-mg-kids-black-bright-green.html",
+   "previous_low": 44.99,
+   "previous_low_day": "2026-10-19",
+   "drop_pct": 5.5,
+   "history_days": 66
+  },
+  {
+   "key": "adidas/predator//takedown/ag/junior/unknown/unknown/club",
+   "label": "adidas Predator · Club · junior · AG",
+   "basis": "listing",
+   "day": "2026-11-04",
+   "price": 32.99,
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-predator-club-ft-grass-artificial-grass-football-boots-mg-kids-black-white-red.html",
+   "previous_low": 33.99,
+   "previous_low_day": "2026-09-14",
+   "drop_pct": 2.9,
+   "history_days": 66
+  },
+  {
+   "key": "mizuno/morelia//takedown/sg//unknown/unknown/elite",
+   "label": "Mizuno Morelia · Elite · SG",
+   "basis": "listing",
+   "day": "2026-11-05",
+   "price": 110.0,
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/mizuno-morelia-neo-iv-beta-elite-mix-soft-ground-white-radiant-red-hot-coral-adult-boots-1011207",
+   "previous_low": 160.0,
+   "previous_low_day": "2026-08-30",
+   "drop_pct": 31.2,
+   "history_days": 63
+  },
+  {
+   "key": "puma/ultra//takedown/fg/junior/unknown/laceless/match",
+   "label": "Puma Ultra · Match · junior · FG · laceless",
+   "basis": "listing",
+   "day": "2026-11-05",
+   "price": 55.0,
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/puma-kids-ultra-7-match-laceless-firm-ground-ultra-blue-icy-blue-puma-black-lime-squeeze-junior-boots-4000578",
+   "previous_low": 58.0,
+   "previous_low_day": "2026-10-19",
+   "drop_pct": 5.2,
+   "history_days": 32
+  },
+  {
+   "key": "adidas/f50//takedown/ic/junior/unknown/unknown/league",
+   "label": "adidas F50 · League · junior · IC",
+   "basis": "listing",
+   "day": "2026-11-06",
+   "price": 65.99,
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-f50-hyperfast-league-in-indoor-football-shoes-in-kids-mint-green-black-white.html",
+   "previous_low": 69.99,
+   "previous_low_day": "2026-09-27",
+   "drop_pct": 5.7,
+   "history_days": 31
+  },
+  {
+   "key": "nike/mercurial vapor/16/takedown/fg/junior/unknown/unknown/academy",
+   "label": "Nike Vapor 16 · Academy · junior · FG",
+   "basis": "listing",
+   "day": "2026-11-07",
+   "price": 20.99,
+   "shop": "futbolemotion.com",
+   "url": "https://www.futbolemotion.com/en/buy/football-boot/nike/air-zoom-mercurial-vapor-16-academy-fgmg-km-nino-plum-eclipse-mtlc-silver",
+   "previous_low": 22.99,
+   "previous_low_day": "2026-09-12",
+   "drop_pct": 8.7,
+   "history_days": 69
+  },
+  {
+   "key": "nike/mercurial superfly/11/adult-flagship/fg/adult/unknown/unknown/unknown",
+   "label": "Nike Superfly 11 · adult flagship · FG",
+   "basis": "listing",
+   "day": "2026-11-07",
+   "price": 209.99,
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-zoom-mercurial-superfly-11-elite-gras-fg-football-boots-fg-black-bright-green-silver-grey.html",
+   "previous_low": 226.8,
+   "previous_low_day": "2026-09-05",
+   "drop_pct": 7.4,
+   "history_days": 69
+  }
+ ],
+ "stock": [
+  {
+   "kind": "out",
+   "day": "2026-11-02",
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/adidas-kids-predator-league-turf-lucid-red-core-black-ftwr-white-junior-boots-1047158",
+   "key": "adidas/predator//takedown/tf/junior/unknown/unknown/league",
+   "label": "adidas Predator · League · junior · TF",
+   "price": 35.0,
+   "previous_day": "2026-11-01"
+  },
+  {
+   "kind": "back",
+   "day": "2026-11-03",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-predator-league-ft-gras-football-boots-fg-kids-black-silver-mint-green.html",
+   "key": "adidas/predator//takedown/fg/junior/unknown/unknown/league",
+   "label": "adidas Predator · League · junior · FG",
+   "price": 74.99,
+   "previous_day": "2026-11-02"
+  },
+  {
+   "kind": "out",
+   "day": "2026-11-03",
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/nike-kids-phantom-6-low-academy-x-haaland-indoor-baltic-blue-blue-eclipse-glacier-blue-junior-boots-4005989",
+   "key": "nike/phantom/6/takedown/ic/junior/low/unknown/academy",
+   "label": "Nike Phantom 6 · Academy · junior · IC · low",
+   "price": 65.0,
+   "previous_day": "2026-11-02"
+  },
+  {
+   "kind": "out",
+   "day": "2026-11-08",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-predator-elite-ft-gras-football-boots-fg-kids-black-silver-mint-green.html",
+   "key": "adidas/predator//junior-flagship/fg/junior/unknown/unknown/unknown",
+   "label": "adidas Predator · junior flagship · FG",
+   "price": 129.99,
+   "previous_day": "2026-09-19"
+  }
+ ],
+ "first_sightings": []
+}

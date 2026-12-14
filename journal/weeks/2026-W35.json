@@ -1,0 +1,202 @@
+{
+ "week": "2026-W35",
+ "from": "2026-08-24",
+ "to": "2026-08-30",
+ "method": "daily minimum per listing (URL) per price basis; direct reads only; same price = within ±2%; listed prices only",
+ "observed": {
+  "days": 5,
+  "listings": 1675,
+  "daily_prices": 6050
+ },
+ "markdowns": [
+  {
+   "shop": "futbolemotion.com",
+   "day": "2026-08-27",
+   "since": "2026-08-26",
+   "listed": 143,
+   "usual": 143,
+   "cuts": 4,
+   "raises": 10,
+   "median_cut_pct": 10.4,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-08-27",
+   "since": "2026-08-26",
+   "listed": 142,
+   "usual": 142,
+   "cuts": 8,
+   "raises": 0,
+   "median_cut_pct": 10.1,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-08-28",
+   "since": "2026-08-27",
+   "listed": 142,
+   "usual": 142,
+   "cuts": 2,
+   "raises": 4,
+   "median_cut_pct": 6.0,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-08-29",
+   "since": "2026-08-28",
+   "listed": 74,
+   "usual": 142,
+   "cuts": 0,
+   "raises": 1,
+   "median_cut_pct": null,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-08-30",
+   "since": "2026-08-29",
+   "listed": 92,
+   "usual": 136,
+   "cuts": 10,
+   "raises": 0,
+   "median_cut_pct": 8.1,
+   "wave": false
+  }
+ ],
+ "new_lows": [],
+ "stock": [
+  {
+   "kind": "back",
+   "day": "2026-08-27",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-f50-hyperfast-club-grass-artificial-grass-football-boots-mg-kids-white-purple-pink.html",
+   "key": "",
+   "label": "",
+   "price": 41.99,
+   "previous_day": "2026-08-26"
+  },
+  {
+   "kind": "back",
+   "day": "2026-08-27",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-f50-hyperfast-elite-laceless-grass-football-boots-fg-kids-white-purple-pink.html",
+   "key": "",
+   "label": "",
+   "price": 129.99,
+   "previous_day": "2026-08-26"
+  },
+  {
+   "kind": "back",
+   "day": "2026-08-27",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-mercurial-superfly-11-academy-grass-artificial-grass-football-boots-mg-black-bright-green-silver-grey.html",
+   "key": "",
+   "label": "",
+   "price": 74.99,
+   "previous_day": "2026-08-26"
+  },
+  {
+   "kind": "back",
+   "day": "2026-08-27",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-mercurial-superfly-11-academy-grass-artificial-grass-football-boots-mg-white-bright-red-gold.html",
+   "key": "",
+   "label": "",
+   "price": 82.99,
+   "previous_day": "2026-08-26"
+  },
+  {
+   "kind": "back",
+   "day": "2026-08-27",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-mercurial-superfly-11-club-grass-artificial-grass-football-boots-mg-kids-hot-pink-white-black.html",
+   "key": "",
+   "label": "",
+   "price": 46.99,
+   "previous_day": "2026-08-26"
+  },
+  {
+   "kind": "out",
+   "day": "2026-08-27",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-f50-hyperfast-club-grass-artificial-grass-football-boots-mg-kids-black-black-blue.html",
+   "key": "",
+   "label": "",
+   "price": 49.99,
+   "previous_day": "2026-08-26"
+  },
+  {
+   "kind": "out",
+   "day": "2026-08-28",
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/nike-kids-air-zoom-mercurial-superfly-x-club-x-mbappe-firm-ground-mixed-ground-plum-eclipse-mtlc-silver-junior-boots-1045743",
+   "key": "",
+   "label": "",
+   "price": 25.0,
+   "previous_day": "2026-08-27"
+  },
+  {
+   "kind": "out",
+   "day": "2026-08-28",
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/nike-kids-air-zoom-mercurial-vapor-xvii-academy-indoor-multi-color-black-junior-boots-4002020",
+   "key": "",
+   "label": "",
+   "price": 55.0,
+   "previous_day": "2026-08-27"
+  },
+  {
+   "kind": "out",
+   "day": "2026-08-29",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-copa-pure-iv-club-grass-artificial-grass-football-boots-mg-kids-white-blue-dark-blue.html",
+   "key": "adidas/copa/4/takedown/ag/junior",
+   "label": "adidas Copa Pure 4 · takedown · junior · AG",
+   "price": 33.99,
+   "previous_day": "2026-08-28"
+  },
+  {
+   "kind": "out",
+   "day": "2026-08-29",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-mercurial-superfly-11-club-grass-artificial-grass-football-boots-mg-kids-hot-pink-white-black.html",
+   "key": "nike/mercurial superfly/11/takedown/ag/junior",
+   "label": "Nike Superfly 11 · takedown · junior · AG",
+   "price": 46.99,
+   "previous_day": "2026-08-28"
+  },
+  {
+   "kind": "out",
+   "day": "2026-08-30",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-copa-pure-iv-league-gras-football-boots-fg-kids-black-white-red.html",
+   "key": "adidas/copa/4/takedown/fg/junior/unknown/unknown/league",
+   "label": "adidas Copa Pure 4 · League · junior · FG",
+   "price": 39.99,
+   "previous_day": "2026-08-29"
+  },
+  {
+   "kind": "out",
+   "day": "2026-08-30",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-f50-hyperfast-elite-laceless-grass-football-boots-fg-kids-white-purple-pink.html",
+   "key": "adidas/f50//junior-flagship/fg/junior/unknown/laceless/unknown",
+   "label": "adidas F50 · junior flagship · FG · laceless",
+   "price": 116.99,
+   "previous_day": "2026-08-28"
+  },
+  {
+   "kind": "out",
+   "day": "2026-08-30",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-f50-hyperfast-league-gras-football-boots-fg-kids-white-purple-pink.html",
+   "key": "adidas/f50//takedown/fg/junior/unknown/unknown/league",
+   "label": "adidas F50 · League · junior · FG",
+   "price": 59.99,
+   "previous_day": "2026-08-28"
+  }
+ ],
+ "first_sightings": []
+}

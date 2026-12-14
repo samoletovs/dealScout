@@ -1,0 +1,27 @@
+{
+ "lessons_sent": {
+  "2026-11": "2026-12-14T06:05:16+00:00"
+ },
+ "record": {
+  "commits": 229,
+  "direct": 144290,
+  "excluded_indirect": 3278,
+  "first_day": "2026-08-26",
+  "from_history": true,
+  "keyed": 110307,
+  "last_day": "2026-12-13",
+  "listings": 2865,
+  "observations": 147568,
+  "shops": [
+   "futbola-apavi.lv",
+   "futbolemotion.com",
+   "komanda.lv",
+   "prodirectsport.ie",
+   "sportland.lv",
+   "sportsdirect.lv",
+   "unisportstore.com",
+   "voetbalshop.nl"
+  ],
+  "size_priced": 892
+ }
+}

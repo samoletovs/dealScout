@@ -1,0 +1,463 @@
+{
+ "week": "2026-W36",
+ "from": "2026-08-31",
+ "to": "2026-09-06",
+ "method": "daily minimum per listing (URL) per price basis; direct reads only; same price = within ±2%; listed prices only",
+ "observed": {
+  "days": 7,
+  "listings": 923,
+  "daily_prices": 5153
+ },
+ "markdowns": [
+  {
+   "shop": "sportsdirect.lv",
+   "day": "2026-08-31",
+   "since": "2026-08-30",
+   "listed": 14,
+   "usual": 21,
+   "cuts": 1,
+   "raises": 2,
+   "median_cut_pct": 32.5,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-08-31",
+   "since": "2026-08-30",
+   "listed": 89,
+   "usual": 130,
+   "cuts": 15,
+   "raises": 0,
+   "median_cut_pct": 6.3,
+   "wave": true
+  },
+  {
+   "shop": "prodirectsport.ie",
+   "day": "2026-09-01",
+   "since": "2026-08-31",
+   "listed": 430,
+   "usual": 764,
+   "cuts": 0,
+   "raises": 16,
+   "median_cut_pct": null,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-09-01",
+   "since": "2026-08-31",
+   "listed": 95,
+   "usual": 111,
+   "cuts": 16,
+   "raises": 3,
+   "median_cut_pct": 11.0,
+   "wave": true
+  },
+  {
+   "shop": "prodirectsport.ie",
+   "day": "2026-09-02",
+   "since": "2026-09-01",
+   "listed": 431,
+   "usual": 431,
+   "cuts": 62,
+   "raises": 34,
+   "median_cut_pct": 9.3,
+   "wave": false
+  },
+  {
+   "shop": "sportsdirect.lv",
+   "day": "2026-09-02",
+   "since": "2026-09-01",
+   "listed": 15,
+   "usual": 16,
+   "cuts": 0,
+   "raises": 1,
+   "median_cut_pct": null,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-09-02",
+   "since": "2026-09-01",
+   "listed": 92,
+   "usual": 95,
+   "cuts": 7,
+   "raises": 1,
+   "median_cut_pct": 12.5,
+   "wave": false
+  },
+  {
+   "shop": "sportsdirect.lv",
+   "day": "2026-09-03",
+   "since": "2026-09-02",
+   "listed": 15,
+   "usual": 16,
+   "cuts": 0,
+   "raises": 1,
+   "median_cut_pct": null,
+   "wave": false
+  },
+  {
+   "shop": "futbolemotion.com",
+   "day": "2026-09-04",
+   "since": "2026-09-03",
+   "listed": 97,
+   "usual": 97,
+   "cuts": 15,
+   "raises": 0,
+   "median_cut_pct": 15.0,
+   "wave": true
+  },
+  {
+   "shop": "sportsdirect.lv",
+   "day": "2026-09-04",
+   "since": "2026-09-03",
+   "listed": 16,
+   "usual": 16,
+   "cuts": 1,
+   "raises": 0,
+   "median_cut_pct": 32.5,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-09-04",
+   "since": "2026-09-03",
+   "listed": 90,
+   "usual": 92,
+   "cuts": 11,
+   "raises": 0,
+   "median_cut_pct": 10.0,
+   "wave": true
+  },
+  {
+   "shop": "futbolemotion.com",
+   "day": "2026-09-05",
+   "since": "2026-09-04",
+   "listed": 99,
+   "usual": 99,
+   "cuts": 13,
+   "raises": 0,
+   "median_cut_pct": 17.2,
+   "wave": true
+  },
+  {
+   "shop": "prodirectsport.ie",
+   "day": "2026-09-05",
+   "since": "2026-09-04",
+   "listed": 433,
+   "usual": 433,
+   "cuts": 1,
+   "raises": 4,
+   "median_cut_pct": 5.8,
+   "wave": false
+  },
+  {
+   "shop": "sportsdirect.lv",
+   "day": "2026-09-05",
+   "since": "2026-09-04",
+   "listed": 15,
+   "usual": 15,
+   "cuts": 1,
+   "raises": 0,
+   "median_cut_pct": 3.1,
+   "wave": false
+  },
+  {
+   "shop": "voetbalshop.nl",
+   "day": "2026-09-05",
+   "since": "2026-09-04",
+   "listed": 91,
+   "usual": 91,
+   "cuts": 2,
+   "raises": 1,
+   "median_cut_pct": 6.4,
+   "wave": false
+  },
+  {
+   "shop": "futbolemotion.com",
+   "day": "2026-09-06",
+   "since": "2026-09-05",
+   "listed": 89,
+   "usual": 91,
+   "cuts": 1,
+   "raises": 9,
+   "median_cut_pct": 11.1,
+   "wave": false
+  }
+ ],
+ "new_lows": [],
+ "stock": [
+  {
+   "kind": "out",
+   "day": "2026-08-31",
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/nike-air-zoom-mercurial-vapor-xvii-elite-firm-ground-brt-crimson-blur-adult-boots-4002145",
+   "key": "nike/mercurial vapor/17/adult-flagship/fg/adult/unknown/unknown/unknown",
+   "label": "Nike Vapor 17 · adult flagship · FG",
+   "price": 270.0,
+   "previous_day": "2026-08-30"
+  },
+  {
+   "kind": "out",
+   "day": "2026-08-31",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-f50-hyperfast-elite-gras-football-boots-fg-kids-white-purple-pink.html",
+   "key": "adidas/f50//junior-flagship/fg/junior/unknown/unknown/unknown",
+   "label": "adidas F50 · junior flagship · FG",
+   "price": 95.99,
+   "previous_day": "2026-08-30"
+  },
+  {
+   "kind": "out",
+   "day": "2026-08-31",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-f50-sparkfusion-league-grass-artificial-grass-football-boots-mg-kids-pink-white.html",
+   "key": "adidas/f50//takedown/ag/junior/unknown/unknown/league",
+   "label": "adidas F50 · League · junior · AG",
+   "price": 74.99,
+   "previous_day": "2026-08-28"
+  },
+  {
+   "kind": "out",
+   "day": "2026-08-31",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-phantom-6-high-club-grass-artificial-grass-football-boots-mg-kids-black-bright-red-gold.html",
+   "key": "nike/phantom/6/takedown/ag/junior/high/unknown/club",
+   "label": "Nike Phantom 6 · Club · junior · AG · high",
+   "price": 43.99,
+   "previous_day": "2026-08-28"
+  },
+  {
+   "kind": "back",
+   "day": "2026-09-01",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-copa-pure-iv-league-gras-football-boots-fg-kids-black-white-red.html",
+   "key": "adidas/copa/4/takedown/fg/junior/unknown/unknown/league",
+   "label": "adidas Copa Pure 4 · League · junior · FG",
+   "price": 39.99,
+   "previous_day": "2026-08-31"
+  },
+  {
+   "kind": "back",
+   "day": "2026-09-01",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-f50-hyperfast-league-gras-football-boots-fg-kids-white-purple-pink.html",
+   "key": "adidas/f50//takedown/fg/junior/unknown/unknown/league",
+   "label": "adidas F50 · League · junior · FG",
+   "price": 59.99,
+   "previous_day": "2026-08-30"
+  },
+  {
+   "kind": "back",
+   "day": "2026-09-01",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-phantom-6-high-academy-grass-artificial-grass-football-boots-mg-kids-black-bright-green.html",
+   "key": "nike/phantom/6/takedown/ag/junior/high/unknown/academy",
+   "label": "Nike Phantom 6 · Academy · junior · AG · high",
+   "price": 59.99,
+   "previous_day": "2026-08-28"
+  },
+  {
+   "kind": "out",
+   "day": "2026-09-01",
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/nike-kids-phantom-luna-ii-academy-turf-sunset-pulse-black-junior-cleats-1015925",
+   "key": "nike/phantom//takedown/tf/junior/unknown/unknown/academy",
+   "label": "Nike Phantom · Academy · junior · TF",
+   "price": 25.0,
+   "previous_day": "2026-08-31"
+  },
+  {
+   "kind": "back",
+   "day": "2026-09-02",
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/nike-air-zoom-mercurial-vapor-xvii-elite-firm-ground-brt-crimson-blur-adult-boots-4002145",
+   "key": "nike/mercurial vapor/17/adult-flagship/fg/adult/unknown/unknown/unknown",
+   "label": "Nike Vapor 17 · adult flagship · FG",
+   "price": 270.0,
+   "previous_day": "2026-09-01"
+  },
+  {
+   "kind": "back",
+   "day": "2026-09-02",
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/skechers-razor-elite-firm-ground-white-teal-coral-adult-boots-1037377",
+   "key": "",
+   "label": "",
+   "price": 160.0,
+   "previous_day": "2026-09-01"
+  },
+  {
+   "kind": "back",
+   "day": "2026-09-02",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-f50-hyperfast-club-grass-artificial-grass-football-boots-mg-kids-black-black-blue.html",
+   "key": "adidas/f50//takedown/ag/junior/unknown/unknown/club",
+   "label": "adidas F50 · Club · junior · AG",
+   "price": 49.99,
+   "previous_day": "2026-08-28"
+  },
+  {
+   "kind": "back",
+   "day": "2026-09-02",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-kaiser-liga-2-gras-football-boots-fg-black-white.html",
+   "key": "",
+   "label": "",
+   "price": 74.99,
+   "previous_day": "2026-09-01"
+  },
+  {
+   "kind": "back",
+   "day": "2026-09-02",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-predator-league-ft-gras-football-boots-fg-kids-white-black-pink.html",
+   "key": "adidas/predator//takedown/fg/junior/unknown/unknown/league",
+   "label": "adidas Predator · League · junior · FG",
+   "price": 52.99,
+   "previous_day": "2026-09-01"
+  },
+  {
+   "kind": "back",
+   "day": "2026-09-02",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-phantom-6-high-academy-grass-artificial-grass-football-boots-mg-black-bright-red-gold.html",
+   "key": "nike/phantom/6/takedown/ag//high/unknown/academy",
+   "label": "Nike Phantom 6 · Academy · AG · high",
+   "price": 76.99,
+   "previous_day": "2026-09-01"
+  },
+  {
+   "kind": "out",
+   "day": "2026-09-02",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-f50-hyperfast-league-mid-gras-football-boots-fg-kids-white-purple-pink.html",
+   "key": "adidas/f50//takedown/fg/junior/mid/unknown/league",
+   "label": "adidas F50 · League · junior · FG · mid",
+   "price": 52.99,
+   "previous_day": "2026-09-01"
+  },
+  {
+   "kind": "out",
+   "day": "2026-09-02",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-phantom-6-high-academy-grass-artificial-grass-football-boots-mg-kids-black-bright-green.html",
+   "key": "nike/phantom/6/takedown/ag/junior/high/unknown/academy",
+   "label": "Nike Phantom 6 · Academy · junior · AG · high",
+   "price": 59.99,
+   "previous_day": "2026-09-01"
+  },
+  {
+   "kind": "out",
+   "day": "2026-09-02",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-zoom-mercurial-superfly-11-elite-artificial-grass-football-boots-ag-white-bright-red-gold.html",
+   "key": "nike/mercurial superfly/11/adult-flagship/ag/adult/unknown/unknown/unknown",
+   "label": "Nike Superfly 11 · adult flagship · AG",
+   "price": 289.99,
+   "previous_day": "2026-09-01"
+  },
+  {
+   "kind": "back",
+   "day": "2026-09-03",
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/skechers-skx-2-elite-artificial-grass-white-teal-coral-adult-boots-1037365",
+   "key": "",
+   "label": "",
+   "price": 160.0,
+   "previous_day": "2026-09-02"
+  },
+  {
+   "kind": "back",
+   "day": "2026-09-03",
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/skechers-skx-2-elite-firm-ground-white-teal-coral-adult-boots-1037363",
+   "key": "",
+   "label": "",
+   "price": 160.0,
+   "previous_day": "2026-09-02"
+  },
+  {
+   "kind": "back",
+   "day": "2026-09-03",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-mercurial-superfly-11-club-grass-artificial-grass-football-boots-mg-kids-hot-pink-white-black.html",
+   "key": "nike/mercurial superfly/11/takedown/ag/junior/unknown/unknown/club",
+   "label": "Nike Superfly 11 · Club · junior · AG",
+   "price": 46.99,
+   "previous_day": "2026-08-30"
+  },
+  {
+   "kind": "out",
+   "day": "2026-09-03",
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/adidas-kids-copa-pure-iv-elite-firm-ground-mixed-ground-core-black-ftwr-white-lucid-red-junior-boots-1047296",
+   "key": "adidas/copa/4/takedown/fg/junior/unknown/unknown/club",
+   "label": "adidas Copa Pure 4 · Club · junior · FG",
+   "price": 32.0,
+   "previous_day": "2026-09-02"
+  },
+  {
+   "kind": "out",
+   "day": "2026-09-03",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-copa-pure-iv-league-gras-football-boots-fg-kids-black-white-red.html",
+   "key": "adidas/copa/4/takedown/fg/junior/unknown/unknown/league",
+   "label": "adidas Copa Pure 4 · League · junior · FG",
+   "price": 39.99,
+   "previous_day": "2026-09-02"
+  },
+  {
+   "kind": "out",
+   "day": "2026-09-03",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-tiempo-maestro-club-grass-artificial-grass-football-boots-mg-kids-white-bright-red-gold.html",
+   "key": "nike/tiempo//takedown/ag/junior/unknown/unknown/club",
+   "label": "Nike Tiempo · Club · junior · AG",
+   "price": 44.99,
+   "previous_day": "2026-09-02"
+  },
+  {
+   "kind": "out",
+   "day": "2026-09-04",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-phantom-6-high-academy-grass-artificial-grass-football-boots-mg-black-bright-red-gold.html",
+   "key": "nike/phantom/6/takedown/ag//high/unknown/academy",
+   "label": "Nike Phantom 6 · Academy · AG · high",
+   "price": 76.99,
+   "previous_day": "2026-09-03"
+  },
+  {
+   "kind": "out",
+   "day": "2026-09-05",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/nike-tiempo-maestro-academy-grass-artificial-grass-football-boots-mg-kids-black-bright-green-silver-grey.html",
+   "key": "nike/tiempo//takedown/ag/junior/unknown/unknown/academy",
+   "label": "Nike Tiempo · Academy · junior · AG",
+   "price": 64.99,
+   "previous_day": "2026-09-04"
+  },
+  {
+   "kind": "out",
+   "day": "2026-09-06",
+   "shop": "prodirectsport.ie",
+   "url": "https://www.prodirectsport.ie/products/puma-kids-future-8-match-laceless-firm-ground-artificial-grass-yellow-alert-puma-black-sun-struck-junior-boots-1025468",
+   "key": "puma/future//takedown/ag/junior/unknown/laceless/match",
+   "label": "Puma Future · Match · junior · AG · laceless",
+   "price": 22.0,
+   "previous_day": "2026-09-05"
+  },
+  {
+   "kind": "out",
+   "day": "2026-09-06",
+   "shop": "voetbalshop.nl",
+   "url": "https://www.voetbalshop.nl/en/adidas-f50-hyperfast-club-grass-artificial-grass-football-boots-mg-kids-black-black-blue.html",
+   "key": "adidas/f50//takedown/ag/junior/unknown/unknown/club",
+   "label": "adidas F50 · Club · junior · AG",
+   "price": 49.99,
+   "previous_day": "2026-09-05"
+  }
+ ],
+ "first_sightings": []
+}
