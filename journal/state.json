@@ -3,15 +3,15 @@
   "2026-11": "2026-12-14T06:05:16+00:00"
  },
  "record": {
-  "commits": 229,
-  "direct": 144290,
+  "commits": 231,
+  "direct": 145570,
   "excluded_indirect": 3278,
   "first_day": "2026-08-26",
   "from_history": true,
-  "keyed": 110307,
-  "last_day": "2026-12-13",
-  "listings": 2865,
-  "observations": 147568,
+  "keyed": 111303,
+  "last_day": "2026-12-15",
+  "listings": 2867,
+  "observations": 148848,
   "shops": [
    "futbola-apavi.lv",
    "futbolemotion.com",
@@ -22,6 +22,6 @@
    "unisportstore.com",
    "voetbalshop.nl"
   ],
-  "size_priced": 892
+  "size_priced": 1478
  }
 }
