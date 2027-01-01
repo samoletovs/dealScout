@@ -1,17 +1,18 @@
 {
  "lessons_sent": {
-  "2026-11": "2026-12-14T06:05:16+00:00"
+  "2026-11": "2026-12-14T06:05:16+00:00",
+  "2026-12": "2027-01-01T15:57:39+00:00"
  },
  "record": {
-  "commits": 261,
-  "direct": 159121,
+  "commits": 269,
+  "direct": 164438,
   "excluded_indirect": 3278,
   "first_day": "2026-08-26",
   "from_history": true,
-  "keyed": 122018,
-  "last_day": "2026-12-28",
-  "listings": 2986,
-  "observations": 162399,
+  "keyed": 126190,
+  "last_day": "2027-01-01",
+  "listings": 3013,
+  "observations": 167716,
   "shops": [
    "futbola-apavi.lv",
    "futbolemotion.com",
@@ -22,6 +23,6 @@
    "unisportstore.com",
    "voetbalshop.nl"
   ],
-  "size_priced": 6784
+  "size_priced": 9033
  }
 }
